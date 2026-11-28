@@ -59,5 +59,8 @@ test('Consignes de l agent : les Catégories du Niveau (FHGES en S1, pas en prim
 test('Couleur de ligne : FHGES prend celle de l Histoire, Langue moderne celle des Langues', () => {
   assert.equal(cleCategorieCarte('FHGES'), 'histoire');
   assert.equal(cleCategorieCarte('Langue moderne'), 'langues');
-  assert.equal(cleCategorieCarte('Cours philosophiques'), 'autre');
+  assert.equal(cleCategorieCarte('Cours philosophiques'), 'philo');
+  assert.equal(cleCategorieCarte('Éducation physique et à la santé'), 'eps');
+  assert.equal(cleCategorieCarte('Formation manuelle, technique et technologique'), 'sciences');
+  assert.equal(cleCategorieCarte('Autre'), 'autre');
 });

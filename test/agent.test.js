@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir } from '../lib/agent.js';
 import path from 'node:path';
 
 const profil = { pseudo: 'Zoé', age: 11, niveau: 'Primaire 6' };
@@ -271,8 +271,6 @@ test('Préambule de relais : la session neuve reçoit l\'état de la Leçon et l
   });
   assert.match(texte, /session neuve/);
   assert.match(texte, /MISSION\.md/);
-  assert.match(texte, /learning-records/);
-  assert.match(texte, /NOTES\.md/);
   assert.match(texte, /1\. Nommer les parties d’un volcan : atteint/);
   assert.match(texte, /2\. Expliquer une éruption : pas encore atteint/);
   assert.match(texte, /50 % \(0001-volcans\.html\) le 2026-10-01 ; 90 % \(0002-eruptions\.html\) le 2026-10-02/);
@@ -406,4 +404,43 @@ test('Jeton refusé : reconnu aux messages d\'authentification, pas à un « 401
   assert.ok(!jetonRefuse('La leçon compte 401 mots, c\'est trop long'));
   assert.ok(!jetonRefuse('Écris le fichier /login.html pour la page de connexion'));
   assert.ok(!jetonRefuse('Erreur 4012 sur la page'));
+});
+
+test('Idées fausses récurrentes : même réponse fausse au moins 2 fois, Variantes par leur texte, signalées exclues, 3 au plus, les plus récentes d’abord', () => {
+  const r = (date, choisie, extra = {}) => ({ date, juste: false, sur: true, choisie, origine: 'quiz', ...extra });
+  const q = (id, enonce, journal, extra = {}) => ({ id, page: '0001-p.html', contenu: { enonce }, journal, ...extra });
+  const questions = [
+    q('a', 'RAM ou SSD ?', [r('2026-11-01T10:00:00Z', 'SSD'), r('2026-11-03T10:00:00Z', 'SSD', { origine: 'revision', variante: 0 })]),
+    q('b', 'Une seule fois', [r('2026-11-20T10:00:00Z', 'X'), r('2026-11-21T10:00:00Z', 'Y')]),
+    q('c', 'Signalée', [r('2026-11-20T10:00:00Z', 'Z'), r('2026-11-21T10:00:00Z', 'Z')], { signalement: { raison: 'fausse' } }),
+    q('d', 'Juste ne compte pas', [{ date: '2026-11-20T10:00:00Z', juste: true, choisie: 'J' }, r('2026-11-21T10:00:00Z', 'J')]),
+    q('e', 'Trois fois', [r('2026-11-05T10:00:00Z', 'T'), r('2026-11-05T11:00:00Z', 'T'), r('2026-11-06T10:00:00Z', 'T')]),
+    q('f', 'Récente', [r('2026-11-10T10:00:00Z', 'R'), r('2026-11-12T10:00:00Z', 'R')]),
+    q('g', 'La plus récente', [r('2026-11-15T10:00:00Z', 'G'), r('2026-11-16T10:00:00Z', 'G')]),
+  ];
+  assert.deepEqual(ideesFaussesRecurrentes(questions).map(({ enonce, choisie, fois }) => [enonce, choisie, fois]), [
+    ['La plus récente', 'G', 2], ['Récente', 'R', 2], ['Trois fois', 'T', 3],
+  ]);
+  assert.deepEqual(ideesFaussesRecurrentes(questions.slice(0, 4)).map(({ choisie, fois }) => [choisie, fois]), [['SSD', 2]]);
+  const lignes = consigneIdeesFausses(questions).join('\n');
+  assert.match(lignes, /« La plus récente » \(0001-p\.html\) : réponse fausse « G » choisie 2 fois/);
+  assert.deepEqual(consigneIdeesFausses([]), []);
+});
+
+test('Préambule de relais : plus de traces fantômes (learning-records, NOTES.md), idées fausses transmises', () => {
+  const r = (date) => ({ date, juste: false, sur: true, choisie: 'SSD', origine: 'quiz' });
+  const texte = preambuleRelais({ objectifs: [], scores: [], pages: ['0001-p.html'], messages: [],
+    questions: [{ id: 'a', page: '0001-p.html', contenu: { enonce: 'RAM ou SSD ?' }, journal: [r('2026-11-01T10:00:00Z'), r('2026-11-02T10:00:00Z')] }] });
+  assert.doesNotMatch(texte, /learning-records|NOTES\.md/);
+  assert.match(texte, /« RAM ou SSD \? » \(0001-p\.html\) : réponse fausse « SSD » choisie 2 fois/);
+});
+
+// #262 : en fin de Leçon libre, la suite prévue (`ensuite`) devient un bouton ; sans suite prévue, rien ne change.
+test('élargir une Leçon libre : avec une suite prévue, « Continuer : <suite> » et « J\'ai fini pour aujourd\'hui »', () => {
+  const lecon = { mode: 'libre', objectifs: [{ texte: 'a', atteint: true }], ensuite: 'Deviner où part le ballon' };
+  assert.deepEqual(choixElargir(lecon), ['Continuer : Deviner où part le ballon', "J'ai fini pour aujourd'hui"]);
+  assert.match(consigneRebond('suivante', lecon), /CHOIX: Continuer : Deviner où part le ballon \| J'ai fini pour aujourd'hui/);
+  assert.equal(choixElargir({ ...lecon, ensuite: null }), null);
+  assert.match(consigneRebond('suivante', { ...lecon, ensuite: null }), /Non, j'ai fini/);
+  assert.equal(choixElargir({ ...lecon, objectifs: [{ texte: 'a', atteint: false }] }), null);
 });

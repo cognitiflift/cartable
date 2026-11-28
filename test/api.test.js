@@ -1599,6 +1599,12 @@ test('Session neuve : la première Séance reprend sa session ; après la premi�
   // La première page existe : le tour suivant démarre une session neuve, avec le skill teach et le préambule.
   await message(lecon, 'Les volcans');
   await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/scores`, 'POST', { score: 60, page: '0001-volcans.html' });
+  // Idée fausse récurrente (#257) : la même réponse fausse choisie deux fois, au quiz puis en Révision du jour.
+  const fausse = (date, origine) => ({ date, juste: false, sur: true, choisie: 'Le cratère', origine });
+  await fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify({
+    '0001-volcans.html#q1': { id: 'q1', page: '0001-volcans.html', contenu: { enonce: 'Où naît le magma ?', reponses: ['Le cratère', 'Le manteau'], bonne: 1, explication: '', objectifs: [1] },
+      journal: [fausse('2026-10-01T10:00:00.000Z', 'quiz'), fausse('2026-10-03T10:00:00.000Z', 'revision')] },
+  }));
   for (const tour of [
     () => message(lecon, 'ok'),
     () => appel(`/api/eleves/zoe-test/lecons/${lecon.id}/retours`, 'POST', { score: 60, page: '0001-volcans.html' }),
@@ -1607,8 +1613,10 @@ test('Session neuve : la première Séance reprend sa session ; après la premi�
     assert.equal((await tour()).status, 200);
     recus = await args(lecon);
     assert.ok(!recus.includes('--resume'));
-    assert.equal(recus[recus.indexOf('-p') + 1], '/mattpocock-skills:teach [Passage de relais de l\'appli : tu reprends cette Leçon dans une session neuve, sans souvenir des tours précédents. Avant d\'agir, relis MISSION.md, les learning records (learning-records/), NOTES.md et lesson.json du dossier courant, et au besoin les pages déjà créées.]');
+    assert.equal(recus[recus.indexOf('-p') + 1], '/mattpocock-skills:teach [Passage de relais de l\'appli : tu reprends cette Leçon dans une session neuve, sans souvenir des tours précédents. Avant d\'agir, relis MISSION.md et lesson.json du dossier courant, et au besoin les pages déjà créées.]');
     assert.match(recus.join('\n'), /Résultats du dernier quiz : 0001-volcans\.html, 60 %/);
+    assert.match(recus.join('\n'), /« Où naît le magma \? » \(0001-volcans\.html\) : réponse fausse « Le cratère » choisie 2 fois/);
+    assert.doesNotMatch(recus.join('\n'), /learning-records|NOTES\.md/);
   }
 });
 
@@ -2998,6 +3006,25 @@ test('Visuels : un schéma SVG illisible est signalé au prof au tour suivant se
   assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'schemasAReprendre'), false);
   await message(lecon, 'ok');
   assert.doesNotMatch(await argsDe(lecon), /Schémas à reprendre/);
+});
+
+test('Pas deux fois la même question : une question qui répète une Question de la Banque est signalée au prof au tour suivant seulement, sans toucher à la page (#258)', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'composants' })).data;
+  await fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify({
+    '0001-intro.html#c1': { id: 'c1', page: '0001-intro.html', contenu: { type: 'classer', enonce: 'Range ces composants', categories: [{ nom: 'Garde', elements: ['SSD', 'Clé USB'] }, { nom: 'Oublie', elements: ['RAM'] }] }, journal: [] },
+  }));
+  const quiz = { objectifs: [1], questions: [{ id: 'c2', type: 'classer', enonce: 'Trie ces pièces', explication: 'e', categories: [{ nom: 'A', elements: ['ram', 'SSD'] }, { nom: 'B', elements: ['clé USB'] }] }] };
+  const html = `<p>Page</p><script type="application/json" id="cartable-quiz">${JSON.stringify(quiz)}</script>`;
+  await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
+  await message(lecon, 'ok');
+  const signale = await argsDe(lecon);
+  assert.match(signale, /Questions qui en répètent une autre/);
+  assert.ok(signale.includes('- 0002-images.html, c2 : reprend 0001-intro.html, c1 (« Range ces composants »)'), signale);
+  assert.equal(await lirePage(lecon, '0002-images.html'), html);
+  assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'questionsRepetees'), false);
+  await message(lecon, 'ok');
+  assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
 });
 
 test('Pages courtes : une page ou une partie trop longue est signalée au prof au tour suivant seulement, sans toucher à la page (#156)', async () => {

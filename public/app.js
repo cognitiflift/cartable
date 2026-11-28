@@ -2150,10 +2150,12 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
           : lecon.rebondsProposes.map((r) => h('button', { className: 'action-suivante', onclick: () => choisirRebond(r) }, libelleRebond(r, ensuite), h('small', {}, prof.retourQuiz.pretest ? 'Pré-test : hors score' : `Quiz : ${score} %`))));
     } else if (prof && (prof.choix || !lecon.pages.length)) {
       // Sans Réponses proposées ni page à montrer, l'élève doit quand même pouvoir continuer.
-      const choix = [...(prof.choix ?? ["D'accord 👍"]), 'Je ne sais pas 🤷'];
+      // Fin de Leçon libre avec une suite prévue (#262) : « Continuer : <suite> » en principal, sans « Je ne sais pas ».
+      const suite = lecon.ensuite && prof.choix?.[0] === `Continuer : ${lecon.ensuite}`;
+      const choix = suite ? prof.choix : [...(prof.choix ?? ["D'accord 👍"]), 'Je ne sais pas 🤷'];
       contenu = h('div', { className: `seance-centre ${voile}` },
         bulle(prof.texte),
-        h('div', { className: 'choix' }, choix.map((c) => h('button', { onclick: () => repondre(c) }, c))));
+        h('div', { className: 'choix' }, choix.map((c, i) => h('button', { className: suite && i > 0 ? 'secondaire' : '', onclick: () => repondre(c) }, c))));
     }
     calque.replaceChildren(...garder([contenu]));
   };

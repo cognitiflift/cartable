@@ -5,13 +5,24 @@ import { texteRetourQuiz, texteRetourPretest, phraseBadges } from '../lib/retour
 const resultats = (justes, total) => Array.from({ length: total }, (_, i) => ({ id: `q${i + 1}`, juste: i < justes, bonus: false }));
 
 test('Retour de quiz : la phrase du score cite le nombre de réponses justes (hors bonus), selon le palier', () => {
-  assert.equal(texteRetourQuiz({ score: 100, action: 'suivante', questions: resultats(5, 5) }), 'Parfait : 5 réponses sur 5 ! 🎉');
-  assert.match(texteRetourQuiz({ score: 80, action: 'suivante', questions: resultats(4, 5) }), /^Bravo, quiz réussi : 4 réponses sur 5 ! 👏/);
-  assert.match(texteRetourQuiz({ score: 60, action: 'suivante', questions: resultats(3, 5) }), /^Bien joué : 3 réponses sur 5\. Tu es sur la bonne voie ! 💪/);
-  assert.match(texteRetourQuiz({ score: 20, action: 'revoir', questions: resultats(1, 5) }), /^Pas encore, mais ça viendra : 1 réponse sur 5\. 🌱/);
+  assert.equal(texteRetourQuiz({ score: 100, action: 'suivante', questions: resultats(5, 5) }), 'Parfait : 5 réponses justes sur 5 ! 🎉');
+  assert.match(texteRetourQuiz({ score: 80, action: 'suivante', questions: resultats(4, 5) }), /^Bravo, quiz réussi : 4 réponses justes sur 5 ! 👏/);
+  assert.match(texteRetourQuiz({ score: 60, action: 'suivante', questions: resultats(3, 5) }), /^Bien joué : 3 réponses justes sur 5\. Tu es sur la bonne voie ! 💪/);
+  assert.match(texteRetourQuiz({ score: 20, action: 'revoir', questions: resultats(1, 5) }), /^Pas encore, mais ça viendra : 1 réponse juste sur 5\. 🌱/);
   // Les questions bonus ne comptent pas dans le nombre de réponses.
   const avecBonus = [...resultats(2, 3), { id: 'b1', juste: true, bonus: true }];
-  assert.match(texteRetourQuiz({ score: 67, action: 'suivante', questions: avecBonus }), /2 réponses sur 3/);
+  assert.match(texteRetourQuiz({ score: 67, action: 'suivante', questions: avecBonus }), /2 réponses justes sur 3/);
+});
+
+test('Retour de quiz : les réponses justes en partie sont comptées à part, pour s\'accorder au % (#255)', () => {
+  const qs = [...resultats(4, 4), { id: 'p1', juste: false, points: 0.5, bonus: false }, { id: 'p2', juste: false, points: 0.75, bonus: false }];
+  assert.match(texteRetourQuiz({ score: 89, action: 'suivante', questions: qs }), /^Bravo, quiz réussi : 4 réponses justes sur 6, et 2 justes en partie ! 👏/);
+  const un = [...resultats(2, 3), { id: 'p', juste: false, points: 0.5, bonus: false }];
+  assert.match(texteRetourQuiz({ score: 63, action: 'suivante', questions: un }), /^Bien joué : 2 réponses justes sur 4, et 1 juste en partie\./);
+  // Une question bonus juste en partie ne compte pas.
+  assert.match(texteRetourQuiz({ score: 67, action: 'suivante', questions: [...resultats(2, 3), { id: 'b', juste: false, points: 0.5, bonus: true }] }), /: 2 réponses justes sur 3\./);
+  // 0 point : ni juste ni juste en partie.
+  assert.match(texteRetourQuiz({ score: 20, action: 'revoir', questions: [...resultats(1, 4), { id: 'z', juste: false, points: 0, bonus: false }] }), /: 1 réponse juste sur 5\./);
 });
 
 test('Retour de quiz : sans résultats par question (anciennes Leçons), le score en %', () => {

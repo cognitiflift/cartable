@@ -14,7 +14,7 @@ import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libe
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte } from '/carte-ligne-texte.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
-  sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur,
+  sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
   confirmationFichiers, messageSujet, FICHIERS_MANQUANTS,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
@@ -620,10 +620,18 @@ function bulletinParent(contexte) {
         m.remarques && [h('br'), h('span', { className: 'doux' }, `« ${m.remarques} »`)]))))))
     : h('p', { className: 'doux' }, 'Aucun bulletin enregistré pour l’instant.'));
 
+  // Bilans (#245) : un par Matière à soutenir ; un niveau sans liste d'attendus se rabat sur le bulletin, et on le dit.
+  const bilans = () => etat.bilans?.length > 0 && h('div', { className: 'bilans-parent' },
+    h('h5', {}, 'Bilans'),
+    h('ul', {}, etat.bilans.map((b) => h('li', {}, h('strong', {}, b.categorie), ' : ',
+      b.lecon ? (b.fait ? 'Bilan fait, les notions ratées sont devenues ses Objectifs.' : 'Bilan commencé.') : 'Bilan proposé sur son accueil.',
+      b.repli && [h('br'), h('span', { className: 'doux' }, 'Pas encore de liste d’attendus pour son niveau dans cette matière : le Bilan s’appuie seulement sur le bulletin.')]))));
+
   const dessiner = () => {
     const r = etat.releve?.etat;
     zone.replaceChildren(...garder([
       soutien(),
+      bilans(),
       h('p', { className: 'erreur', role: 'alert' }),
       brouillon ? relecture()
         : r === 'en-cours' ? h('p', { role: 'status' }, 'Lecture du bulletin en cours, en général moins d’une minute. Tu peux quitter cet écran : le relevé t’attendra ici.')
@@ -1711,7 +1719,7 @@ function ecranNouvelleLecon(profil) {
     const retour = touche;
     const revenir = () => { activer(true); rendreFocus(retour); };
     activer(false);
-    if (!cadrages.has(demarrage.cle)) {
+    if (!demarrage.sansCadrage && !cadrages.has(demarrage.cle)) { // un Bilan (#245) n'a pas de Cadrage
       const reponses = await cadrer(demarrage.mode, demarrage.sujet);
       if (!reponses) return revenir(); // Cadrage annulé : l'Élève revient où il était, rien n'est envoyé
       cadrages.set(demarrage.cle, reponses);
@@ -1759,8 +1767,9 @@ function ecranNouvelleLecon(profil) {
   // Les anciennes Propositions restent affichées et cliquables pendant qu'on en prépare de nouvelles.
   const afficherPropositions = async () => {
     clearTimeout(minuteur);
-    let etat, propositions;
+    let etat, propositions, bilans;
     try { ({ etat, propositions } = await api(`eleves/${profil.slug}/propositions`)); } catch { etat = ECHEC_LECTURE; propositions = []; }
+    try { bilans = (await api(`eleves/${profil.slug}/bilans`)).filter((b) => b.proposer); } catch { bilans = []; }
     if (!actif) return;
     if (etat === 'en préparation') minuteur = setTimeout(afficherPropositions, 3000);
     // Chaque Proposition porte la puce de sa Catégorie et dit son type en mots, dans une cartouche de signalétique :
@@ -1783,6 +1792,21 @@ function ecranNouvelleLecon(profil) {
       if (p.accroche) carte.setAttribute('aria-describedby', id('accroche'));
       return carte;
     });
+    // Bilans proposés (#245) : un par Matière à soutenir qui n'en a pas encore, sans Cadrage, avant les idées.
+    const cartesBilan = bilans.map(({ categorie }, i) => {
+      const t = texteBilan(categorie);
+      const id = (partie) => `bilan-${i}-${partie}`;
+      const cle = `bilan:${categorie}`;
+      const carte = h('button', { className: 'carte proposition bilan', style: styleLigne(categorie), disabled: boutons[0].disabled,
+        onclick: () => demarrer({ cle, mode: 'libre', sansCadrage: true, envoi: async () => ({ bilan: categorie }), sujet: t.titre, categorie }) },
+        h('span', { className: 'proposition-tete' }, h('span', { className: 'cartouche-type', id: id('type') }, t.cartouche)),
+        h('strong', { className: 'proposition-titre', id: id('titre') }, t.titre),
+        h('span', { className: 'accroche', id: id('accroche') }, t.accroche));
+      carte.setAttribute('aria-labelledby', `${id('titre')} ${id('type')}`);
+      carte.setAttribute('aria-describedby', id('accroche'));
+      carte.dataset.cle = cle;
+      return carte;
+    });
     const autresIdees = h('button', { className: 'secondaire', disabled: boutons[0].disabled, onclick: async () => {
       autresIdees.disabled = true;
       // Un refus (génération déjà en cours) revient au même : on attend les Propositions qui se préparent.
@@ -1793,8 +1817,10 @@ function ecranNouvelleLecon(profil) {
     const section = sectionIdees({ etat, nombreCartes: cartes.length });
     if (etatIdees.textContent !== (section.texte ?? '')) etatIdees.textContent = section.texte ?? '';
     etatIdees.hidden = !section.texte;
-    boutonsIdees = section.autresIdees ? [...cartes, autresIdees] : cartes;
+    boutonsIdees = [...cartesBilan, ...(section.autresIdees ? [...cartes, autresIdees] : cartes)];
     idees.replaceChildren(...garder([
+      cartesBilan.length > 0 && h('h2', { tabIndex: -1 }, '🧭 Ton point de départ'),
+      cartesBilan.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesBilan.length) }, cartesBilan),
       h('h2', { tabIndex: -1 }, '🎲 Des idées pour toi'),
       cartes.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartes.length) }, cartes),
       etatIdees,

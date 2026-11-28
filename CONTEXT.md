@@ -38,6 +38,10 @@ _Avoid_: notes, carnet
 **Matière à soutenir**:
 Catégorie marquée par le parent pour un soutien en plus. Un Bulletin enregistré les met à jour : l'appli propose celles dont le résultat est sous le seuil de réussite du bulletin, ou dont une compétence est « Non acquis » (jamais « Non évalué ») ; le parent décide, et peut aussi les cocher ou décocher à la main dans la Vue parent.
 
+**Bilan**:
+Leçon libre sans Document source ni Cadrage, proposée sur l'accueil de l'Élève pour chaque Matière à soutenir qui n'en a pas encore. Son premier quiz pose une question par **attendu** : ceux du Niveau de scolarité d'avant (prérequis) puis ceux du sien, plus les compétences en échec du dernier Bulletin ; un Élève de S1 commence donc par la fin du primaire. Les attendus ratés deviennent ses Objectifs ; ses Questions entrent dans les Révisions du jour comme les autres. Pour chaque notion ratée, une page part d'un exemple résolu puis d'exercices gradués. Les attendus sont rangés dans le dépôt (`attendus/<niveau>/<matière>.json`), chacun avec sa source (référentiels du tronc commun pour la primaire à la S3) ; remplis d'abord pour la 6e primaire et la S1, en français et en mathématiques. Un niveau sans liste se rabat sur le relevé du Bulletin seul, et la Vue parent le dit.
+_Avoid_: test de niveau, évaluation, examen
+
 **Leçon**:
 Unité d'apprentissage d'un Élève sur un sujet précis. Correspond à un workspace du skill `teach` (mission, leçons HTML, fiches, traces d'apprentissage). Appartient à une seule **Catégorie**.
 _Avoid_: cours, chapitre

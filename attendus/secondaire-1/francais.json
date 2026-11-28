@@ -1,0 +1,22 @@
+{
+  "niveau": "Secondaire 1",
+  "categorie": "Français",
+  "sources": [
+    { "id": "ref-frala", "titre": "Référentiel de Français et langues anciennes, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 1re secondaire", "url": "https://enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Francais-FRALA.pdf", "consulte": "2026-11-28" }
+  ],
+  "attendus": [
+    { "texte": "Reconnaitre les structures de textes : narratif, argumentatif, explicatif, descriptif, dialogué", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, structures de textes" } },
+    { "texte": "Reconnaitre les éléments du paratexte (titre, sous-titre, chapeau, intertitre…)", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, éléments du support" } },
+    { "texte": "Reconnaitre le thème et le propos d'un texte", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, thème et propos" } },
+    { "texte": "Repérer thèse, arguments et exemples", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, thème et propos" } },
+    { "texte": "Reconnaitre les connecteurs et les anaphores (pronom, synonyme, répétition)", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, indices grammaticaux" } },
+    { "texte": "Connaitre des préfixes et leur effet sur le sens (in-, ex-, pré-, post-, sous-…)", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, unités lexicales" } },
+    { "texte": "Reconnaitre les termes mélioratifs et péjoratifs", "source": { "id": "ref-frala", "page": "154-167", "section": "Savoirs, unités lexicales" } },
+    { "texte": "Repérer et relier les indices qui construisent le sens d'un document", "source": { "id": "ref-frala", "page": "154-167", "section": "Construire un message signifiant" } },
+    { "texte": "Rétablir l'ordre chronologique et les principales étapes d'une narration", "source": { "id": "ref-frala", "page": "154-167", "section": "Construire un message signifiant" } },
+    { "texte": "Conjuguer correctement les verbes à l'indicatif et à l'impératif, aux temps adéquats", "source": { "id": "ref-frala", "page": "154-167", "section": "Indices grammaticaux" } },
+    { "texte": "Reconnaitre proposition principale et subordonnée circonstancielle (temps, cause, conséquence, comparaison)", "source": { "id": "ref-frala", "page": "154-167", "section": "Constituants de la phrase" } },
+    { "texte": "Reconnaitre une phrase multiple : deux phrases simples coordonnées ou juxtaposées", "source": { "id": "ref-frala", "page": "154-167", "section": "Constituants de la phrase" } },
+    { "texte": "Rédiger un court récit de fiction à partir d'illustrations", "source": { "id": "ref-frala", "page": "154-167", "section": "Compétences Parler-Écrire" } }
+  ]
+}

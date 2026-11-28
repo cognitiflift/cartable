@@ -136,7 +136,7 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 
 **Solidité.** Heuristique tirée d'un cadre : c'est un cadre qui regroupe des effets, chacun avec sa propre preuve (effet du test, espacement, entrelacement). Une difficulté n'est désirable que si l'Élève peut la surmonter.
 
-**Où dans Cartable.** Principe produit « Ce qui reste compte plus que la réussite du moment » (`PRODUCT.md`) ; **Retenu**, **Pré-test**, **Défi** (plus difficile, avec le même nombre de questions : ticket #128), **Variantes** des Questions, **Maîtrise** qui baisse avec le temps.
+**Où dans Cartable.** Principe produit « Ce qui reste compte plus que la réussite du moment » (`PRODUCT.md`) ; **Retenu**, **Pré-test**, **Défi** (plus difficile, avec le même nombre de questions : ticket #128), **Variantes** des Questions, **Maîtrise** qui baisse avec le temps. Question qui en répète une autre de la Leçon (même énoncé normalisé ou mêmes éléments, Pré-test exclu) signalée au prof au tour suivant, pour qu'une question ratée revienne sous une autre forme (heuristique tirée d'un cadre ; `lib/repetees.js`, ticket #258).
 
 ### Découpage en segments et principe multimédia (Mayer)
 
@@ -207,7 +207,7 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 
 **Solidité.** Étude isolée pour l'expérience fondatrice, devenue un cadre largement repris. Heuristique tirée d'un cadre pour le choix d'un format selon ce qu'il vérifie le mieux.
 
-**Où dans Cartable.** Formats de rappel actif choisis selon le contenu, sans obligation de les couvrir tous (`FORMATS_RAPPEL_ACTIF` et consigne « Nombre de questions », `lib/agent.js`, ticket #128).
+**Où dans Cartable.** Formats de rappel actif choisis selon le contenu, sans obligation de les couvrir tous (`FORMATS_RAPPEL_ACTIF` et consigne « Nombre de questions », `lib/agent.js`, ticket #128). Une question ratée reposée à l'identique reteste la mémoire de la question, pas la notion : la répétition est signalée au prof (heuristique tirée d'un cadre ; `lib/repetees.js`, ticket #258).
 
 ### Une seule bonne réponse par question
 
@@ -444,6 +444,7 @@ Décisions actuelles pour lesquelles aucun cadre solide n'a été trouvé. Ce so
 | **Seuils de veille** : 3 semaines, 6 réponses, moins de 60 % ; 2 questions de veille par Révision du jour ; Point sous 10 minutes (estimation : 2 min fixes, 30 s par question) | constantes de `lib/veille.js` et `POINT_MINUTES_MAX` de `lib/point-semaine.js`, ticket #250 | Aucun cadre, hypothèse à mesurer (part des alertes confirmées par le bulletin suivant). |
 | **« Ignorer » une alerte jusqu'à une nouvelle erreur** | `alertesVeille`, `lib/veille.js`, ticket #250 | Aucun cadre, hypothèse à mesurer. |
 | **Repère « deux semaines ratées »** : Point de la semaine sous 80 % deux semaines consécutives dans une même Matière à soutenir | `tendanceMatieres`, `lib/tendance.js`, ticket #247 | Aucun cadre, hypothèse à mesurer (le seuil de 80 % reprend celui d'un quiz réussi, lui-même sans cadre pour sa valeur ; mesurer ce qui suit le repère : score du Point suivant). |
+| **Question répétée** : énoncé identique une fois normalisé, ou même ensemble d'éléments (classer, ordre, associer, trous), sans similarité floue | `questionsRepetees`, `lib/repetees.js`, ticket #258 | Le principe (une autre forme plutôt que la même question) s'appuie sur Bjork & Bjork 2011 et Morris et al. 1977 ; la règle exacte de détection n'a pas de cadre, hypothèse à mesurer (part des relevés que le prof juge fondés). |
 | Rappeler la règle de réussite d'une Épreuve externe au parent (Vue parent), pas à l'Élève | `public/epreuve-texte.js`, ticket #248 | Aucun cadre, hypothèse à mesurer. |
 | Contrôle de chaque discipline d'une Épreuve externe au premier jour de l'épreuve tant que la répartition par jour n'est pas publiée | `lib/epreuves.js`, `epreuves/ceb-2027.json`, ticket #248 | Aucun cadre : prudence (la révision resserrée finit avant la première matinée). |
 | Une question par attendu au Bilan, et un attendu raté dès qu'une de ses questions est fausse | `lib/bilan.js`, ticket #245 | Aucun cadre : hypothèse à mesurer (une seule question peut rater un attendu su, ou le réussir par chance). |

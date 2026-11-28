@@ -54,6 +54,34 @@ test('Dossier du skill teach : TEACH_SKILL_DIR l\'emporte sur les plugins instal
   });
 });
 
+function installerSkillUtilisateur(maison) {
+  const d = path.join(maison, '.claude/skills/teach');
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+
+test('Dossier du skill teach : trouvé en skill utilisateur du dossier de configuration de Claude', () => {
+  avecMaison(undefined, (maison) => {
+    const d = installerSkillUtilisateur(maison);
+    assert.equal(trouverDossierTeach(), d);
+  });
+});
+
+test('Dossier du skill teach : les plugins passent avant le skill utilisateur', () => {
+  avecMaison(undefined, (maison) => {
+    installerSkillUtilisateur(maison);
+    const d = installerPlugin(maison, 'mattpocock', '1.3.1');
+    assert.equal(trouverDossierTeach(), d);
+  });
+});
+
+test('Dossier du skill teach : TEACH_SKILL_DIR l\'emporte sur le skill utilisateur', () => {
+  avecMaison('/opt/skill-teach', (maison) => {
+    installerSkillUtilisateur(maison);
+    assert.equal(trouverDossierTeach(), '/opt/skill-teach');
+  });
+});
+
 test('Dossier du skill teach : aucun plugin installé, aucun dossier', () => {
   avecMaison(undefined, () => assert.equal(trouverDossierTeach(), null));
 });

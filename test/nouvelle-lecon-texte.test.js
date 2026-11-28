@@ -2,7 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage } from '../public/nouvelle-lecon-texte.js';
 import { confirmationFichiers, messageSujet, FICHIERS_MANQUANTS } from '../public/nouvelle-lecon-texte.js';
-import { carteAttente, carteErreur } from '../public/nouvelle-lecon-texte.js';
+import { carteAttente, carteErreur, texteBilan } from '../public/nouvelle-lecon-texte.js';
+
+test('Bilan proposé (#245) : la carte nomme la matière et rassure, sans parler de note ni d’échec', () => {
+  const t = texteBilan('Mathématiques');
+  assert.equal(t.titre, 'Bilan de Mathématiques');
+  assert.equal(t.cartouche, 'Bilan');
+  assert.match(t.accroche, /point de départ/);
+  assert.doesNotMatch(t.accroche, /échec|difficulté/i);
+});
 
 test('Idées prêtes avec des cartes : aucun texte d\'état, « D\'autres idées » proposé', () => {
   assert.deepEqual(sectionIdees({ etat: 'prêtes', nombreCartes: 4 }), { autresIdees: true });

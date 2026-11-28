@@ -34,9 +34,11 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
+import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
+const ATTENDUS = lireAttendus(path.join(ROOT, 'attendus')); // listes d'attendus du Bilan (#245), lues une fois
 const ELEVES = process.env.ELEVES_DIR || path.join(ROOT, 'eleves');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -485,7 +487,32 @@ async function etatBulletins(slug) {
   let releve = fichier?.releve ?? null;
   if (releve?.etat === 'en-cours' && !bulletinsEnCours.has(slug)) releve = { etat: 'echec' };
   const categories = categoriesDuNiveau(profil.niveau);
-  return { ...vueBulletins(fichier), releve, categories, ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
+  return { ...vueBulletins(fichier), releve, categories, bilans: await bilansDe(slug), ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
+}
+
+// Bilans (#245) : pour chaque Matière à soutenir, s'il est à proposer, la Leçon Bilan déjà ouverte, et `repli` quand le
+// niveau de l'Élève n'a pas encore de liste d'attendus (le Bilan s'appuie alors sur le bulletin seul).
+async function bilansDe(slug) {
+  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug), ATTENDUS]);
+  const matieres = fichier?.matieresASoutenir ?? [];
+  const aProposer = bilansAProposer(matieres, lecons);
+  return matieres.map((categorie) => {
+    const lecon = lecons.find((l) => l.bilan?.categorie === categorie);
+    return { categorie, repli: attendusDuBilan(listes, profil.niveau, categorie).repli, proposer: aProposer.includes(categorie), ...(lecon && { lecon: lecon.id, fait: Array.isArray(lecon.bilan.rates) }) };
+  });
+}
+
+// Nouvelle Leçon Bilan d'une Matière à soutenir (#245) : Leçon libre sans document ni Cadrage, dont le premier quiz
+// porte sur les attendus du niveau d'avant puis du sien, et sur les compétences en échec du dernier bulletin.
+async function nouveauBilan(slug, categorie, maintenant) {
+  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug), ATTENDUS]);
+  if (!bilansAProposer(fichier?.matieresASoutenir ?? [], lecons).includes(categorie)) throw new HttpError(400, "Ce Bilan n'est pas proposé");
+  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie);
+  const matiere = fichier.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === categorie) ?? null;
+  const sujet = `Bilan de ${categorie}`;
+  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli } });
+  const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
+  return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
 }
 
 // Relevé d'un bulletin déposé : un tour de l'agent en arrière-plan (tâche `bulletin`), qui écrit releve.json ; son
@@ -609,7 +636,7 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   const { score: arrondi, bonus: resultatBonus, questions: resultats } = resultatQuiz({ score, bonus, questions });
   // Lecture puis écriture de l'état : la Leçon est occupée le temps du Retour, comme pendant un tour du prof.
   return occuper(slug, id, async () => {
-    const { mode, defiEnCours, reviserEnCours, terminee, scores, scoresCommentes, cadrage } = await store.lireLecon(slug, id);
+    const { mode, defiEnCours, reviserEnCours, terminee, scores, scoresCommentes, cadrage, bilan } = await store.lireLecon(slug, id);
     const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // annoncé dans ce Retour seulement (#243)
     const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
     // `nouvellesCartesLigne` (#197) : de quoi proposer la carte de ligne gagnée, face cachée, sur l'écran du Retour.
@@ -643,6 +670,8 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
         scoresCommentes: scores.length,
         ...(defiEnCours && arrondi >= QUIZ_REUSSI && { reviserEnCours: false }),
         ...(action === 'terminee' && { terminee: termineeApres }),
+        // Premier quiz d'une Leçon Bilan (#245) : ses attendus ratés, qui deviendront les Objectifs au tour suivant.
+        ...(bilan && !Array.isArray(bilan.rates) && { bilan: { ...bilan, rates: attendusRates(bilan.attendus.length, scores.at(-1)?.questions) } }),
       },
     });
     return store.lireLecon(slug, id);
@@ -1072,6 +1101,8 @@ async function api(req, res, segments) {
       const fichier = await store.modifierCartes(slug, (avant) => { const apres = reglerSon(avant, son); return [apres, apres]; });
       return json(res, 200, { son: fichier.son === true });
     }
+  } else if (r2 === 'bilans' && !id && m === 'GET') {
+    return json(res, 200, await bilansDe(slug));
   } else if (r2 === 'propositions' && !id) {
     if (m === 'GET') return json(res, 200, await lirePropositions(slug));
     if (m === 'POST') return json(res, 202, await regenererPropositions(slug));
@@ -1085,6 +1116,7 @@ async function api(req, res, segments) {
       if (m === 'POST') {
         const corps = await lireCorps(req, 40_000_000);
         if (corps.fichiers) return json(res, 201, await nouvelleRevision(slug, corps, maintenant));
+        if (typeof corps.bilan === 'string') return json(res, 201, await nouveauBilan(slug, corps.bilan, maintenant));
         if (corps.proposition !== undefined) return json(res, 201, await nouvelleDepuisProposition(slug, corps.proposition, corps.cadrage, maintenant));
         const sujet = typeof corps.sujet === 'string' ? corps.sujet.trim() : '';
         if (!sujet) throw new HttpError(400, 'Dis-moi ce que tu veux apprendre');

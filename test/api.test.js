@@ -165,6 +165,7 @@ else
 fi
 [ -e '${dossier}/objectifs-elargis' ] && echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["Nommer les parties d’un volcan","Expliquer une éruption","Situer trois volcans","Comparer deux volcans"]}' > lesson.json
 [ -e '${dossier}/objectifs-dix' ] && echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["O1","O2","O3","O4","O5","O6","O7","O8","O9","O10"]}' > lesson.json
+[ -e '${dossier}/categorie-histoire' ] && echo '{"titre":"Les volcans","categorie":"Histoire"}' > lesson.json
 [ -e '${dossier}/ensuite' ] && echo '{"titre":"Les volcans","categorie":"Sciences","ensuite":"Les volcans endormis"}' > lesson.json
 echo '<h1>Volcans</h1>' > lessons/0001-volcans.html
 [ -e '${dossier}/images-page' ] && cp '${dossier}/images-page' lessons/0002-images.html
@@ -416,7 +417,41 @@ test('Rebond : Défi après un quiz réussi en Leçon de révision', async () =>
   const defi = await appel(rebonds, 'POST', { action: 'defi' });
   assert.equal(defi.status, 200);
   assert.equal(defi.data.messages.at(-2).texte, '🏆 Je veux un défi plus difficile.');
-  assert.match(await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8'), /Rebond : Défi/);
+  const consigne = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(consigne, /Rebond : Défi/);
+  assert.match(consigne, /au moins la moitié des questions comptées/i);
+  assert.match(consigne, /ne reprend une question de la page précédente/);
+});
+
+test('Consignes du prof (#260) : Défi, QCM, Nombres et sujets de vie, chacune dans son cas', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les séismes' })).data;
+  const args = path.join(dossier, `args-${lecon.id}`);
+  const premier = await fs.readFile(args, 'utf8');
+  // QCM et sujets de vie : toujours dans les consignes, le prof juge du cas (un QCM écrit, une mission de vie quotidienne).
+  assert.match(premier, /écris d'abord deux ou trois erreurs/);
+  assert.match(premier, /sujet de vie quotidienne/i);
+  assert.match(premier, /au moins deux réponses défendables/);
+  // Pas de Défi en Leçon libre, et pas encore de Catégorie au premier tour : ni consigne de Défi ni de Nombres.
+  assert.doesNotMatch(premier, /au moins la moitié des questions comptées/i);
+  assert.doesNotMatch(premier, /refais chaque calcul à rebours/);
+  // Catégorie Sciences : la consigne Nombres accompagne l'Étape suivante, sans celle du Défi.
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/retours`, 'POST', { score: 90 });
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/rebonds`, 'POST', { action: 'suivante' });
+  const suite = await fs.readFile(args, 'utf8');
+  assert.match(suite, /refais chaque calcul à rebours/);
+  assert.match(suite, /1 chance sur 5/);
+  assert.doesNotMatch(suite, /au moins la moitié des questions comptées/i);
+
+  // Catégorie Histoire, sans calcul dans ses questions : pas de consigne Nombres.
+  await fs.writeFile(path.join(dossier, 'categorie-histoire'), '');
+  try {
+    const histoire = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les châteaux forts' })).data;
+    await appel(`/api/eleves/zoe-test/lecons/${histoire.id}/retours`, 'POST', { score: 90 });
+    await appel(`/api/eleves/zoe-test/lecons/${histoire.id}/rebonds`, 'POST', { action: 'suivante' });
+    assert.doesNotMatch(await fs.readFile(path.join(dossier, `args-${histoire.id}`), 'utf8'), /refais chaque calcul à rebours/);
+  } finally {
+    await fs.rm(path.join(dossier, 'categorie-histoire'), { force: true });
+  }
 });
 
 test('Leçon terminée : un Défi réussi termine la Leçon de révision, un Défi raté ne la « dé-termine » pas', async () => {

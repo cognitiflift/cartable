@@ -1,0 +1,22 @@
+{
+  "id": "ceb-2027",
+  "nom": "CEB",
+  "titre": "Certificat d'études de base (CEB), juin 2027",
+  "niveau": "Primaire 6",
+  "jours": ["2027-06-21", "2027-06-22", "2027-06-24", "2027-06-25"],
+  "disciplines": [
+    { "nom": "Français", "categorie": "Français", "jour": null },
+    { "nom": "Mathématiques", "categorie": "Mathématiques", "jour": null },
+    { "nom": "Sciences", "categorie": "Sciences", "jour": null },
+    { "nom": "Formation historique et géographique", "categorie": "Histoire", "jour": null }
+  ],
+  "reussite": { "parDiscipline": 50, "moyenne": 60 },
+  "resultats": "2027-06-28",
+  "source": {
+    "titre": "Circulaire 9788 du 27/08/2026 (dates de passation des épreuves externes certificatives 2026-2027) et page CEB d'enseignement.be",
+    "url": "https://gallilex.cfwb.be/sites/default/files/circulaires/2026-08/53288_0000.pdf",
+    "page": "http://www.enseignement.be/ceb",
+    "consulte": "2026-11-28",
+    "note": "Jours (matinées) et règle de réussite lus sur les deux sources ; date des résultats lue dans la circulaire. La répartition des disciplines par jour n'y figure pas (annoncée dans la circulaire des modalités organisationnelles, début 2027) : `jour` reste null, le contrôle de chaque discipline est le premier jour. La formation historique et géographique est rangée dans la Catégorie Histoire."
+  }
+}

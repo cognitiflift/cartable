@@ -20,6 +20,7 @@ import {
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
+import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, ligneDiscipline, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
@@ -278,6 +279,9 @@ const SECTIONS_PARENT = [
       h('td', {}, new Date(`${j.jour}T12:00`).toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: 'short' })),
       h('td', {}, j.revisions ? `${j.revisions} (${j.justes} juste${j.justes > 1 ? 's' : ''})` : '–'),
       h('td', {}, j.quiz || '–')))) },
+  // Épreuves externes (#248) : préparation par discipline et règle de réussite (dite au parent seulement) ; le parent
+  // peut retirer l'épreuve de l'accueil, et la remettre.
+  { titre: '🎓 Épreuve externe', bloc: 'aide', rendu: ({ epreuves = [] }, contexte) => (epreuves.length ? epreuves.map((e) => epreuveParent(e, contexte)) : h('p', { className: 'doux' }, AUCUNE_EPREUVE)) },
   { titre: '📅 Contrôles à venir', bloc: 'aide', rendu: ({ controles }) => listeOuVide(controles.map((c) =>
     avecLecon(`${new Date(`${c.dateControle}T12:00`).toLocaleDateString('fr-BE')} (${texteControle(c.joursAvant)}) : Maîtrise : ${c.maitrise ? `${PALIERS_DE_MAITRISE[c.maitrise.palier].mot} (${c.maitrise.pourcentage} %)` : 'pas encore évaluée'}, ${pluriel(c.questionsDues, 'question')} à revoir aujourd’hui`, c)), 'Aucun contrôle prévu.') },
   { titre: '💶 Coût des Leçons', bloc: 'reglages', replie: true, rendu: ({ cout }) => [
@@ -500,6 +504,28 @@ const partJeNeSaisPas = ({ reponses, jeNeSaisPas, pourcentage }, ou, vide) =>
 const MESURES_REBOND = [['nouvelle', 'page nouvelle'], ['revoir', 'Revoir'], ['defi', 'Défi'], ['reviser', 'Réviser']];
 
 // Bouton d'action du parent sur une Question (Rétablir, Signaler) : envoie { lecon, page, id, …corps() } puis recharge l'écran.
+function epreuveParent(e, contexte) {
+  const erreur = h('span', { className: 'erreur', role: 'alert' });
+  const bouton = h('button', { className: 'secondaire', type: 'button', onclick: async () => {
+    bouton.disabled = true;
+    try {
+      const { epreuvesRetirees } = await api(`eleves/${contexte.slug}`);
+      const apres = e.retiree ? epreuvesRetirees.filter((id) => id !== e.id) : [...epreuvesRetirees, e.id];
+      await api(`eleves/${contexte.slug}`, { method: 'PUT', body: { epreuvesRetirees: apres } });
+      await contexte.recharger();
+    } catch (err) { erreur.textContent = err.message; bouton.disabled = false; }
+  } }, e.retiree ? REMETTRE_EPREUVE : RETIRER_EPREUVE);
+  const jourInconnu = e.disciplines.every((d) => d.date === e.jours[0]);
+  return h('div', { className: 'epreuve-parent' },
+    h('p', {}, introEpreuveParent(e)),
+    e.retiree ? h('p', { className: 'doux' }, EPREUVE_RETIREE) : [
+      h('ul', {}, e.disciplines.map((d) => (d.lecon ? avecLecon(ligneDiscipline(d, PALIERS_DE_MAITRISE), d) : h('li', {}, ligneDiscipline(d, PALIERS_DE_MAITRISE))))),
+      jourInconnu && h('p', { className: 'doux' }, NOTE_JOURS_EPREUVE),
+      h('p', {}, h('strong', {}, e.reussite), ' ', resultatsEpreuve(e)),
+      h('p', { className: 'doux' }, NOTE_ANCIENNES_EPREUVES)],
+    h('p', {}, h('span', { className: 'actions-parent' }, bouton, erreur)));
+}
+
 function actionParent(contexte, libelle, url, q, corps = () => ({})) {
   const erreur = h('span', { className: 'erreur', role: 'alert' });
   const bouton = h('button', { className: 'secondaire', type: 'button', onclick: async () => {
@@ -1767,9 +1793,10 @@ function ecranNouvelleLecon(profil) {
   // Les anciennes Propositions restent affichées et cliquables pendant qu'on en prépare de nouvelles.
   const afficherPropositions = async () => {
     clearTimeout(minuteur);
-    let etat, propositions, bilans;
+    let etat, propositions, bilans, epreuves;
     try { ({ etat, propositions } = await api(`eleves/${profil.slug}/propositions`)); } catch { etat = ECHEC_LECTURE; propositions = []; }
     try { bilans = (await api(`eleves/${profil.slug}/bilans`)).filter((b) => b.proposer); } catch { bilans = []; }
+    try { epreuves = (await api(`eleves/${profil.slug}/epreuves`)).filter((e) => !e.retiree); } catch { epreuves = []; }
     if (!actif) return;
     if (etat === 'en préparation') minuteur = setTimeout(afficherPropositions, 3000);
     // Chaque Proposition porte la puce de sa Catégorie et dit son type en mots, dans une cartouche de signalétique :
@@ -1807,6 +1834,22 @@ function ecranNouvelleLecon(profil) {
       carte.dataset.cle = cle;
       return carte;
     });
+    // Bilans d'Épreuve externe (#248) : un par discipline dont la Leçon n'est pas encore ouverte ; sa date de contrôle
+    // est celle de l'épreuve de la discipline.
+    const cartesEpreuve = epreuves.flatMap((e) => e.disciplines.filter((d) => d.proposer).map((d, i) => {
+      const t = texteBilanEpreuve(e, d);
+      const id = (partie) => `epreuve-${e.id}-${i}-${partie}`;
+      const cle = `epreuve:${e.id}:${d.categorie}`;
+      const carte = h('button', { className: 'carte proposition bilan', style: styleLigne(d.categorie), disabled: boutons[0].disabled,
+        onclick: () => demarrer({ cle, mode: 'libre', sansCadrage: true, envoi: async () => ({ bilan: d.categorie, epreuve: e.id }), sujet: t.titre, categorie: d.categorie }) },
+        h('span', { className: 'proposition-tete' }, h('span', { className: 'cartouche-type', id: id('type') }, t.cartouche)),
+        h('strong', { className: 'proposition-titre', id: id('titre') }, t.titre),
+        h('span', { className: 'accroche', id: id('accroche') }, t.accroche));
+      carte.setAttribute('aria-labelledby', `${id('titre')} ${id('type')}`);
+      carte.setAttribute('aria-describedby', id('accroche'));
+      carte.dataset.cle = cle;
+      return carte;
+    }));
     const autresIdees = h('button', { className: 'secondaire', disabled: boutons[0].disabled, onclick: async () => {
       autresIdees.disabled = true;
       // Un refus (génération déjà en cours) revient au même : on attend les Propositions qui se préparent.
@@ -1817,8 +1860,10 @@ function ecranNouvelleLecon(profil) {
     const section = sectionIdees({ etat, nombreCartes: cartes.length });
     if (etatIdees.textContent !== (section.texte ?? '')) etatIdees.textContent = section.texte ?? '';
     etatIdees.hidden = !section.texte;
-    boutonsIdees = [...cartesBilan, ...(section.autresIdees ? [...cartes, autresIdees] : cartes)];
+    boutonsIdees = [...cartesEpreuve, ...cartesBilan, ...(section.autresIdees ? [...cartes, autresIdees] : cartes)];
     idees.replaceChildren(...garder([
+      ...epreuves.map((e) => h('p', { className: 'annonce-epreuve' }, annonceEpreuve(e))),
+      cartesEpreuve.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesEpreuve.length) }, cartesEpreuve),
       cartesBilan.length > 0 && h('h2', { tabIndex: -1 }, '🧭 Ton point de départ'),
       cartesBilan.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesBilan.length) }, cartesBilan),
       h('h2', { tabIndex: -1 }, '🎲 Des idées pour toi'),

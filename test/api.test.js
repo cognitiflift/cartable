@@ -5041,3 +5041,24 @@ test('Bulletin illisible : échec annoncé, saisie à la main possible', async (
     await fs.rm(path.join(dossier, 'bulletin-illisible'), { force: true });
   }
 });
+
+test('Épreuve externe (#248) : CEB proposé en 6e primaire, Bilan par discipline daté de l’épreuve, retrait par le parent', async () => {
+  const quand = { 'X-Cartable-Maintenant': '2027-03-01T10:00:00.000Z' };
+  const { slug } = (await appel('/api/eleves', 'POST', { pseudo: 'Ceb-Test', age: 11, niveau: 'Primaire 6' })).data;
+  const [ceb] = (await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data;
+  assert.equal(ceb.id, 'ceb-2027');
+  assert.ok(ceb.disciplines.every((d) => d.proposer));
+  const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques', epreuve: 'ceb-2027' }, quand)).data;
+  assert.equal(lecon.dateControle, '2027-06-21');
+  const apres = (await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data[0];
+  assert.equal(apres.disciplines.find((d) => d.categorie === 'Mathématiques').proposer, false);
+  assert.equal((await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, quand)).data.epreuves[0].id, 'ceb-2027');
+  await appel(`/api/eleves/${slug}`, 'PUT', { epreuvesRetirees: ['ceb-2027'] });
+  const retiree = (await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data[0];
+  assert.equal(retiree.retiree, true);
+  assert.ok(retiree.disciplines.every((d) => !d.proposer));
+  assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Français', epreuve: 'ceb-2027' }, quand)).status, 400);
+  // Changer de niveau la fait disparaître.
+  await appel(`/api/eleves/${slug}`, 'PUT', { niveau: 'Secondaire 1' });
+  assert.deepEqual((await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data, []);
+});

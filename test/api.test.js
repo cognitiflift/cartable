@@ -908,7 +908,7 @@ test('Résultats par question : la consigne du Rebond suivant porte les question
   await appel(`${url}/scores`, 'POST', corps);
   const retour = (await appel(`${url}/retours`, 'POST', corps)).data;
   assert.deepEqual(retour.rebondsProposes, ['revoir']);
-  assert.match(retour.messages.at(-1).texte, /: 1 réponse sur 2\./);
+  assert.match(retour.messages.at(-1).texte, /: 1 réponse juste sur 2\./);
 
   assert.equal((await appel(`${url}/rebonds`, 'POST', { action: 'revoir' })).status, 200);
   const consigne = await fs.readFile(args, 'utf8');
@@ -2849,6 +2849,9 @@ test('Formats de rappel actif : le score compte le crédit partiel, la Banque ga
   const r = await appel(`${url}/scores`, 'POST', { ...corps, score: 0 }, le(BANQUE_DATE));
   assert.equal(r.status, 201);
   assert.equal(r.data.scores.at(-1).score, 83); // (1 + 0,5 + 1) / 3, recalculé par le serveur
+  // La phrase du Retour s'accorde au % : 2 justes et 1 juste en partie, sans « 2 réponses sur 3 » seul (#255).
+  const lue = (await appel(`${url}/retours`, 'POST', { ...corps, score: 0 }, le(BANQUE_DATE))).data;
+  assert.match(lue.messages.at(-1).texte, /^[^\n]*: 2 réponses justes sur 3, et 1 juste en partie/);
   const t1Resultat = r.data.scores.at(-1).questions.find((q) => q.id === 't1');
   assert.deepEqual(t1Resultat, {
     id: 't1', type: 'trous', enonce: 'Complète.', choisie: 'La lave sort par le [cratère] du [nuage].', bonne: 'La lave sort par le [cratère] du [volcan].',

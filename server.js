@@ -36,10 +36,12 @@ import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint } from './lib/point-semaine.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
+import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const ATTENDUS = lireAttendus(path.join(ROOT, 'attendus')); // listes d'attendus du Bilan (#245), lues une fois
+const EPREUVES = lireEpreuves(path.join(ROOT, 'epreuves')); // sessions des Épreuves externes (#248), lues une fois
 const ELEVES = process.env.ELEVES_DIR || path.join(ROOT, 'eleves');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -618,6 +620,37 @@ function lireJournal(slug, semaine) {
     .finally(() => pointsEnCours.delete(slug));
 }
 
+// Épreuves externes (#248) : l'épreuve à venir de l'Élève (selon son Niveau), avec sa
+// préparation par discipline et, pour l'accueil, les disciplines dont la Leçon Bilan est encore à proposer.
+async function epreuvesDe(slug, maintenant) {
+  const [profil, lecons, sessions] = await Promise.all([store.lireEleve(slug), store.leconsLues(slug, { maintenant }), EPREUVES]);
+  // Une épreuve retirée reste dans la liste (`retiree`) : la Vue parent peut la remettre ; l'accueil l'ignore.
+  const aVenir = epreuvesAVenir(sessions, { niveau: profil.niveau }, maintenant);
+  return preparationEpreuves(aVenir, lecons, maintenant).map((p, i) => {
+    const aProposer = new Set(bilansEpreuveAProposer(aVenir[i], lecons).map((d) => d.categorie));
+    const retiree = profil.epreuvesRetirees.includes(p.id);
+    return { ...p, retiree, disciplines: p.disciplines.map((d) => ({ ...d, proposer: !retiree && aProposer.has(d.categorie) })) };
+  });
+}
+
+// Leçon Bilan d'une discipline d'une Épreuve externe (#248) : comme un Bilan de Matière à soutenir (attendus du niveau
+// d'avant puis du sien), avec la date de l'épreuve de cette discipline comme date de contrôle.
+async function nouveauBilanEpreuve(slug, categorie, idEpreuve, maintenant) {
+  const [profil, lecons, sessions, listes] = await Promise.all([store.lireEleve(slug), store.leconsLues(slug), EPREUVES, ATTENDUS]);
+  const epreuve = epreuvesAVenir(sessions, profil, maintenant).find((e) => e.id === idEpreuve);
+  const discipline = epreuve && bilansEpreuveAProposer(epreuve, lecons).find((d) => d.categorie === categorie);
+  if (!discipline) throw new HttpError(400, "Ce Bilan n'est pas proposé");
+  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie);
+  const dateControle = controleDiscipline(epreuve, categorie);
+  const sujet = `Bilan ${epreuve.nom} : ${discipline.nom}`;
+  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', dateControle, bilan: { categorie, niveau: profil.niveau, attendus, repli, epreuve: epreuve.id } });
+  const prompt = [
+    consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere: null }),
+    `[Ce Bilan prépare l'épreuve externe ${epreuve.nom} (${discipline.nom}), le ${dateControle}.${repli ? ` Il n'y a pas de bulletin : appuie-toi sur les attendus de fin de ${profil.niveau} du référentiel du tronc commun pour cette discipline.` : ''} Pose des questions dans l'esprit des épreuves des années précédentes.]`,
+  ].join('\n');
+  return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
+}
+
 // Relevé d'un bulletin déposé : un tour de l'agent en arrière-plan (tâche `bulletin`), qui écrit releve.json ; son
 // coût est compté. Bulletin illisible, relevé vide ou tour raté : `echec`, et le parent saisit à la main.
 function lireBulletin(slug) {
@@ -1096,7 +1129,7 @@ async function api(req, res, segments) {
     if (m === 'GET') {
       const [lecons, couts, evenements, badges, cartes] = await Promise.all([
         store.leconsLues(slug, { maintenant }), store.lireCouts(slug), store.lireEvenements(slug), store.lireBadges(slug), store.lireCartes(slug)]);
-      return json(res, 200, vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }));
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.
@@ -1224,6 +1257,8 @@ async function api(req, res, segments) {
     }
   } else if (r2 === 'bilans' && !id && m === 'GET') {
     return json(res, 200, await bilansDe(slug));
+  } else if (r2 === 'epreuves' && !id && m === 'GET') {
+    return json(res, 200, await epreuvesDe(slug, maintenant));
   } else if (r2 === 'propositions' && !id) {
     if (m === 'GET') return json(res, 200, await lirePropositions(slug));
     if (m === 'POST') return json(res, 202, await regenererPropositions(slug));
@@ -1237,6 +1272,7 @@ async function api(req, res, segments) {
       if (m === 'POST') {
         const corps = await lireCorps(req, 40_000_000);
         if (corps.fichiers) return json(res, 201, await nouvelleRevision(slug, corps, maintenant));
+        if (typeof corps.bilan === 'string' && typeof corps.epreuve === 'string') return json(res, 201, await nouveauBilanEpreuve(slug, corps.bilan, corps.epreuve, maintenant));
         if (typeof corps.bilan === 'string') return json(res, 201, await nouveauBilan(slug, corps.bilan, maintenant));
         if (corps.proposition !== undefined) return json(res, 201, await nouvelleDepuisProposition(slug, corps.proposition, corps.cadrage, maintenant));
         const sujet = typeof corps.sujet === 'string' ? corps.sujet.trim() : '';

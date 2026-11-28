@@ -18,6 +18,12 @@ test('Visites sans suite : jours avec accueil, sans réponse, ni page ouverte, n
   assert.deepEqual(visitesSansSuite, { joursAvecVisite: 5, sansSuite: 2, pourcentage: 40 });
 });
 
+test('Visites sans suite : un tour du prof ne compte pas comme réponse ni page ; une Prédiction compte', () => {
+  const evenements = [accueil(2), { type: 'tour', date: iso(2) }, accueil(3), { type: 'prediction', date: iso(3) }];
+  const { visitesSansSuite } = indicateurs(evenements, { maintenant: a(8), du: '2026-10-01', au: '2026-10-08', lecons: [] });
+  assert.deepEqual(visitesSansSuite, { joursAvecVisite: 2, sansSuite: 1, pourcentage: 50 });
+});
+
 test('Révisions avant les contrôles passés : séries finies et jours de réponse de J-3 à J-1 ; contrôle à venir ou hors période écarté', () => {
   const lecons = [
     { id: 'c1', titre: 'Fractions', mode: 'revision', dateControle: '2026-10-10', scores: [], questions: [] },

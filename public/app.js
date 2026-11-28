@@ -20,7 +20,8 @@ import {
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
-import { texteControleProche } from '/controle-proche-texte.js';
+import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
+import { libelleContinuer } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
@@ -322,7 +323,7 @@ const SECTIONS_PARENT = [
       // #261 : vient-il sans réviser ? Révise-t-il avant ses contrôles ? Le prof écrit-il la bonne réponse en premier ?
       h('li', {}, 'Accueil ouvert sans rien faire : ', visites.joursAvecVisite
         ? `${pluriel(visites.sansSuite, 'jour')} sur ${visites.joursAvecVisite} (${visites.pourcentage} %), sans réponse ni page.` : 'aucune visite sur la période.'),
-      h('li', {}, 'Révisions dans les 3 jours avant un contrôle : ', avantControles.length
+      h('li', {}, `Révisions dans les ${JOURS_CONTROLE_PROCHE} jours avant un contrôle : `, avantControles.length
         ? h('ul', {}, avantControles.map((c) => h('li', {}, `${c.titre} (${new Date(`${c.dateControle}T12:00`).toLocaleDateString('fr-BE')}) : ${pluriel(c.seriesTerminees, 'série finie')}, ${pluriel(c.joursAvecRevision, 'jour')} avec des réponses.`)))
         : 'aucun contrôle passé sur la période.'),
       h('li', {}, 'QCM dont la bonne réponse est écrite en premier : ', enPremier.qcm
@@ -1053,7 +1054,7 @@ function encartsControles(controles) {
   const aReviser = !premier.pret || suivants.some((t) => !t.pret);
   const contenu = [h('strong', {}, `📅 ${premier.titre}`), premier.detail && h('span', { className: 'doux' }, premier.detail),
     ...suivants.map((t) => h('span', { className: 'doux encart-suivant' }, `Ensuite : ${t.titre}${t.pret ? ', tout est revu ✓' : ''}`)),
-    aReviser && h('span', { className: 'encart-action' }, 'Réviser maintenant →')];
+    aReviser && h('span', { className: 'encart-action' }, [premier, ...suivants].find((t) => t.action).action)];
   return h('div', { className: 'encarts-controles' }, aReviser
     ? h('a', { className: 'carte encart-point encart-controle', href: '#/revisions' }, ...contenu)
     : h('div', { className: 'carte encart-point encart-controle pret' }, ...contenu));
@@ -2177,7 +2178,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     } else if (prof && (prof.choix || !lecon.pages.length)) {
       // Sans Réponses proposées ni page à montrer, l'élève doit quand même pouvoir continuer.
       // Fin de Leçon libre avec une suite prévue (#262) : « Continuer : <suite> » en principal, sans « Je ne sais pas ».
-      const suite = lecon.ensuite && prof.choix?.[0] === `Continuer : ${lecon.ensuite}`;
+      const suite = lecon.ensuite && prof.choix?.[0] === libelleContinuer(lecon.ensuite);
       const choix = suite ? prof.choix : [...(prof.choix ?? ["D'accord 👍"]), 'Je ne sais pas 🤷'];
       contenu = h('div', { className: `seance-centre ${voile}` },
         bulle(prof.texte),

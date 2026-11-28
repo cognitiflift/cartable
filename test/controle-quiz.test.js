@@ -22,6 +22,11 @@ test('une bonne réponse hors des réponses est relevée', () => {
     { id: 'q1', raison: 'bonne-hors-reponses' }, { id: 'q2', raison: 'bonne-hors-reponses' }, { id: 'q3', raison: 'bonne-hors-reponses' }]);
 });
 
+test('une liste d\'un seul index en « bonne » est relevée comme liste, pas hors des réponses', () => {
+  const html = page({ objectifs: [1], questions: [qcm('q1', { bonne: [1] }), qcm('q2', { bonne: [] })] });
+  assert.deepEqual(erreursDuQuiz(html), [{ id: 'q1', raison: 'bonne-en-liste' }, { id: 'q2', raison: 'bonne-en-liste' }]);
+});
+
 test('plusieurs bonnes réponses dans un QCM sont relevées : liste d\'index, ou bonne réponse écrite deux fois', () => {
   const html = page({ objectifs: [1], questions: [qcm('q1', { bonne: [0, 2] }), qcm('q2', { reponses: ['Paris', 'Lyon', 'paris'], bonne: 0 })] });
   assert.deepEqual(erreursDuQuiz(html), [{ id: 'q1', raison: 'plusieurs-bonnes' }, { id: 'q2', raison: 'plusieurs-bonnes' }]);

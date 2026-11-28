@@ -813,7 +813,8 @@ test('Élargir la mission : quand tous les Objectifs sont atteints, l\'Étape su
     assert.match(consigne, /élargir sa mission/);
     assert.match(consigne, /ligne CHOIX/);
     assert.match(consigne, /MISSION\.md/);
-    assert.match(consigne, /learning record/);
+    assert.doesNotMatch(consigne, /learning record/);
+    assert.doesNotMatch(consigne, /avec un learning record/i);
     assert.match(consigne, /à la fin de la liste/);
     assert.match(consigne, /nouveau sujet/);
     assert.doesNotMatch(consigne, /Crée une page nouvelle/);

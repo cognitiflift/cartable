@@ -456,4 +456,7 @@ test('consigne Nombres (#260) : Mathématiques ou Sciences, ou une Question avec
   const fraction = { categorie: 'Autre', questions: [{ contenu: { enonce: 'Quelle chance ?', reponses: ['3/15', '1/2'] } }] };
   assert.equal(consigneNombres(fraction).length, 1);
   assert.deepEqual(consigneNombres({ categorie: 'Histoire', questions: [{ contenu: { enonce: 'En 1066, qui gagne ?' } }] }), []);
+  const sans = (enonce) => consigneNombres({ categorie: 'Histoire', questions: [{ contenu: { enonce } }] });
+  for (const e of ['De 3-6 ans', 'À 10:30', 'Le 12/11, que fête-t-on ?', 'Le 12/11/1918', 'Entre 1914-1918']) assert.deepEqual(sans(e), [], e);
+  for (const e of ['12 : 4 = ?', '7 - 2 ?', '2+2', 'Simplifie 3/15']) assert.equal(sans(e).length, 1, e);
 });

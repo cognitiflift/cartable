@@ -908,7 +908,7 @@ test('Résultats par question : la consigne du Rebond suivant porte les question
   await appel(`${url}/scores`, 'POST', corps);
   const retour = (await appel(`${url}/retours`, 'POST', corps)).data;
   assert.deepEqual(retour.rebondsProposes, ['revoir']);
-  assert.match(retour.messages.at(-1).texte, /: 1 réponse sur 2\./);
+  assert.match(retour.messages.at(-1).texte, /: 1 réponse juste sur 2\./);
 
   assert.equal((await appel(`${url}/rebonds`, 'POST', { action: 'revoir' })).status, 200);
   const consigne = await fs.readFile(args, 'utf8');
@@ -1599,6 +1599,12 @@ test('Session neuve : la première Séance reprend sa session ; après la premi�
   // La première page existe : le tour suivant démarre une session neuve, avec le skill teach et le préambule.
   await message(lecon, 'Les volcans');
   await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/scores`, 'POST', { score: 60, page: '0001-volcans.html' });
+  // Idée fausse récurrente (#257) : la même réponse fausse choisie deux fois, au quiz puis en Révision du jour.
+  const fausse = (date, origine) => ({ date, juste: false, sur: true, choisie: 'Le cratère', origine });
+  await fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify({
+    '0001-volcans.html#q1': { id: 'q1', page: '0001-volcans.html', contenu: { enonce: 'Où naît le magma ?', reponses: ['Le cratère', 'Le manteau'], bonne: 1, explication: '', objectifs: [1] },
+      journal: [fausse('2026-10-01T10:00:00.000Z', 'quiz'), fausse('2026-10-03T10:00:00.000Z', 'revision')] },
+  }));
   for (const tour of [
     () => message(lecon, 'ok'),
     () => appel(`/api/eleves/zoe-test/lecons/${lecon.id}/retours`, 'POST', { score: 60, page: '0001-volcans.html' }),
@@ -1607,8 +1613,10 @@ test('Session neuve : la première Séance reprend sa session ; après la premi�
     assert.equal((await tour()).status, 200);
     recus = await args(lecon);
     assert.ok(!recus.includes('--resume'));
-    assert.equal(recus[recus.indexOf('-p') + 1], '/mattpocock-skills:teach [Passage de relais de l\'appli : tu reprends cette Leçon dans une session neuve, sans souvenir des tours précédents. Avant d\'agir, relis MISSION.md, les learning records (learning-records/), NOTES.md et lesson.json du dossier courant, et au besoin les pages déjà créées.]');
+    assert.equal(recus[recus.indexOf('-p') + 1], '/mattpocock-skills:teach [Passage de relais de l\'appli : tu reprends cette Leçon dans une session neuve, sans souvenir des tours précédents. Avant d\'agir, relis MISSION.md et lesson.json du dossier courant, et au besoin les pages déjà créées.]');
     assert.match(recus.join('\n'), /Résultats du dernier quiz : 0001-volcans\.html, 60 %/);
+    assert.match(recus.join('\n'), /« Où naît le magma \? » \(0001-volcans\.html\) : réponse fausse « Le cratère » choisie 2 fois/);
+    assert.doesNotMatch(recus.join('\n'), /learning-records|NOTES\.md/);
   }
 });
 
@@ -2849,6 +2857,9 @@ test('Formats de rappel actif : le score compte le crédit partiel, la Banque ga
   const r = await appel(`${url}/scores`, 'POST', { ...corps, score: 0 }, le(BANQUE_DATE));
   assert.equal(r.status, 201);
   assert.equal(r.data.scores.at(-1).score, 83); // (1 + 0,5 + 1) / 3, recalculé par le serveur
+  // La phrase du Retour s'accorde au % : 2 justes et 1 juste en partie, sans « 2 réponses sur 3 » seul (#255).
+  const lue = (await appel(`${url}/retours`, 'POST', { ...corps, score: 0 }, le(BANQUE_DATE))).data;
+  assert.match(lue.messages.at(-1).texte, /^[^\n]*: 2 réponses justes sur 3, et 1 juste en partie/);
   const t1Resultat = r.data.scores.at(-1).questions.find((q) => q.id === 't1');
   assert.deepEqual(t1Resultat, {
     id: 't1', type: 'trous', enonce: 'Complète.', choisie: 'La lave sort par le [cratère] du [nuage].', bonne: 'La lave sort par le [cratère] du [volcan].',

@@ -22,6 +22,7 @@ import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargem
 import { pastilleRevisions } from '/pastille-revisions.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
+import { ecranPoint, encartPoint } from '/point-semaine-ecran.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -917,7 +918,7 @@ const blocErreur = (texte) => h('div', { className: 'bloc-erreur', role: 'alert'
 // qu'il n'a pas pu s'afficher, sans bloquer l'Élève.
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -936,6 +937,7 @@ async function ecranAccueil(profil) {
   montrer(
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
+    encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),
       // Une action en retrait, sauf quand le réseau est vide : c'est alors la seule chose à faire, et le seul bouton plein.
@@ -2135,6 +2137,7 @@ async function afficherEcran() {
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil);
   if (page === 'badges') return await ecranBadges(profil);
+  if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne });
   return await ecranAccueil(profil);
 }
 

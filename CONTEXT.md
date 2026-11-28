@@ -38,6 +38,15 @@ _Avoid_: notes, carnet
 **Matière à soutenir**:
 Catégorie marquée par le parent pour un soutien en plus. Un Bulletin enregistré les met à jour : l'appli propose celles dont le résultat est sous le seuil de réussite du bulletin, ou dont une compétence est « Non acquis » (jamais « Non évalué ») ; le parent décide, et peut aussi les cocher ou décocher à la main dans la Vue parent.
 
+**Matière à surveiller**:
+Alerte de la Vue parent sur une matière qui n'est pas une Matière à soutenir : sur les 3 dernières semaines, au moins 6 réponses et moins de 60 % de réussite, toutes sources confondues (Point de la semaine, rétention, questions de veille, interros photographiées). Elle donne la raison en clair et propose « Passer en Matière à soutenir » ; rien ne bascule sans le parent. « Ignorer » la masque jusqu'à une nouvelle erreur. Seuils dans `lib/veille.js`.
+
+**Chapitre en difficulté**:
+Même règle que la Matière à surveiller, appliquée à chaque Leçon de chapitre d'une Matière à soutenir, avec un lien vers la Leçon.
+
+**Question de veille**:
+Question posée au Point de la semaine sur la notion d'une matière non soutenue : 1 question, 2 de plus après une erreur, et parfois une question de rétention sur la notion de la semaine précédente (une ou deux matières à tour de rôle). Elle entre dans la Banque de Questions de la Leçon du chapitre et revient en Révision du jour, au plus 2 par série. Elle compte comme les autres ; rien n'indique à l'Élève qu'elle sert de veille. Les matières qui ne tiennent pas dans les 10 minutes du Point passent à la semaine suivante, les moins récemment sondées d'abord.
+
 **Bilan**:
 Leçon libre sans Document source ni Cadrage, proposée sur l'accueil de l'Élève pour chaque Matière à soutenir qui n'en a pas encore. Son premier quiz pose une question par **attendu** : ceux du Niveau de scolarité d'avant (prérequis) puis ceux du sien, plus les compétences en échec du dernier Bulletin ; un Élève de S1 commence donc par la fin du primaire. Les attendus ratés deviennent ses Objectifs ; ses Questions entrent dans les Révisions du jour comme les autres. Pour chaque notion ratée, une page part d'un exemple résolu puis d'exercices gradués. Les attendus sont rangés dans le dépôt (`attendus/<niveau>/<matière>.json`), chacun avec sa source (référentiels du tronc commun pour la primaire à la S3) ; remplis d'abord pour la 6e primaire et la S1, en français et en mathématiques. Un niveau sans liste se rabat sur le relevé du Bulletin seul, et la Vue parent le dit.
 _Avoid_: test de niveau, évaluation, examen

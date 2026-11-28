@@ -1,8 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint,
+  semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
 } from '../lib/point-semaine.js';
+
+test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
+  const f = confirmerPoint(null, {
+    semaine: '2026-W48', date: 'd', soutenir: ['Mathématiques'], sondees: ['Sciences'], reportees: ['FHGES'],
+    retention: { Sciences: 'Les mélanges' },
+    matieres: [
+      { categorie: 'Mathématiques', notion: 'Fractions', etat: 'vu', lecon: 'm' },
+      { categorie: 'Sciences', notion: 'États de la matière', etat: 'vu', lecon: 's' },
+      { categorie: 'FHGES', notion: 'Cartes', etat: 'vu' },
+    ],
+  });
+  const [m, s, h] = f.points[0].matieres;
+  assert.equal(m.veille, undefined);
+  assert.deepEqual(s, { categorie: 'Sciences', notion: 'États de la matière', questions: true, veille: true, lecon: 's', retention: 'Les mélanges' });
+  assert.equal(h.questions, false);
+  assert.deepEqual(f.points[0].reportees, ['FHGES']);
+});
+
+test('consigne du sondage : une question, deux de plus après une erreur, rétention, questions de veille sans le dire', () => {
+  const c = consigneSondage({ categorie: 'Sciences', notion: 'États', nouvelle: false, retention: 'Les mélanges' });
+  assert.match(c, /1 question/);
+  assert.match(c, /2 questions de plus/);
+  assert.match(c, /Les mélanges/);
+  assert.match(c, /Banque de Questions/);
+  assert.match(c, /Ne dis jamais/);
+});
 
 const CATS = ['Français', 'Mathématiques', 'Langue moderne', 'Sciences', 'Autre'];
 

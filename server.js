@@ -33,6 +33,7 @@ import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, mar
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
+import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -49,6 +50,7 @@ const propositionsEnCours = new Map(); // élève → Propositions précédentes
 const propositionsARelancer = new Set(); // élèves dont une séance a avancé pendant la génération : une relance à la fin
 const variantesEnCours = new Set(); // élèves dont un tour de Variantes travaille : un seul à la fois par Élève
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
+const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
 const PREPARATION = process.env.CARTABLE_PREPARATION !== '0'; // CARTABLE_PREPARATION=0 coupe les pages préparées
@@ -475,6 +477,47 @@ function relancerPropositions(slug) {
 }
 
 // « D'autres idées » : relance la génération sans l'attendre, jamais deux à la fois pour un même Élève.
+// Bulletin (#244) : ce que la Vue parent montre. Un relevé « en cours » sans tour qui travaille (serveur redémarré
+// pendant le relevé) est montré comme raté : le parent peut redéposer ou tout saisir à la main.
+async function etatBulletins(slug) {
+  const profil = await store.lireEleve(slug);
+  const fichier = await store.modifierBulletins(slug, (f) => [f, f]);
+  let releve = fichier?.releve ?? null;
+  if (releve?.etat === 'en-cours' && !bulletinsEnCours.has(slug)) releve = { etat: 'echec' };
+  const categories = categoriesDuNiveau(profil.niveau);
+  return { ...vueBulletins(fichier), releve, categories, ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
+}
+
+// Relevé d'un bulletin déposé : un tour de l'agent en arrière-plan (tâche `bulletin`), qui écrit releve.json ; son
+// coût est compté. Bulletin illisible, relevé vide ou tour raté : `echec`, et le parent saisit à la main.
+function lireBulletin(slug) {
+  bulletinsEnCours.add(slug);
+  (async () => {
+    let releve = null;
+    try {
+      const profil = await store.lireEleve(slug);
+      const categories = categoriesDuNiveau(profil.niveau);
+      const { cout } = await lancerAgent({
+        cwd: path.join(store.bulletinsDir(slug), 'releve'),
+        prompt: 'Relève le bulletin déposé dans ce dossier (fichiers bulletin-*) et écris releve.json.',
+        consignes: consignesBulletin(profil, categories),
+        modele: profil.modele,
+        tache: 'bulletin',
+        teach: false,
+      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutBulletin(slug, e.cout); throw e; });
+      await store.enregistrerCoutBulletin(slug, cout);
+      const brut = await store.lireReleveExtrait(slug);
+      if (brut && !brut.illisible) releve = validerReleve(brut, categories);
+    } catch (e) {
+      console.error(`Bulletin de ${slug} : ${e.message}`);
+    }
+    const etat = releve?.matieres.length ? { etat: 'pret', releve } : { etat: 'echec' };
+    await store.modifierBulletins(slug, (f) => [{ ...f, releve: etat }, null]);
+  })()
+    .catch((e) => console.error(`Bulletin de ${slug} : ${e.message}`))
+    .finally(() => bulletinsEnCours.delete(slug));
+}
+
 async function regenererPropositions(slug) {
   const anciennes = await store.lirePropositions(slug); // 404 si l'Élève n'existe pas
   if (propositionsEnCours.has(slug)) throw new HttpError(409, 'Des idées sont déjà en préparation');
@@ -883,6 +926,38 @@ async function api(req, res, segments) {
       if (statut === 'lecon-supprimee') throw new HttpError(409, 'La Leçon de cette carte n’existe plus : on ne peut pas la redessiner');
       if (statut === STATUT_DEMANDEE) composerCartes(slug);
       return json(res, 200, { statut });
+    }
+  } else if (r2 === 'parent' && id === 'bulletins' && !r3) {
+    // Bulletin (#244) : GET l'historique, les Matières à soutenir et le relevé en cours ; POST { fichiers } lance le relevé
+    // en arrière-plan (202) ; PUT { releve, soutenir } enregistre le relevé relu par le parent, daté, sans effacer les anciens.
+    if (m === 'GET') return json(res, 200, await etatBulletins(slug));
+    if (m === 'POST') {
+      const { fichiers } = await lireCorps(req, 40_000_000);
+      if (bulletinsEnCours.has(slug)) throw new HttpError(409, 'Un bulletin est déjà en cours de lecture');
+      await store.preparerReleve(slug, fichiers);
+      await store.modifierBulletins(slug, (f) => [{ ...f, releve: { etat: 'en-cours', depuis: new Date(maintenant).toISOString() } }, null]);
+      lireBulletin(slug);
+      return json(res, 202, await etatBulletins(slug));
+    }
+    if (m === 'PUT') {
+      const corps = await lireCorps(req);
+      const categories = categoriesDuNiveau((await store.lireEleve(slug)).niveau);
+      const releve = validerReleve(corps.releve, categories);
+      if (!releve.matieres.length) throw new HttpError(400, 'Ajoute au moins une matière avant d’enregistrer');
+      const soutenir = (Array.isArray(corps.soutenir) ? corps.soutenir : []).filter((c) => categories.includes(c));
+      await store.modifierBulletins(slug, (f) => {
+        const { releve: _enCours, ...reste } = enregistrerBulletin(f, { releve, soutenir, date: new Date(maintenant).toISOString() });
+        return [reste, null];
+      });
+      return json(res, 200, await etatBulletins(slug));
+    }
+  } else if (r2 === 'parent' && id === 'matieres-a-soutenir' && !r3) {
+    // Matière à soutenir cochée ou décochée à la main : { categorie, soutenir }.
+    if (m === 'PUT') {
+      const { categorie, soutenir } = await lireCorps(req);
+      if (!categoriesDuNiveau((await store.lireEleve(slug)).niveau).includes(categorie) || typeof soutenir !== 'boolean') throw new HttpError(400, 'Matière ou choix invalide');
+      await store.modifierBulletins(slug, (f) => [basculerMatiere(f, categorie, soutenir), null]);
+      return json(res, 200, await etatBulletins(slug));
     }
   } else if (r2 === 'parent' && !id) {
     // Vue parent (#77) : agrégats lus seulement, jamais de tour du prof. Le fichier de Badges est lu, jamais modifié (#100).

@@ -347,6 +347,19 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 
 **Où dans Cartable.** Attente d'une carte de ligne que l'agent n'a pas fini de composer : l'esquisse de la carte qui se dessine au trait, rejouée en boucle, puis la cérémonie (`ceremonie`, `public/app.js` ; `public/carte-attente-art.js`, ticket #197, prototype #198). Sans progression chiffrée : la durée de composition est inconnue et `PRODUCT.md` exclut les jauges. Durées, repli et motif par Catégorie : voir « Décisions sans fondement écrit ».
 
+### Évaluation formative
+
+**Ce qu'il dit.** Relever où l'élève en est, puis s'en servir pour ajuster l'enseignement ou le soutien, améliore les apprentissages. L'effet moyen est faible, et son estimation est discutée.
+
+**Référence.**
+- Black, P., & Wiliam, D. (1998). Assessment and classroom learning. *Assessment in Education: Principles, Policy & Practice*, 5(1), 7–74. doi:[10.1080/0969595980050102](https://doi.org/10.1080/0969595980050102)
+- Kingston, N., & Nash, B. (2011). Formative assessment: A meta-analysis and a call for research. *Educational Measurement: Issues and Practice*, 30(4), 28–37. doi:[10.1111/j.1745-3992.2011.00220.x](https://doi.org/10.1111/j.1745-3992.2011.00220.x)
+- Briggs, D. C., Ruiz-Primo, M. A., Furtak, E., Shepard, L., & Yin, Y. (2012). Meta-analytic methodology and inferences about the efficacy of formative assessment. *Educational Measurement: Issues and Practice*, 31(4), 13–17.
+
+**Solidité.** Méta-analyse, effet faible et méthode contestée : revue de littérature (Black & Wiliam 1998) ; méta-analyse de 13 études, effet moyen d'environ 0,20, maintenu après l'erratum de 2015 (Kingston & Nash 2011) ; critique de la méthode (Briggs et al. 2012).
+
+**Où dans Cartable.** **Bulletin** : le parent dépose le bulletin, l'appli en tire un relevé par matière et propose les **Matières à soutenir** pour cibler le soutien (`lib/bulletin.js`, Vue parent, ticket #244). Le bulletin dit qu'il y a un problème, pas sur quelle notion : c'est une évaluation sommative réutilisée pour orienter, une transposition (heuristique tirée d'un cadre).
+
 ## Ergonomie et accessibilité
 
 ### WCAG 2.2 AA
@@ -542,6 +555,8 @@ Décisions actuelles pour lesquelles aucun cadre solide n'a été trouvé. Ce so
 | **Raccourci sur l'écran d'accueil de l'appareil et adresse IP fixe du NAS** (ouvrir l'appli en un geste, par `http://<IP>:<PORT>`) ; pas de nom `.local` (contrainte technique : résolution inégale sur Android, pas un choix d'ergonomie) | `docs/agents/nas-synology.md`, `docker-compose.yml`, spec #206, ticket #211 | Aucun cadre, hypothèse à mesurer : moins d'étapes pour ouvrir l'appli. À vérifier à la liste de contrôle (ouverture en un geste sur chaque type d'appareil). |
 | **Carte de ligne : stations en petits crans dans une pastille en bas à droite**, comme la carte de Badge, plutôt qu'une ligne au milieu du dessin | `public/app.js` (`carteLigne`), `public/style.css` (`.cl-stations`), `DESIGN.md`, ticket #232 | Retirer du décor ce qui n'aide pas à comprendre relève de la charge extrinsèque (Sweller 1988, voir « Capacité de la mémoire de travail et charge cognitive »), mais c'est une heuristique : aucune étude ne porte sur une carte à collectionner. Le placement et le gabarit commun avec la carte de Badge n'ont aucun cadre (cohérence interne) : hypothèse à mesurer. |
 | **Carte de ligne : le ✓ seul remplace le mot « ACQUIS »** (le texte alternatif garde « Leçon acquise ») | `public/app.js` (`carteLigne`), ticket #232 | Aucun cadre : hypothèse à mesurer (un enfant lit-il le ✓ comme « acquis » sans le mot ?). |
+| **Bulletin : relecture obligatoire du relevé par le parent** avant tout enregistrement | `public/app.js` (`bulletinParent`), `server.js`, ticket #244 | Aucun cadre, hypothèse à mesurer (l'agent peut mal lire un bulletin ; à mesurer : part des relevés corrigés par le parent). |
+| **Bulletin : Matière à soutenir proposée sous le seuil du bulletin ou pour une compétence « Non acquis », jamais pour « Non évalué »** ; le parent décide | `lib/bulletin.js` (`enDifficulte`), ticket #244 | Aucun cadre : règle reprise du bulletin lui-même, hypothèse à mesurer. |
 
 ## Écarts relevés
 

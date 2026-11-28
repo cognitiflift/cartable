@@ -89,7 +89,8 @@ test('Point de la semaine : photo du journal, confirmation, questions seulement 
   const [maths, langue, francais] = confirme.cetteSemaine.matieres;
   assert.equal(maths.questions, true);
   assert.ok(maths.lecon, 'une Leçon est ouverte pour ce chapitre');
-  assert.deepEqual([langue.questions, langue.lecon], [false, undefined]);
+  // Langue moderne, non soutenue, est sondée (#250) : une question de veille, rangée dans la Leçon de son chapitre.
+  assert.deepEqual([langue.questions, langue.veille, Boolean(langue.lecon)], [true, true, true]);
   assert.equal(francais.notion, null);
   const lecon = (await appel(`/api/eleves/${slug}/lecons/${maths.lecon}`)).data;
   assert.deepEqual(lecon.point, { categorie: 'Mathématiques', notion: 'Les fractions' });
@@ -109,7 +110,46 @@ test('Point de la semaine : photo du journal, confirmation, questions seulement 
   assert.equal(suite.cetteSemaine.matieres[0].lecon, maths.lecon);
   await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Mathématiques' }, LUNDI_SUIVANT);
   assert.match(await fs.readFile(path.join(dossier, `prompt-${maths.lecon}`), 'utf8'), /continue la Leçon/);
-  assert.equal((await appel(`/api/eleves/${slug}/lecons`)).data.length, 1, 'jamais une Leçon de plus pour un chapitre en cours');
+  assert.equal((await appel(`/api/eleves/${slug}/lecons`)).data.length, 2, 'jamais une Leçon de plus pour un chapitre en cours');
+});
+
+const question = (juste, i) => ({ id: `q${i}`, enonce: `Question ${i}`, choisie: 'a', bonne: juste ? 'a' : 'b', juste });
+const quiz = (justes, fausses) => [...Array(justes).fill(true), ...Array(fausses).fill(false)].map(question);
+
+test('Veille (#250) : sondage d’une matière non soutenue, rétention, alerte au parent, Ignorer puis Passer en Matière à soutenir', async () => {
+  const slug = await eleveS1('Point-Veille');
+  const s1 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges', etat: 'vu' }] })).data;
+  const sciences = s1.cetteSemaine.matieres[0];
+  assert.deepEqual([sciences.questions, sciences.veille], [true, true]);
+  await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Sciences' });
+  const prompt = await fs.readFile(path.join(dossier, `prompt-${sciences.lecon}`), 'utf8');
+  assert.match(prompt, /1 question/);
+  assert.match(prompt, /2 questions de plus/);
+  await appel(`/api/eleves/${slug}/lecons/${sciences.lecon}/scores`, 'POST', { page: '0001-point.html', questions: quiz(1, 4) });
+
+  // Semaine suivante : à son tour de rôle, la notion précédente revient en rétention.
+  const s2 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges (suite)', etat: 'vu' }] }, LUNDI_SUIVANT)).data;
+  assert.equal(s2.cetteSemaine.matieres[0].retention, 'Les mélanges');
+  await appel(`/api/eleves/${slug}/lecons/${sciences.lecon}/scores`, 'POST', { page: '0002-point.html', questions: quiz(2, 2) }, LUNDI_SUIVANT);
+
+  // 3/9 sur 3 semaines : Matière à surveiller, avec la raison en clair.
+  const vue = (await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, LUNDI_SUIVANT)).data;
+  assert.equal(vue.alertes.matieres.length, 1);
+  assert.match(vue.alertes.matieres[0].raison, /^Sciences : 3\/9 sur 3 semaines, surtout « /);
+  assert.equal(vue.alertes.chapitres.length, 0);
+
+  // Ignorer masque l'alerte ; rien n'a basculé.
+  assert.equal((await appel(`/api/eleves/${slug}/parent/alertes`, 'POST', { cle: vue.alertes.matieres[0].cle }, LUNDI_SUIVANT)).status, 200);
+  const apres = (await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, LUNDI_SUIVANT)).data;
+  assert.equal(apres.alertes.matieres.length, 0);
+  assert.deepEqual((await appel(`/api/eleves/${slug}/point`, 'GET', undefined, LUNDI_SUIVANT)).data.soutenir, ['Mathématiques']);
+  assert.equal((await appel(`/api/eleves/${slug}/parent/alertes`, 'POST', { cle: 'n’importe quoi' })).status, 400);
+
+  // Passer en Matière à soutenir (le parent seul) : le Chapitre en difficulté prend le relais.
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Sciences', soutenir: true });
+  const soutenue = (await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, LUNDI_SUIVANT)).data;
+  assert.equal(soutenue.alertes.chapitres.length, 1);
+  assert.equal(soutenue.alertes.chapitres[0].lecon, sciences.lecon);
 });
 
 test('Point de la semaine : notion ambiguë entre deux Leçons, l’Élève choisit ; « nouvelle » ouvre une Leçon', async () => {

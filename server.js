@@ -35,7 +35,8 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage } from './lib/point-semaine.js';
+import { alertesVeille, planSondage, matieresRetention, plafonnerVeille } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
@@ -554,12 +555,28 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   const soutenir = bulletins?.matieresASoutenir ?? [];
   const matieres = (Array.isArray(corps?.matieres) ? corps.matieres : []).filter((m) => m && categories.includes(m.categorie)).slice(0, 30);
   if (!matieres.length) throw new HttpError(400, 'Confirme au moins une matière');
+  // Veille (#250, lib/veille.js) : les matières non soutenues vues sont sondées dans le budget du Point, les moins
+  // récemment sondées d'abord ; une ou deux d'entre elles, à tour de rôle, reprennent la notion de la semaine précédente.
+  const notionDe = (m) => (typeof m.notion === 'string' ? m.notion.trim().slice(0, 160) : '');
+  const vues = matieres.filter((m) => m.etat === 'vu' && notionDe(m));
+  const anciens = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
+  const derniers = {};
+  for (const p of anciens) for (const e of p.matieres) if (e.veille) derniers[e.categorie] = p.semaine;
+  const nonSoutenues = vues.map((m) => m.categorie).filter((c) => !soutenir.includes(c));
+  const precedentes = (anciens.at(-1)?.matieres ?? []).filter((e) => e.veille && e.notion && nonSoutenues.includes(e.categorie));
+  const tour = matieresRetention(precedentes.map((e) => e.categorie), semaine);
+  const retention = Object.fromEntries(precedentes.filter((e) => tour.includes(e.categorie)).map((e) => [e.categorie, e.notion]));
+  const { sondees, reportees } = planSondage({
+    nonSoutenues, soutenues: vues.filter((m) => soutenir.includes(m.categorie)).length, derniers, retention: tour.length,
+    dur: (anciens.at(-1)?.dur ?? []),
+  });
+  const aQuestions = (c) => soutenir.includes(c) || sondees.includes(c);
   const aChoisir = [];
   const choisies = [];
   for (const m of matieres) {
-    const notion = typeof m.notion === 'string' ? m.notion.trim().slice(0, 160) : '';
+    const notion = notionDe(m);
     const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien' };
-    if (entree.etat !== 'vu' || !soutenir.includes(m.categorie)) choisies.push(entree);
+    if (entree.etat !== 'vu' || !aQuestions(m.categorie)) choisies.push(entree);
     else if (m.lecon === 'nouvelle') choisies.push({ ...entree, lecon: null });
     else if (typeof m.lecon === 'string') {
       if (!lecons.some((l) => l.id === m.lecon && matiereDe(l) === m.categorie)) throw new HttpError(400, 'Cette Leçon n’est pas une Leçon de cette matière');
@@ -576,10 +593,17 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
-    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir });
+    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees });
     return [reste, null];
   });
   return etatPoint(slug, maintenant);
+}
+
+// Leçons des questions de veille (#250) : celles où un Point a rangé le sondage d'une matière encore non soutenue.
+async function leconsDeVeille(slug) {
+  const [point, bulletins] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
+  const soutenir = bulletins?.matieresASoutenir ?? [];
+  return new Set(pointsDe(point).flatMap((p) => p.matieres).filter((e) => e.veille && e.lecon && !soutenir.includes(e.categorie)).map((e) => e.lecon));
 }
 
 // Les 3 ou 4 questions du Point pour une Matière à soutenir : un tour du prof dans la Leçon du chapitre.
@@ -588,7 +612,7 @@ async function questionsDuPoint(slug, categorie, maintenant) {
   const m = point?.matieres.find((x) => x.categorie === categorie && x.questions && x.lecon);
   if (!m) throw new HttpError(400, 'Pas de questions du Point pour cette matière cette semaine');
   const nouvelle = (await store.lireLecon(slug, m.lecon, { maintenant })).pages.length === 0;
-  const prompt = consignePoint({ categorie, notion: m.notion, nouvelle });
+  const prompt = m.veille ? consigneSondage({ categorie, notion: m.notion, nouvelle, retention: m.retention }) : consignePoint({ categorie, notion: m.notion, nouvelle });
   return tourDeParole({ slug, id: m.lecon, prompt, affiche: `🗓️ Point de la semaine : ${m.notion}`, premier: nouvelle, maintenant });
 }
 
@@ -975,7 +999,9 @@ async function api(req, res, segments) {
     if (m === 'GET') {
       const suite = new URL(req.url, 'http://x').searchParams.get('suite') === '1';
       const { dues, questions } = revisionsDuJour(await store.leconsLues(slug, { maintenant }), { maintenant, suite });
-      return json(res, 200, { dues, questions: questions.map((q) => avecAdresseDImage(slug, q)) });
+      const veille = await leconsDeVeille(slug);
+      const serie = plafonnerVeille(questions.map((q) => (veille.has(q.lecon) ? { ...q, veille: true } : q))).map(({ veille: _v, ...q }) => q);
+      return json(res, 200, { dues, questions: serie.map((q) => avecAdresseDImage(slug, q)) });
     }
     if (m === 'POST') {
       await store.lireEleve(slug);
@@ -1125,6 +1151,15 @@ async function api(req, res, segments) {
       await store.modifierBulletins(slug, (f) => [basculerMatiere(f, categorie, soutenir), null]);
       return json(res, 200, await etatBulletins(slug));
     }
+  } else if (r2 === 'parent' && id === 'alertes' && !r3) {
+    // « Ignorer » une alerte de veille (#250) : { cle } ; elle revient à la prochaine erreur dans la matière ou la Leçon.
+    if (m === 'POST') {
+      const { cle } = await lireCorps(req);
+      if (typeof cle !== 'string' || !/^(matiere|chapitre):.{1,200}$/.test(cle)) throw new HttpError(400, 'Alerte inconnue');
+      const date = new Date(maintenant).toISOString();
+      await store.modifierBulletins(slug, (f) => [{ ...(f ?? {}), alertesIgnorees: { ...(f?.alertesIgnorees ?? {}), [cle]: date } }, null]);
+      return json(res, 200, { cle, date });
+    }
   } else if (r2 === 'parent' && !id) {
     // Vue parent (#77) : agrégats lus seulement, jamais de tour du prof. Le fichier de Badges est lu, jamais modifié (#100).
     if (m === 'GET') {
@@ -1133,7 +1168,9 @@ async function api(req, res, segments) {
       // Tendance des Matières à soutenir (#247) : Points de la semaine, dernier bulletin et Leçons par chapitre.
       const [bulletins, point] = await Promise.all([store.modifierBulletins(slug, (f) => [f, f]), store.modifierPoint(slug, (f) => [f, f])]);
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance });
+      // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
+      const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

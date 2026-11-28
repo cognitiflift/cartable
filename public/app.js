@@ -231,6 +231,7 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
+  { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance }) => tendanceParent(tendance ?? []) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
@@ -574,6 +575,32 @@ function tendanceParent(tendance) {
       h('ul', {}, m.lecons.map((l) => h('li', {}, h('a', { href: `#/apercu/${l.id}`, className: 'lien-lecon' }, l.titre), ' : Maîtrise ',
         l.palier ? PALIERS_DE_MAITRISE[l.palier].mot : 'pas encore évaluée',
         l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
+}
+
+// Veille des matières (#250) : Matière à surveiller (non soutenue) et Chapitre en difficulté (Leçon d'une Matière à
+// soutenir), sur 3 semaines, toutes sources. La raison en clair ; rien ne bascule sans le parent. « Ignorer » masque
+// l'alerte jusqu'à une nouvelle erreur.
+function alertesParent(alertes = { matieres: [], chapitres: [] }, contexte) {
+  const { matieres = [], chapitres = [] } = alertes ?? {};
+  if (!matieres.length && !chapitres.length) return h('p', { className: 'doux' }, 'Rien à signaler sur les 3 dernières semaines : les réponses aux questions du Point et des Révisions du jour sont assez bonnes, ou trop peu nombreuses pour juger.');
+  const erreur = h('p', { className: 'erreur', role: 'alert' });
+  const agir = (fn) => async (e) => {
+    e.target.disabled = true;
+    try { await fn(); await contexte.recharger(); } catch (err) { erreur.textContent = err.message; e.target.disabled = false; }
+  };
+  const ignorer = (a) => h('button', { className: 'secondaire', onclick: agir(() => api(`eleves/${contexte.slug}/parent/alertes`, { method: 'POST', body: { cle: a.cle } })) }, 'Ignorer');
+  return h('div', { className: 'alertes-parent' },
+    matieres.map((a) => h('article', { className: 'alerte-veille', style: styleLigne(a.categorie) },
+      h('h5', {}, `Matière à surveiller : ${a.categorie}`),
+      h('p', {}, a.raison, '. Moins de 60 % de bonnes réponses : un signal, pas une note.'),
+      h('div', { className: 'alerte-actions' },
+        h('button', { onclick: agir(() => api(`eleves/${contexte.slug}/parent/matieres-a-soutenir`, { method: 'PUT', body: { categorie: a.categorie, soutenir: true } })) }, 'Passer en Matière à soutenir'),
+        ignorer(a)))),
+    chapitres.map((a) => h('article', { className: 'alerte-veille', style: styleLigne(a.categorie) },
+      h('h5', {}, `Chapitre en difficulté en ${a.categorie}`),
+      h('p', {}, a.raison, '. ', h('a', { href: `#/apercu/${a.lecon}`, className: 'lien-lecon' }, 'Voir la Leçon')),
+      h('div', { className: 'alerte-actions' }, ignorer(a)))),
+    erreur);
 }
 
 // Bulletin et Matières à soutenir (#244) : le parent dépose une photo ou un PDF, l'agent en tire un relevé par matière

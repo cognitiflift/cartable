@@ -731,3 +731,9 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .repere-deux-semaines { color:var(--rouge); font-weight:700; margin:.25rem 0 .5rem; }
 .tendance-semaines { padding-left:1.2rem; }
 .score-rate { color:var(--rouge); font-weight:600; }
+/* Alertes de veille (#250) : une carte par alerte, au liseré de la Catégorie, comme la tendance. */
+.alertes-parent { display:grid; gap:.75rem; }
+.alerte-veille { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
+.alerte-veille h5 { font-family:var(--police-titre); margin:0 0 .4rem; }
+.alerte-veille p { margin:0 0 .6rem; }
+.alerte-actions { display:flex; flex-wrap:wrap; gap:.5rem; }

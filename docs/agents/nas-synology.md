@@ -128,6 +128,7 @@ Ce qui n'est pas testable en CI (Docker, DSM, pare-feu, routeur, jeton réel). �
 
 - [ ] **Docker jamais vérifié localement** : `docker compose build` puis `up -d` réussissent sur le NAS ; les points « à confirmer » ci-dessus sont tranchés ou notés.
 - [ ] `docker compose exec cartable claude --version` répond ; `docker compose exec cartable ls /opt/teach` liste le skill `teach`.
+- [ ] `docker compose exec cartable pdftoppm -v` répond : le prof peut lire les Documents source en PDF.
 - [ ] L'accueil s'ouvre par `http://<IP>:<PORT>` depuis chaque type d'appareil : Linux, Windows, Chromebook, Android.
 - [ ] Le raccourci sur l'écran d'accueil de chaque appareil ouvre l'appli en un geste.
 - [ ] Une Leçon complète : créer une Leçon avec le prof (un appel à Claude passe, donc le jeton marche), faire une Séance, vérifier les gains.

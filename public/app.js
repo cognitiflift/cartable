@@ -20,6 +20,8 @@ import {
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
+import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
+import { libelleContinuer } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
@@ -291,7 +293,7 @@ const SECTIONS_PARENT = [
     h('p', {}, `Total (indicatif) : ${equivalentUsd(cout.total.coutUsd)} pour ${foisProf(cout.total.tours)} où le prof a répondu, Propositions comprises. L'abonnement se mesure en quota partagé, pas en argent dépensé.`),
     listeOuVide(cout.lecons.map((l) => h('li', {}, `${l.titre} : ${equivalentUsd(l.coutUsd)} (${foisProf(l.tours)})`)), 'Aucune Leçon.')] },
 // Indicateurs (#78) : sur les 4 dernières semaines, pour juger si l'appli aide à retenir et donne envie de revenir.
-  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes } }) => [
+  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier } }) => [
     h('p', { className: 'doux' }, `Du ${new Date(`${periode.du}T12:00`).toLocaleDateString('fr-BE')} au ${new Date(`${periode.au}T12:00`).toLocaleDateString('fr-BE')}.`),
     h('p', {}, conclusionDesIndicateurs({ souvenir, retour, calibration })),
     h('details', { className: 'pour-les-curieux' }, h('summary', {}, 'Pour les curieux'),
@@ -318,6 +320,14 @@ const SECTIONS_PARENT = [
         ? `${pluriel(predictions.faites, 'faite')}, ${predictions.justes} juste${predictions.justes > 1 ? 's' : ''} (${predictions.pourcentage} %).` : 'aucune pour l’instant.'),
       h('li', {}, 'Cartes de ligne : ', texteDesCartes(cartes)),
       h('li', {}, 'Questions : ', `${pluriel(qs.signalees, 'signalée')}, ${pluriel(qs.retablies, 'rétablie')} sur la période ; ${pluriel(qs.suspectes, 'suspecte')} en ce moment.`),
+      // #261 : vient-il sans réviser ? Révise-t-il avant ses contrôles ? Le prof écrit-il la bonne réponse en premier ?
+      h('li', {}, 'Accueil ouvert sans rien faire : ', visites.joursAvecVisite
+        ? `${pluriel(visites.sansSuite, 'jour')} sur ${visites.joursAvecVisite} (${visites.pourcentage} %), sans réponse ni page.` : 'aucune visite sur la période.'),
+      h('li', {}, `Révisions dans les ${JOURS_CONTROLE_PROCHE} jours avant un contrôle : `, avantControles.length
+        ? h('ul', {}, avantControles.map((c) => h('li', {}, `${c.titre} (${new Date(`${c.dateControle}T12:00`).toLocaleDateString('fr-BE')}) : ${pluriel(c.seriesTerminees, 'série finie')}, ${pluriel(c.joursAvecRevision, 'jour')} avec des réponses.`)))
+        : 'aucun contrôle passé sur la période.'),
+      h('li', {}, 'QCM dont la bonne réponse est écrite en premier : ', enPremier.qcm
+        ? `${enPremier.pourcentage} % (${enPremier.enPremier} sur ${enPremier.qcm} QCM ; au hasard, entre 20 et 50 % selon le nombre de réponses).` : 'aucun QCM nouveau sur la période.'),
     ),
     h('p', {}, h('strong', {}, 'Les rappels tombent-ils au bon moment ?')),
     h('p', { className: 'doux' }, 'Pour chaque tranche de chances de s’en souvenir annoncées par l’appli avant la réponse, la part de réponses justes aux Révisions du jour.'),
@@ -1034,6 +1044,22 @@ function encartBilans(bilans, epreuves) {
     h('span', { className: 'encart-action' }, 'Commencer →'));
 }
 
+// Contrôle proche (#261) : de J-3 au jour du contrôle, une carte simple en tête de l'accueil, le plus proche d'abord
+// (ordre du serveur). Avec des Questions dues, elle ouvre les Révisions du jour, qui servent déjà ces contrôles en
+// premier (ADR 0006) ; sans, elle félicite et ne mène nulle part. Omise en échec de lecture des Révisions.
+function encartsControles(controles) {
+  if (!controles?.length) return null;
+  // Une seule carte, pour ne pas repousser le bandeau du jour : le plus proche en titre, les suivants en lignes `doux`.
+  const [premier, ...suivants] = controles.map(texteControleProche);
+  const aReviser = !premier.pret || suivants.some((t) => !t.pret);
+  const contenu = [h('strong', {}, `📅 ${premier.titre}`), premier.detail && h('span', { className: 'doux' }, premier.detail),
+    ...suivants.map((t) => h('span', { className: 'doux encart-suivant' }, `Ensuite : ${t.titre}${t.pret ? ', tout est revu ✓' : ''}`)),
+    aReviser && h('span', { className: 'encart-action' }, [premier, ...suivants].find((t) => t.action).action)];
+  return h('div', { className: 'encarts-controles' }, aReviser
+    ? h('a', { className: 'carte encart-point encart-controle', href: '#/revisions' }, ...contenu)
+    : h('div', { className: 'carte encart-point encart-controle pret' }, ...contenu));
+}
+
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
   const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves') });
@@ -1053,6 +1079,7 @@ async function ecranAccueil(profil) {
   const enTete = lecons.reduce((recente, l) => (l.derniereActivite > recente.derniereActivite ? l : recente), lecons[0]);
   const parCategorie = Object.groupBy(lecons.filter((l) => l !== enTete), (l) => l.categorie);
   montrer(
+    encartsControles(revisions?.controles), // en tête : un contrôle approche (#261)
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
@@ -2150,10 +2177,12 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
           : lecon.rebondsProposes.map((r) => h('button', { className: 'action-suivante', onclick: () => choisirRebond(r) }, libelleRebond(r, ensuite), h('small', {}, prof.retourQuiz.pretest ? 'Pré-test : hors score' : `Quiz : ${score} %`))));
     } else if (prof && (prof.choix || !lecon.pages.length)) {
       // Sans Réponses proposées ni page à montrer, l'élève doit quand même pouvoir continuer.
-      const choix = [...(prof.choix ?? ["D'accord 👍"]), 'Je ne sais pas 🤷'];
+      // Fin de Leçon libre avec une suite prévue (#262) : « Continuer : <suite> » en principal, sans « Je ne sais pas ».
+      const suite = lecon.ensuite && prof.choix?.[0] === libelleContinuer(lecon.ensuite);
+      const choix = suite ? prof.choix : [...(prof.choix ?? ["D'accord 👍"]), 'Je ne sais pas 🤷'];
       contenu = h('div', { className: `seance-centre ${voile}` },
         bulle(prof.texte),
-        h('div', { className: 'choix' }, choix.map((c) => h('button', { onclick: () => repondre(c) }, c))));
+        h('div', { className: 'choix' }, choix.map((c, i) => h('button', { className: suite && i > 0 ? 'secondaire' : '', onclick: () => repondre(c) }, c))));
     }
     calque.replaceChildren(...garder([contenu]));
   };

@@ -165,6 +165,7 @@ else
 fi
 [ -e '${dossier}/objectifs-elargis' ] && echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["Nommer les parties d’un volcan","Expliquer une éruption","Situer trois volcans","Comparer deux volcans"]}' > lesson.json
 [ -e '${dossier}/objectifs-dix' ] && echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["O1","O2","O3","O4","O5","O6","O7","O8","O9","O10"]}' > lesson.json
+[ -e '${dossier}/categorie-histoire' ] && echo '{"titre":"Les volcans","categorie":"Histoire"}' > lesson.json
 [ -e '${dossier}/ensuite' ] && echo '{"titre":"Les volcans","categorie":"Sciences","ensuite":"Les volcans endormis"}' > lesson.json
 echo '<h1>Volcans</h1>' > lessons/0001-volcans.html
 [ -e '${dossier}/images-page' ] && cp '${dossier}/images-page' lessons/0002-images.html
@@ -416,7 +417,41 @@ test('Rebond : Défi après un quiz réussi en Leçon de révision', async () =>
   const defi = await appel(rebonds, 'POST', { action: 'defi' });
   assert.equal(defi.status, 200);
   assert.equal(defi.data.messages.at(-2).texte, '🏆 Je veux un défi plus difficile.');
-  assert.match(await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8'), /Rebond : Défi/);
+  const consigne = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(consigne, /Rebond : Défi/);
+  assert.match(consigne, /au moins la moitié des questions comptées/i);
+  assert.match(consigne, /ne reprend une question de la page précédente/);
+});
+
+test('Consignes du prof (#260) : Défi, QCM, Nombres et sujets de vie, chacune dans son cas', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les séismes' })).data;
+  const args = path.join(dossier, `args-${lecon.id}`);
+  const premier = await fs.readFile(args, 'utf8');
+  // QCM et sujets de vie : toujours dans les consignes, le prof juge du cas (un QCM écrit, une mission de vie quotidienne).
+  assert.match(premier, /écris d'abord deux ou trois erreurs/);
+  assert.match(premier, /sujet de vie quotidienne/i);
+  assert.match(premier, /au moins deux réponses défendables/);
+  // Pas de Défi en Leçon libre, et pas encore de Catégorie au premier tour : ni consigne de Défi ni de Nombres.
+  assert.doesNotMatch(premier, /au moins la moitié des questions comptées/i);
+  assert.doesNotMatch(premier, /refais chaque calcul à rebours/);
+  // Catégorie Sciences : la consigne Nombres accompagne l'Étape suivante, sans celle du Défi.
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/retours`, 'POST', { score: 90 });
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/rebonds`, 'POST', { action: 'suivante' });
+  const suite = await fs.readFile(args, 'utf8');
+  assert.match(suite, /refais chaque calcul à rebours/);
+  assert.match(suite, /1 chance sur 5/);
+  assert.doesNotMatch(suite, /au moins la moitié des questions comptées/i);
+
+  // Catégorie Histoire, sans calcul dans ses questions : pas de consigne Nombres.
+  await fs.writeFile(path.join(dossier, 'categorie-histoire'), '');
+  try {
+    const histoire = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les châteaux forts' })).data;
+    await appel(`/api/eleves/zoe-test/lecons/${histoire.id}/retours`, 'POST', { score: 90 });
+    await appel(`/api/eleves/zoe-test/lecons/${histoire.id}/rebonds`, 'POST', { action: 'suivante' });
+    assert.doesNotMatch(await fs.readFile(path.join(dossier, `args-${histoire.id}`), 'utf8'), /refais chaque calcul à rebours/);
+  } finally {
+    await fs.rm(path.join(dossier, 'categorie-histoire'), { force: true });
+  }
 });
 
 test('Leçon terminée : un Défi réussi termine la Leçon de révision, un Défi raté ne la « dé-termine » pas', async () => {
@@ -778,7 +813,8 @@ test('Élargir la mission : quand tous les Objectifs sont atteints, l\'Étape su
     assert.match(consigne, /élargir sa mission/);
     assert.match(consigne, /ligne CHOIX/);
     assert.match(consigne, /MISSION\.md/);
-    assert.match(consigne, /learning record/);
+    assert.doesNotMatch(consigne, /learning record/);
+    assert.doesNotMatch(consigne, /avec un learning record/i);
     assert.match(consigne, /à la fin de la liste/);
     assert.match(consigne, /nouveau sujet/);
     assert.doesNotMatch(consigne, /Crée une page nouvelle/);
@@ -908,7 +944,7 @@ test('Résultats par question : la consigne du Rebond suivant porte les question
   await appel(`${url}/scores`, 'POST', corps);
   const retour = (await appel(`${url}/retours`, 'POST', corps)).data;
   assert.deepEqual(retour.rebondsProposes, ['revoir']);
-  assert.match(retour.messages.at(-1).texte, /: 1 réponse sur 2\./);
+  assert.match(retour.messages.at(-1).texte, /: 1 réponse juste sur 2\./);
 
   assert.equal((await appel(`${url}/rebonds`, 'POST', { action: 'revoir' })).status, 200);
   const consigne = await fs.readFile(args, 'utf8');
@@ -1599,6 +1635,12 @@ test('Session neuve : la première Séance reprend sa session ; après la premi�
   // La première page existe : le tour suivant démarre une session neuve, avec le skill teach et le préambule.
   await message(lecon, 'Les volcans');
   await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/scores`, 'POST', { score: 60, page: '0001-volcans.html' });
+  // Idée fausse récurrente (#257) : la même réponse fausse choisie deux fois, au quiz puis en Révision du jour.
+  const fausse = (date, origine) => ({ date, juste: false, sur: true, choisie: 'Le cratère', origine });
+  await fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify({
+    '0001-volcans.html#q1': { id: 'q1', page: '0001-volcans.html', contenu: { enonce: 'Où naît le magma ?', reponses: ['Le cratère', 'Le manteau'], bonne: 1, explication: '', objectifs: [1] },
+      journal: [fausse('2026-10-01T10:00:00.000Z', 'quiz'), fausse('2026-10-03T10:00:00.000Z', 'revision')] },
+  }));
   for (const tour of [
     () => message(lecon, 'ok'),
     () => appel(`/api/eleves/zoe-test/lecons/${lecon.id}/retours`, 'POST', { score: 60, page: '0001-volcans.html' }),
@@ -1607,8 +1649,10 @@ test('Session neuve : la première Séance reprend sa session ; après la premi�
     assert.equal((await tour()).status, 200);
     recus = await args(lecon);
     assert.ok(!recus.includes('--resume'));
-    assert.equal(recus[recus.indexOf('-p') + 1], '/mattpocock-skills:teach [Passage de relais de l\'appli : tu reprends cette Leçon dans une session neuve, sans souvenir des tours précédents. Avant d\'agir, relis MISSION.md, les learning records (learning-records/), NOTES.md et lesson.json du dossier courant, et au besoin les pages déjà créées.]');
+    assert.equal(recus[recus.indexOf('-p') + 1], '/mattpocock-skills:teach [Passage de relais de l\'appli : tu reprends cette Leçon dans une session neuve, sans souvenir des tours précédents. Avant d\'agir, relis MISSION.md et lesson.json du dossier courant, et au besoin les pages déjà créées.]');
     assert.match(recus.join('\n'), /Résultats du dernier quiz : 0001-volcans\.html, 60 %/);
+    assert.match(recus.join('\n'), /« Où naît le magma \? » \(0001-volcans\.html\) : réponse fausse « Le cratère » choisie 2 fois/);
+    assert.doesNotMatch(recus.join('\n'), /learning-records|NOTES\.md/);
   }
 });
 
@@ -2218,7 +2262,7 @@ test('Révisions du jour : les Questions dues de toutes les Leçons, mélangées
   // Le jour du quiz : rien n'est dû.
   const avant = await appel(url, 'GET', undefined, le(BANQUE_DATE));
   assert.equal(avant.status, 200);
-  assert.deepEqual(avant.data, { dues: 0, questions: [] });
+  assert.deepEqual(avant.data, { dues: 0, questions: [], controles: [] });
   // Le lendemain : les quatre Questions, deux par Leçon, jamais deux de suite de la même Leçon.
   const { data } = await appel(url, 'GET', undefined, le(LENDEMAIN));
   assert.equal(data.dues, 4);
@@ -2276,7 +2320,7 @@ test('Révisions du jour : une réponse est corrigée par le serveur et journali
   // Ratée : de nouveau due le lendemain. Sue : plusieurs jours plus tard.
   assert.equal(q2.prochaineRevision, '2026-11-04T12:00:00.000Z');
   assert.ok(Date.parse(q1.prochaineRevision) >= Date.parse('2026-11-06T12:00:00.000Z'), q1.prochaineRevision);
-  assert.deepEqual((await appel(url, 'GET', undefined, le(LENDEMAIN))).data, { dues: 0, questions: [] });
+  assert.deepEqual((await appel(url, 'GET', undefined, le(LENDEMAIN))).data, { dues: 0, questions: [], controles: [] });
   assert.deepEqual((await appel(url, 'GET', undefined, le('2026-11-04T12:00:00.000Z'))).data.questions.map((q) => q.id), ['q2']);
 
   // « Je ne sais pas » : faux, sans Confiance, comme dans le Kit.
@@ -2292,7 +2336,7 @@ test('Révisions du jour : après les Questions dues, « continuer » propose ce
   const url = `/api/eleves/${slug}/revisions`;
   await appel(url, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: 'q1', choisie: 0, sur: true }, le(LENDEMAIN));
   // q2 reste due : « continuer » ne la sert pas (elle est dans la série du jour), ni q1, répondue aujourd'hui.
-  assert.deepEqual((await appel(`${url}?suite=1`, 'GET', undefined, le(LENDEMAIN))).data, { dues: 1, questions: [] });
+  assert.deepEqual((await appel(`${url}?suite=1`, 'GET', undefined, le(LENDEMAIN))).data, { dues: 1, questions: [], controles: [] });
   // Le surlendemain, q2 répondue la veille et revue aujourd'hui : q1, pas encore due, peut être revue en plus.
   await appel(url, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: 'q2', choisie: 1, sur: true }, le('2026-11-04T09:00:00.000Z'));
   const suite = (await appel(`${url}?suite=1`, 'GET', undefined, le('2026-11-04T12:00:00.000Z'))).data;
@@ -2849,6 +2893,9 @@ test('Formats de rappel actif : le score compte le crédit partiel, la Banque ga
   const r = await appel(`${url}/scores`, 'POST', { ...corps, score: 0 }, le(BANQUE_DATE));
   assert.equal(r.status, 201);
   assert.equal(r.data.scores.at(-1).score, 83); // (1 + 0,5 + 1) / 3, recalculé par le serveur
+  // La phrase du Retour s'accorde au % : 2 justes et 1 juste en partie, sans « 2 réponses sur 3 » seul (#255).
+  const lue = (await appel(`${url}/retours`, 'POST', { ...corps, score: 0 }, le(BANQUE_DATE))).data;
+  assert.match(lue.messages.at(-1).texte, /^[^\n]*: 2 réponses justes sur 3, et 1 juste en partie/);
   const t1Resultat = r.data.scores.at(-1).questions.find((q) => q.id === 't1');
   assert.deepEqual(t1Resultat, {
     id: 't1', type: 'trous', enonce: 'Complète.', choisie: 'La lave sort par le [cratère] du [nuage].', bonne: 'La lave sort par le [cratère] du [volcan].',
@@ -2995,6 +3042,56 @@ test('Visuels : un schéma SVG illisible est signalé au prof au tour suivant se
   assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'schemasAReprendre'), false);
   await message(lecon, 'ok');
   assert.doesNotMatch(await argsDe(lecon), /Schémas à reprendre/);
+});
+
+test('Pas deux fois la même question : une question qui répète une Question de la Banque est signalée au prof au tour suivant seulement, sans toucher à la page (#258)', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'composants' })).data;
+  await fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify({
+    '0001-intro.html#c1': { id: 'c1', page: '0001-intro.html', contenu: { type: 'classer', enonce: 'Range ces composants', categories: [{ nom: 'Garde', elements: ['SSD', 'Clé USB'] }, { nom: 'Oublie', elements: ['RAM'] }] }, journal: [] },
+  }));
+  const quiz = { objectifs: [1], questions: [{ id: 'c2', type: 'classer', enonce: 'Trie ces pièces', explication: 'e', categories: [{ nom: 'A', elements: ['ram', 'SSD'] }, { nom: 'B', elements: ['clé USB'] }] }] };
+  const html = `<p>Page</p><script type="application/json" id="cartable-quiz">${JSON.stringify(quiz)}</script>`;
+  await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
+  await message(lecon, 'ok');
+  const signale = await argsDe(lecon);
+  assert.match(signale, /Questions qui en répètent une autre/);
+  assert.ok(signale.includes('- 0002-images.html, c2 : reprend 0001-intro.html, c1 (« Range ces composants »)'), signale);
+  assert.equal(await lirePage(lecon, '0002-images.html'), html);
+  assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'questionsRepetees'), false);
+  await message(lecon, 'ok');
+  assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
+});
+
+const scriptQuiz = (json) => `<script type="application/json" id="cartable-quiz">${json}</script>`;
+const qcmControle = (champs) => ({ id: 'q1', enonce: 'Combien de pattes ?', reponses: ['4', '6', '8'], bonne: 1, explication: 'e', ...champs });
+for (const [nom, html, ligne] of [
+  ['quiz illisible', `<p>Page</p>${scriptQuiz('{ "questions": [ ')}`, '- 0002-images.html : quiz illisible (JSON mal formé), il ne s\'affiche pas'],
+  ['bonne hors des réponses', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ bonne: 3 })] }))}`, '- 0002-images.html, q1 : « bonne » ne désigne aucune des réponses'],
+  ['plusieurs bonnes réponses', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ bonne: [0, 1] })] }))}`, '- 0002-images.html, q1 : plusieurs bonnes réponses, une seule est attendue'],
+  ['figure absente', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`, '- 0002-images.html, q1 : figure « insecte » absente de la page'],
+]) {
+  test(`Contrôle du quiz à la réception (#259) : ${nom} est signalé au prof au tour suivant seulement, sans toucher à la page`, async () => {
+    const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
+    await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+    assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+    await message(lecon, 'ok');
+    const signale = await argsDe(lecon);
+    assert.match(signale, /Erreurs de forme dans les quiz/);
+    assert.ok(signale.includes(ligne), signale);
+    assert.equal(await lirePage(lecon, '0002-images.html'), html);
+    assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'quizMalFormes'), false);
+    await message(lecon, 'ok');
+    assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+  });
+}
+
+test('Contrôle du quiz à la réception (#259) : une page correcte ne produit aucun relevé', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
+  const html = `<figure class="kit-figure" id="insecte"><figcaption>Un insecte</figcaption></figure>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`;
+  await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  await message(lecon, 'ok');
+  assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
 });
 
 test('Pages courtes : une page ou une partie trop longue est signalée au prof au tour suivant seulement, sans toucher à la page (#156)', async () => {
@@ -5061,4 +5158,44 @@ test('Épreuve externe (#248) : CEB proposé en 6e primaire, Bilan par disciplin
   // Changer de niveau la fait disparaître.
   await appel(`/api/eleves/${slug}`, 'PUT', { niveau: 'Secondaire 1' });
   assert.deepEqual((await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data, []);
+});
+
+// #256 : un Défi n'est réussi qu'à 80 % et sans aucune question comptée restée à 0 point (bonus exclus).
+test('Défi sans trou : 83 % avec une question à 0 point → raté, Revoir ; sans question à 0 → réussi ; bonus à 0 sans effet', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const q = (id, juste, autres = {}) => ({ id, enonce: `Question ${id} ?`, choisie: juste ? 'oui' : 'non', bonne: 'oui', juste, bonus: false, objectifs: [1], ...autres });
+  const nouvelle = async () => {
+    const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page.pdf', data: pdf }] })).data;
+    const url = `/api/eleves/zoe-test/lecons/${lecon.id}`;
+    await appel(`${url}/retours`, 'POST', { score: 90 });
+    assert.equal((await appel(`${url}/rebonds`, 'POST', { action: 'defi' })).status, 200);
+    return url;
+  };
+  const defi = async (url, questions) => {
+    await appel(`${url}/scores`, 'POST', { score: 0, page: '0002-defi.html', questions });
+    return (await appel(`${url}/retours`, 'POST', { score: 0, page: '0002-defi.html', questions })).data;
+  };
+
+  // 5 justes et 1 à 0 point : 83 %, mais un trou.
+  const troue = await nouvelle();
+  const rate = await defi(troue, [q('a', true), q('b', true), q('c', true), q('d', true), q('e', true), q('f', false)]);
+  assert.equal(rate.messages.at(-1).retourQuiz.score, 83);
+  assert.equal(rate.messages.at(-1).retourQuiz.action, 'revoir');
+  assert.match(rate.messages.at(-1).texte, /Presque ! Une question est restée sans aucun point : on la revoit/);
+  assert.doesNotMatch(rate.messages.at(-1).texte, /réussi/);
+  assert.equal(rate.terminee, null);
+  assert.equal((await appel(`${troue}/rebonds`, 'POST', { action: 'revoir' })).status, 200);
+
+  // 4 justes et 2 justes à moitié : 83 %, aucun trou → réussi.
+  const pleine = await nouvelle();
+  const moitie = { points: 0.5 };
+  const reussi = await defi(pleine, [q('a', true), q('b', true), q('c', true), q('d', true), q('e', false, moitie), q('f', false, moitie)]);
+  assert.equal(reussi.messages.at(-1).retourQuiz.score, 83);
+  assert.equal(reussi.messages.at(-1).retourQuiz.action, 'terminee');
+  assert.ok(reussi.terminee);
+
+  // Une question bonus à 0 ne compte pas.
+  const bonus = await nouvelle();
+  const avecBonus = await defi(bonus, [q('a', true), q('b', true), q('c', true), q('d', true), q('z', false, { bonus: true })]);
+  assert.equal(avecBonus.messages.at(-1).retourQuiz.action, 'terminee');
 });

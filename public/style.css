@@ -256,7 +256,7 @@ body:has(.seance) main { flex:1; min-height:0; width:100%; display:flex; flex-di
 /* Bulle du prof et Retour de quiz : des cartes posées sur la leçon, avec la pose légère des cartes de ligne. */
 .bulle-prof { max-width:560px; padding:1.2rem 1.4rem; white-space:pre-wrap; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:18px; box-shadow:var(--ombre-carte); }
 .choix { display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem; max-width:560px; }
-.choix button { min-height:2.75rem; padding:.6rem 1.15rem; border-radius:12px; }
+.choix button { min-height:2.75rem; padding:.6rem 1.15rem; border-radius:12px; max-width:100%; text-wrap:balance; }
 .apres-quiz { position:absolute; right:1rem; bottom:1rem; width:min(360px, calc(100% - 2rem)); display:flex; flex-direction:column; gap:.6rem; }
 .retour { position:relative; padding:.9rem 3.2rem .9rem 1.1rem; white-space:pre-wrap; max-height:40vh; overflow-y:auto; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:18px; box-shadow:var(--ombre-carte); }
 .retour .fermer { position:absolute; top:.35rem; right:.35rem; width:2.75rem; height:2.75rem; padding:0; line-height:1; }
@@ -483,6 +483,11 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .encart-point { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; margin:1rem 0 0; min-height:2.75rem; text-decoration:none; color:var(--texte); }
 .encart-action { margin-top:.2rem; color:var(--accent); font-weight:800; text-decoration:underline; text-underline-offset:3px; }
 .encart-point:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
+/* Contrôle proche (#261) : en tête de l'accueil ; contour de 2px accent comme les Révisions du jour quand il reste à revoir. */
+.encarts-controles { margin:0 0 1rem; }
+.encarts-controles .encart-point { margin:0; }
+.encart-controle:not(.pret) { border:2px solid var(--accent); }
+.encart-controle.pret:hover { background:var(--carte); }
 .point-matieres { display:grid; gap:.7rem; margin:.8rem 0; padding:0; list-style:none; }
 .point-matiere { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
 .point-matiere > strong:first-child::before, .point-matiere-tete strong::before, .point-choix legend::before { content:""; display:inline-block; width:.75rem; height:.75rem; margin-right:.45rem; border-radius:50%; background:var(--ligne); }

@@ -1,4 +1,5 @@
-# Image Cartable : Node (version de la CI), CLI claude, plugin mattpocock-skills.
+# Image Cartable : Node (version de la CI), CLI claude, plugin mattpocock-skills,
+# poppler-utils (pdftoppm : le prof lit les Documents source en PDF).
 # Elle ne contient ni le code de Cartable ni les données : le dépôt est monté sur /app, eleves/ sur /app/eleves.
 # Mise à jour de la CLI et du plugin : voir docker/MAJ.md (reconstruire l'image).
 FROM node:26-slim
@@ -8,7 +9,7 @@ FROM node:26-slim
 ARG PLUGIN_VERSION=1.3.2
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates tzdata \
+ && apt-get install -y --no-install-recommends git ca-certificates tzdata poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g @anthropic-ai/claude-code && claude --version

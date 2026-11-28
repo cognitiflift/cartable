@@ -31,6 +31,13 @@ Dossier propre à un Élève, qui contient son Profil, toutes ses Leçons et ses
 **Vue parent**:
 Écran d'un Élève destiné au parent, ouvert depuis le Profil (jamais depuis l'accueil de l'Élève, sans mot de passe) : Révisions du jour et quiz faits ces 7 derniers jours, Objectifs Retenus, Objectifs fragiles (atteints mais pas encore Retenus), Questions fragiles (moins de 80 % de chances de s'en souvenir aujourd'hui), contrôles à venir avec leur préparation (Maîtrise, Questions dues), Badges récents et total d'Étoiles et de Fusées, Coût des Leçons, **Questions signalées** (avec « Rétablir »), **Questions suspectes** (avec « Signaler ») et une rubrique **Cartes** : les cartes de ligne de l'Élève, Leçon supprimée comprise, retournées ou non (face cachée, retournée, en composition, scène générique), chacune avec sa galerie de **Versions de carte** et « Utiliser celle-ci » ; puis les cartes de Badge (une par Famille et par badge surprise), montrées à chaque Palier, **y compris les badges surprise pas encore trouvés** (rien n'y reste caché au parent, l'Élève ne les voit pas). Agrégée par l'appli à partir des données existantes, sans tour de l'agent.
 
+**Bulletin**:
+Photo ou PDF du bulletin scolaire d'un Élève, déposé par le parent dans la Vue parent (primaire comme secondaire). Un tour de l'agent, en arrière-plan, en tire un relevé par matière : intitulé tel qu'écrit, Catégorie, résultat sous sa forme d'origine (points, appréciation comme « Acquis », « En cours d'acquisition », « Non acquis », « Non évalué », lettre ou couleur, jamais converti), compétences en échec et remarques des professeurs. Le parent relit et corrige ce relevé avant de l'enregistrer ; s'il est illisible, il le saisit à la main. Chaque Bulletin enregistré est gardé, daté ; un nouveau ne l'efface pas.
+_Avoid_: notes, carnet
+
+**Matière à soutenir**:
+Catégorie marquée par le parent pour un soutien en plus. Un Bulletin enregistré les met à jour : l'appli propose celles dont le résultat est sous le seuil de réussite du bulletin, ou dont une compétence est « Non acquis » (jamais « Non évalué ») ; le parent décide, et peut aussi les cocher ou décocher à la main dans la Vue parent.
+
 **Leçon**:
 Unité d'apprentissage d'un Élève sur un sujet précis. Correspond à un workspace du skill `teach` (mission, leçons HTML, fiches, traces d'apprentissage). Appartient à une seule **Catégorie**.
 _Avoid_: cours, chapitre

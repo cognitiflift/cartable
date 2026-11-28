@@ -88,6 +88,22 @@ if [ "$(basename "$PWD")" = carte ]; then
   node '${dossier}/faux-carte.mjs' "$2" '${dossier}/lancements-carte' '${dossier}/carte-refusee' '${dossier}/carte-premiere-refusee'
   exit 0
 fi
+if [ "$(basename "$PWD")" = releve ]; then
+  printf '%s\n' "$@" > '${dossier}/args-bulletin'
+  if [ -e '${dossier}/bulletin-illisible' ]; then
+    echo '{"illisible":true}' > releve.json
+  else
+    cat > releve.json <<'FIN'
+{"echelle":"A = Acquis, NA = Non acquis, NE = Non évalué","matieres":[
+  {"intitule":"FHGES","categorie":"FHGES","resultat":{"forme":"appreciation","valeur":"NA"},"competences":[],"remarques":"Doit relire ses notes."},
+  {"intitule":"Sciences","categorie":"Sciences","resultat":{"forme":"appreciation","valeur":"NE"},"competences":[]},
+  {"intitule":"Mathématiques","categorie":"Mathématiques","resultat":{"forme":"points","valeur":12,"sur":20,"seuil":10},"competences":[]}
+]}
+FIN
+  fi
+  echo '{"result":"ok","session_id":"s-bul","is_error":false'"$COUT"'}'
+  exit 0
+fi
 if [ "$(basename "$PWD")" = variantes ]; then
   echo lancement >> '${dossier}/lancements-variantes'
   printf '%s\n' "$@" > '${dossier}/args-variantes'
@@ -1552,7 +1568,7 @@ test('Coût mesuré : la route de l\'Élève donne le total et le détail par Le
   assert.equal(parId[a.id].titre, 'Les volcans');
   assert.equal(parId[a.id].total.coutUsd, 0.75);
   assert.deepEqual(Object.fromEntries(Object.entries(parId[a.id].parTache).map(([t, c]) => [t, c.tours])),
-    { premiereSeance: 1, page: 1, rebond: 1, propositions: 0, variantes: 0, carte: 0, carteBadge: 0 });
+    { premiereSeance: 1, page: 1, rebond: 1, propositions: 0, variantes: 0, carte: 0, carteBadge: 0, bulletin: 0 });
   assert.equal(parId[b.id].total.coutUsd, 0.5);
   assert.equal(parId[b.id].parTache.premiereSeance.tours, 2);
 
@@ -4926,4 +4942,50 @@ test('Régénérer, file mixte : un seul tour à la fois par Élève, les cartes
   await sonderJusqua(async () => (await badgesDe(slug)).curieux, (e) => e && !e.regeneration, 'Régénération jamais finie');
   assert.equal(await nbLancementsCartes(), 4);
   assert.deepEqual((await fs.readFile(path.join(dossier, 'ordre-carte'), 'utf8')).trim().split('\n'), ['memoire', lecon.id, 'curieux']);
+});
+
+// Bulletin (#244) : dépôt, relevé en arrière-plan (tâche « bulletin », Coût compté), relecture, historique et Matières à soutenir.
+const bulletins = (slug) => `/api/eleves/${slug}/parent/bulletins`;
+const releveFini = (slug) => sonderJusqua(async () => (await appel(bulletins(slug))).data, (d) => d.releve && d.releve.etat !== 'en-cours', 'Relevé du bulletin jamais fini');
+const photo = [{ nom: 'bulletin.jpg', data: Buffer.from('photo').toString('base64') }];
+
+test('Bulletin : un dépôt donne un relevé modifiable, proposé sans « Non évalué », puis gardé daté', async () => {
+  await fs.rm(path.join(dossier, 'bulletin-illisible'), { force: true });
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Bulletin-S1', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  assert.equal((await appel(bulletins(slug), 'POST', { fichiers: photo })).status, 202);
+  const d = await releveFini(slug);
+  assert.equal(d.releve.etat, 'pret');
+  assert.deepEqual(d.releve.releve.matieres.map((m) => m.resultat.valeur), ['NA', 'NE', 12]); // tels quels
+  assert.deepEqual(d.proposees, ['FHGES']);
+  assert.ok(d.categories.includes('FHGES'));
+  assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.bulletin.tours, 1);
+  // Le parent corrige puis enregistre : le relevé relu fait foi.
+  const releve = { ...d.releve.releve, matieres: d.releve.releve.matieres.map((m) => (m.intitule === 'Sciences' ? { ...m, remarques: 'Absent au contrôle.' } : m)) };
+  const apres = (await appel(bulletins(slug), 'PUT', { releve, soutenir: ['FHGES', 'Inconnue'] })).data;
+  assert.deepEqual(apres.matieresASoutenir, ['FHGES']);
+  assert.equal(apres.releve, null);
+  assert.equal(apres.bulletins[0].releve.matieres[1].remarques, 'Absent au contrôle.');
+  // Un deuxième bulletin met à jour les Matières à soutenir, le premier reste consultable.
+  const second = (await appel(bulletins(slug), 'PUT', { releve: { matieres: [{ intitule: 'Sciences', categorie: 'Sciences', resultat: { forme: 'appreciation', valeur: 'Non acquis' } }] }, soutenir: ['Sciences'] })).data;
+  assert.equal(second.bulletins.length, 2);
+  assert.deepEqual(second.matieresASoutenir, ['Sciences']);
+  // Et à la main.
+  const coche = (await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'FHGES', soutenir: true })).data;
+  assert.deepEqual(coche.matieresASoutenir, ['Sciences', 'FHGES']);
+  assert.equal((await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Cuisine', soutenir: true })).status, 400);
+});
+
+test('Bulletin illisible : échec annoncé, saisie à la main possible', async () => {
+  await fs.writeFile(path.join(dossier, 'bulletin-illisible'), '');
+  try {
+    const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Bulletin-Flou', age: 8, niveau: 'Primaire 3' })).data.slug;
+    await appel(bulletins(slug), 'POST', { fichiers: photo });
+    assert.equal((await releveFini(slug)).releve.etat, 'echec');
+    assert.equal((await appel(bulletins(slug), 'PUT', { releve: { matieres: [] } })).status, 400);
+    const main = (await appel(bulletins(slug), 'PUT', { releve: { matieres: [{ intitule: 'Éveil', categorie: 'Sciences', resultat: { forme: 'points', valeur: 4, sur: 10 } }] }, soutenir: ['Sciences'] })).data;
+    assert.equal(main.bulletins.length, 1);
+    assert.deepEqual(main.matieresASoutenir, ['Sciences']);
+  } finally {
+    await fs.rm(path.join(dossier, 'bulletin-illisible'), { force: true });
+  }
 });

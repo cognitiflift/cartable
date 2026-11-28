@@ -202,6 +202,7 @@ const avecLecon = (texte, item) => h('li', {}, texte, ' ', lienLecon(item.lecon,
 const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
+  { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
     h('p', { className: 'doux' }, autonomie)] },
@@ -492,6 +493,121 @@ function signalerParent(contexte, q) {
 const motifSuspect = (m) => (m.type === 'reponse-fausse-sure'
   ? `Même réponse fausse « ${m.choisie} » choisie « sûr » à ${m.jours} jours différents, alors qu’un Objectif qu’elle couvre est Retenu.`
   : `La Variante ${m.variante + 1} est ratée ${m.ratees} fois sur ${m.reponses}, la Question d’origine ${m.origine.ratees} sur ${m.origine.reponses}.`);
+
+// Bulletin et Matières à soutenir (#244) : le parent dépose une photo ou un PDF, l'agent en tire un relevé par matière
+// en arrière-plan, le parent le relit et le corrige, puis l'enregistre. Rien n'est enregistré sans lui ; un relevé raté
+// laisse tout saisir à la main. Les résultats restent tels qu'écrits sur le bulletin (jamais convertis).
+const FORMES_RESULTAT = [['points', 'Points'], ['appreciation', 'Appréciation'], ['lettre', 'Lettre'], ['couleur', 'Couleur']];
+const matiereVide = (categories) => ({ intitule: '', categorie: categories.at(-1), resultat: { forme: 'appreciation', valeur: '' }, competences: [], remarques: '' });
+const texteResultat = ({ forme, valeur, sur }) => (forme === 'points' ? `${valeur ?? '?'}${sur ? ` / ${sur}` : ''}` : valeur || '—');
+const lignesCompetences = (competences) => competences.map((c) => `${c.intitule}${c.appreciation ? ` : ${c.appreciation}` : ''}`).join('\n');
+const competencesDesLignes = (texte) => texte.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+  const i = l.lastIndexOf(' : ');
+  return i > 0 ? { intitule: l.slice(0, i).trim(), appreciation: l.slice(i + 3).trim() } : { intitule: l, appreciation: '' };
+});
+
+function bulletinParent(contexte) {
+  const zone = h('div', { className: 'bulletin-parent' });
+  const url = `eleves/${contexte.slug}/parent/bulletins`;
+  let etat = null;
+  let brouillon = null; // relevé en cours de relecture : { releve, soutenir }
+  const charger = async () => {
+    try { etat = await api(url); } catch (e) { zone.replaceChildren(h('p', { className: 'erreur', role: 'alert' }, e.message)); return; }
+    if (etat.releve?.etat === 'pret' && !brouillon) brouillon = { releve: structuredClone(etat.releve.releve), soutenir: new Set(etat.proposees) };
+    dessiner();
+    if (etat.releve?.etat === 'en-cours') setTimeout(() => zone.isConnected && charger(), 3000);
+  };
+
+  const soutien = () => h('fieldset', { className: 'matieres-soutenir' },
+    h('legend', {}, 'Matières à soutenir'),
+    h('p', { className: 'doux' }, 'Coche les matières où l’aider en plus. Un bulletin enregistré les met à jour ; tu peux toujours changer.'),
+    h('div', { className: 'cases-matieres' }, etat.categories.filter((c) => c !== 'Autre').map((c) => h('label', {},
+      h('input', { type: 'checkbox', checked: etat.matieresASoutenir.includes(c), onchange: async (e) => {
+        try { etat = { ...etat, ...await api(`eleves/${contexte.slug}/parent/matieres-a-soutenir`, { method: 'PUT', body: { categorie: c, soutenir: e.target.checked } }) }; }
+        catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
+      } }), ` ${c}`))));
+
+  const depot = () => {
+    const fichiers = h('input', { id: 'bulletin-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
+    const erreur = h('p', { className: 'erreur', role: 'alert' });
+    return h('div', { className: 'bulletin-depot' },
+      h('label', { htmlFor: 'bulletin-fichiers' }, 'Photo ou PDF du bulletin (une ou plusieurs pages)'), fichiers,
+      h('p', {}, h('button', { onclick: async (e) => {
+        if (!fichiers.files.length) { erreur.textContent = 'Choisis d’abord la photo ou le PDF du bulletin.'; return; }
+        e.target.disabled = true;
+        try {
+          const envoi = await Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+          await api(url, { method: 'POST', body: { fichiers: envoi } });
+          brouillon = null;
+          await charger();
+        } catch (err) { erreur.textContent = err.message; e.target.disabled = false; }
+      } }, 'Lire le bulletin'), ' ',
+      h('button', { className: 'secondaire', onclick: () => { brouillon = { releve: { echelle: '', matieres: [matiereVide(etat.categories)] }, soutenir: new Set() }; dessiner(); } }, 'Saisir à la main')),
+      erreur);
+  };
+
+  const relecture = () => {
+    const { releve, soutenir } = brouillon;
+    const erreur = h('p', { className: 'erreur', role: 'alert' });
+    const champ = (libelle, el) => h('label', { className: 'champ-bulletin' }, h('span', {}, libelle), el);
+    const lignes = releve.matieres.map((m, i) => h('li', { className: 'matiere-releve' },
+      h('div', { className: 'matiere-releve-tete' },
+        champ('Matière (comme sur le bulletin)', h('input', { value: m.intitule, required: true, oninput: (e) => (m.intitule = e.target.value) })),
+        champ('Catégorie', h('select', { onchange: (e) => (m.categorie = e.target.value) }, etat.categories.map((c) => h('option', { value: c, selected: c === m.categorie }, c))))),
+      h('div', { className: 'matiere-releve-tete' },
+        champ('Forme du résultat', h('select', { onchange: (e) => { m.resultat = { forme: e.target.value, valeur: e.target.value === 'points' ? null : '' }; dessiner(); } },
+          FORMES_RESULTAT.map(([v, l]) => h('option', { value: v, selected: v === m.resultat.forme }, l)))),
+        m.resultat.forme === 'points'
+          ? [champ('Points', h('input', { type: 'number', step: 'any', value: m.resultat.valeur ?? '', oninput: (e) => (m.resultat.valeur = e.target.value === '' ? null : Number(e.target.value)) })),
+            champ('Sur', h('input', { type: 'number', step: 'any', min: 1, value: m.resultat.sur ?? '', oninput: (e) => (m.resultat.sur = e.target.value === '' ? undefined : Number(e.target.value)) })),
+            champ('Seuil de réussite', h('input', { type: 'number', step: 'any', value: m.resultat.seuil ?? '', oninput: (e) => (m.resultat.seuil = e.target.value === '' ? undefined : Number(e.target.value)) }))]
+          : champ('Résultat (tel qu’écrit)', h('input', { value: m.resultat.valeur, placeholder: 'Acquis, En cours d’acquisition…', oninput: (e) => (m.resultat.valeur = e.target.value) }))),
+      champ('Compétences en échec (une par ligne : compétence : appréciation)', h('textarea', { rows: 2, value: lignesCompetences(m.competences), oninput: (e) => (m.competences = competencesDesLignes(e.target.value)) })),
+      champ('Remarques du professeur', h('textarea', { rows: 2, value: m.remarques, oninput: (e) => (m.remarques = e.target.value) })),
+      h('button', { className: 'secondaire', onclick: () => { releve.matieres.splice(i, 1); dessiner(); } }, `Retirer ${m.intitule || 'cette matière'}`)));
+    return h('div', { className: 'bulletin-relecture' },
+      h('h5', {}, 'Relis et corrige le relevé'),
+      h('p', { className: 'doux' }, 'Vérifie chaque matière avec le bulletin sous les yeux : l’agent peut mal lire. Rien n’est enregistré tant que tu n’as pas confirmé.'),
+      releve.echelle && h('p', {}, h('strong', {}, 'Échelle du bulletin : '), releve.echelle),
+      h('ol', { className: 'releve-matieres' }, lignes),
+      h('p', {}, h('button', { className: 'secondaire', onclick: () => { releve.matieres.push(matiereVide(etat.categories)); dessiner(); } }, 'Ajouter une matière')),
+      h('fieldset', { className: 'matieres-soutenir' }, h('legend', {}, 'Matières à soutenir après ce bulletin'),
+        h('p', { className: 'doux' }, 'Pré-cochées : un résultat sous le seuil du bulletin ou une compétence « Non acquis ». « Non évalué » ne compte jamais comme un échec. C’est toi qui décides.'),
+        h('div', { className: 'cases-matieres' }, etat.categories.filter((c) => c !== 'Autre').map((c) => h('label', {},
+          h('input', { type: 'checkbox', checked: soutenir.has(c), onchange: (e) => (e.target.checked ? soutenir.add(c) : soutenir.delete(c)) }), ` ${c}`)))),
+      h('p', {}, h('button', { onclick: async (e) => {
+        if (releve.matieres.some((m) => !m.intitule.trim())) { erreur.textContent = 'Chaque matière a besoin de son nom.'; return; }
+        e.target.disabled = true;
+        try { await api(url, { method: 'PUT', body: { releve, soutenir: [...soutenir] } }); brouillon = null; await charger(); }
+        catch (err) { erreur.textContent = err.message; e.target.disabled = false; }
+      } }, 'Enregistrer le bulletin'), ' ',
+      h('button', { className: 'secondaire', onclick: () => { brouillon = null; dessiner(); } }, 'Annuler')),
+      erreur);
+  };
+
+  const historique = () => (etat.bulletins.length
+    ? h('div', { className: 'bulletins-precedents' }, h('h5', {}, 'Bulletins enregistrés'), etat.bulletins.map((b) => h('details', {},
+      h('summary', {}, `Bulletin du ${new Date(b.date).toLocaleDateString('fr-BE')} · ${pluriel(b.releve.matieres.length, 'matière')}`),
+      b.releve.echelle && h('p', { className: 'doux' }, `Échelle : ${b.releve.echelle}`),
+      h('ul', {}, b.releve.matieres.map((m) => h('li', {}, h('strong', {}, m.intitule), ` (${m.categorie}) : ${texteResultat(m.resultat)}`,
+        m.competences.length > 0 && [h('br'), `Compétences : ${m.competences.map((c) => `${c.intitule}${c.appreciation ? ` (${c.appreciation})` : ''}`).join(' ; ')}`],
+        m.remarques && [h('br'), h('span', { className: 'doux' }, `« ${m.remarques} »`)]))))))
+    : h('p', { className: 'doux' }, 'Aucun bulletin enregistré pour l’instant.'));
+
+  const dessiner = () => {
+    const r = etat.releve?.etat;
+    zone.replaceChildren(...garder([
+      soutien(),
+      h('p', { className: 'erreur', role: 'alert' }),
+      brouillon ? relecture()
+        : r === 'en-cours' ? h('p', { role: 'status' }, 'Lecture du bulletin en cours, en général moins d’une minute. Tu peux quitter cet écran : le relevé t’attendra ici.')
+          : [r === 'echec' && h('p', { className: 'erreur', role: 'alert' }, 'Le bulletin n’a pas pu être lu (photo floue, page coupée ou format inattendu). Réessaie avec une photo plus nette, ou saisis le relevé à la main.'), depot()],
+      historique()]));
+  };
+  zone.append(h('p', { className: 'doux' }, 'Chargement du bulletin…'));
+  charger();
+  return zone;
+}
 
 // Rappel dans le calendrier du parent (#155) : le parent règle l'heure de chaque moment, puis télécharge un fichier
 // iCalendar généré par le serveur, à importer dans son propre calendrier. Sans moment choisi par l'Élève, on l'explique.

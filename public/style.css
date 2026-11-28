@@ -448,6 +448,19 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 /* Cibles tactiles de la Vue parent (#167) : liens de Leçon, listes et champs à au moins 2.75rem, sans changer la grille. */
 .vue-parent a { display:inline-flex; align-items:center; min-height:2.75rem; }
 .vue-parent :is(select, input, summary) { min-height:2.75rem; }
+/* Bulletin et Matières à soutenir (#244) : cases en grille souple, relevé par matière en cartes simples (filet bord). */
+.matieres-soutenir { margin:.6rem 0; padding:.6rem .9rem; border:1px solid var(--bord); border-radius:14px; }
+.matieres-soutenir legend { font-weight:700; padding:0 .3rem; }
+.cases-matieres { display:grid; grid-template-columns:repeat(auto-fill, minmax(13rem, 1fr)); gap:.2rem 1rem; }
+.cases-matieres label { display:flex; align-items:center; gap:.4rem; min-height:2.75rem; }
+.bulletin-depot input[type=file] { display:block; margin:.4rem 0; }
+.releve-matieres { display:grid; gap:.8rem; margin:.6rem 0; padding-left:1.4rem; }
+.matiere-releve { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
+.matiere-releve-tete { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
+.champ-bulletin { display:flex; flex-direction:column; gap:.2rem; margin:.3rem 0; flex:1 1 10rem; }
+.champ-bulletin span { font-weight:600; }
+.champ-bulletin textarea { width:100%; font:inherit; }
+.bulletins-precedents details { margin:.3rem 0; }
 /* Rubrique « Cartes » de la Vue parent (#236) : une grille de cartes (version active), la galerie des versions sous chacune. */
 .bloc-parent .cartes-parent, .bloc-parent .versions-carte { display:grid; gap:1.2rem 1rem; margin:.6rem 0; padding:0; list-style:none; }
 .bloc-parent .cartes-parent { grid-template-columns:repeat(auto-fill, minmax(9rem, 1fr)); align-items:start; }

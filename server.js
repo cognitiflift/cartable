@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
+import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
 import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, consigneDernierQuiz, consignePremierTour, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsFragiles, consigneQuestionsSignalees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
@@ -830,7 +830,9 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
       });
       return await store.lireLecon(slug, id);
     }
-    const action = actionRetourQuiz(arrondi, mode, defiEnCours, reviserEnCours);
+    const action = actionRetourQuiz(arrondi, mode, defiEnCours, reviserEnCours, resultats);
+    // Défi à 80 % ou plus, mais avec une question comptée sans aucun point (#256) : raté, et le Retour dit pourquoi.
+    const defiTroue = defiEnCours && arrondi >= QUIZ_REUSSI && !defiReussi({ score: arrondi, questions: resultats });
     const termineeApres = action === 'terminee' ? terminee ?? new Date().toISOString() : terminee;
     const etoiles = etoilesGagnees({ scores, dejaComptes: scoresCommentes, terminee, termineeApres, mode });
     const fusees = fuseesGagnees({ scores, dejaComptes: scoresCommentes, mode });
@@ -840,12 +842,12 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
     };
     await store.enregistrerTour(slug, id, {
       question: `📝 Quiz terminé : ${retour.score} %`,
-      reponse: texteRetourQuiz({ ...retour, questions: resultats, rang: scores.length }),
+      reponse: texteRetourQuiz({ ...retour, questions: resultats, rang: scores.length, defiTroue }),
       details: { retourQuiz: retour },
       etatLecon: {
         defiEnCours: false,
         scoresCommentes: scores.length,
-        ...(defiEnCours && arrondi >= QUIZ_REUSSI && { reviserEnCours: false }),
+        ...(defiEnCours && defiReussi({ score: arrondi, questions: resultats }) && { reviserEnCours: false }),
         ...(action === 'terminee' && { terminee: termineeApres }),
         // Premier quiz d'une Leçon Bilan (#245) : ses attendus ratés, qui deviendront les Objectifs au tour suivant.
         ...(bilan && !Array.isArray(bilan.rates) && { bilan: { ...bilan, rates: attendusRates(bilan.attendus.length, scores.at(-1)?.questions) } }),

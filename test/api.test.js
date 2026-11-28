@@ -5065,3 +5065,43 @@ test('Épreuve externe (#248) : CEB proposé en 6e primaire, Bilan par disciplin
   await appel(`/api/eleves/${slug}`, 'PUT', { niveau: 'Secondaire 1' });
   assert.deepEqual((await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data, []);
 });
+
+// #256 : un Défi n'est réussi qu'à 80 % et sans aucune question comptée restée à 0 point (bonus exclus).
+test('Défi sans trou : 83 % avec une question à 0 point → raté, Revoir ; sans question à 0 → réussi ; bonus à 0 sans effet', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const q = (id, juste, autres = {}) => ({ id, enonce: `Question ${id} ?`, choisie: juste ? 'oui' : 'non', bonne: 'oui', juste, bonus: false, objectifs: [1], ...autres });
+  const nouvelle = async () => {
+    const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page.pdf', data: pdf }] })).data;
+    const url = `/api/eleves/zoe-test/lecons/${lecon.id}`;
+    await appel(`${url}/retours`, 'POST', { score: 90 });
+    assert.equal((await appel(`${url}/rebonds`, 'POST', { action: 'defi' })).status, 200);
+    return url;
+  };
+  const defi = async (url, questions) => {
+    await appel(`${url}/scores`, 'POST', { score: 0, page: '0002-defi.html', questions });
+    return (await appel(`${url}/retours`, 'POST', { score: 0, page: '0002-defi.html', questions })).data;
+  };
+
+  // 5 justes et 1 à 0 point : 83 %, mais un trou.
+  const troue = await nouvelle();
+  const rate = await defi(troue, [q('a', true), q('b', true), q('c', true), q('d', true), q('e', true), q('f', false)]);
+  assert.equal(rate.messages.at(-1).retourQuiz.score, 83);
+  assert.equal(rate.messages.at(-1).retourQuiz.action, 'revoir');
+  assert.match(rate.messages.at(-1).texte, /Presque ! Une question est restée sans aucun point : on la revoit/);
+  assert.doesNotMatch(rate.messages.at(-1).texte, /réussi/);
+  assert.equal(rate.terminee, null);
+  assert.equal((await appel(`${troue}/rebonds`, 'POST', { action: 'revoir' })).status, 200);
+
+  // 4 justes et 2 justes à moitié : 83 %, aucun trou → réussi.
+  const pleine = await nouvelle();
+  const moitie = { points: 0.5 };
+  const reussi = await defi(pleine, [q('a', true), q('b', true), q('c', true), q('d', true), q('e', false, moitie), q('f', false, moitie)]);
+  assert.equal(reussi.messages.at(-1).retourQuiz.score, 83);
+  assert.equal(reussi.messages.at(-1).retourQuiz.action, 'terminee');
+  assert.ok(reussi.terminee);
+
+  // Une question bonus à 0 ne compte pas.
+  const bonus = await nouvelle();
+  const avecBonus = await defi(bonus, [q('a', true), q('b', true), q('c', true), q('d', true), q('z', false, { bonus: true })]);
+  assert.equal(avecBonus.messages.at(-1).retourQuiz.action, 'terminee');
+});

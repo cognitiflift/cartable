@@ -723,3 +723,11 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .cartes-gain ul { display:flex; flex-wrap:wrap; gap:.6rem; margin:0; padding:0; list-style:none; }
 .cartes-gain li { width:4.5rem; }
 .cartes-gain .cl-medaillon { width:2.4rem; height:2.4rem; font-size:1.3rem; }
+
+/* Tendance des Matières à soutenir (#247) : une carte par matière, trait du haut à la couleur de sa ligne. */
+.tendance-parent { display:grid; gap:1rem; }
+.tendance-matiere { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
+.tendance-matiere h5 { font-family:var(--police-titre); margin:0 0 .5rem; }
+.repere-deux-semaines { color:var(--rouge); font-weight:700; margin:.25rem 0 .5rem; }
+.tendance-semaines { padding-left:1.2rem; }
+.score-rate { color:var(--rouge); font-weight:600; }

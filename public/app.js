@@ -231,6 +231,7 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
+  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance }) => tendanceParent(tendance ?? []) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
     h('p', { className: 'doux' }, autonomie)] },
@@ -546,6 +547,34 @@ function signalerParent(contexte, q) {
 const motifSuspect = (m) => (m.type === 'reponse-fausse-sure'
   ? `Même réponse fausse « ${m.choisie} » choisie « sûr » à ${m.jours} jours différents, alors qu’un Objectif qu’elle couvre est Retenu.`
   : `La Variante ${m.variante + 1} est ratée ${m.ratees} fois sur ${m.reponses}, la Question d’origine ${m.origine.ratees} sur ${m.origine.reponses}.`);
+
+// Tendance des Matières à soutenir (#247) : pour chacune, le dernier bulletin en tête, puis semaine par semaine la notion
+// vue au Point et son score, les notions fragiles, les interros photographiées et leurs erreurs, et ses Leçons par
+// chapitre. Un repère quand le Point est raté (sous 80 %) deux semaines de suite. Jamais de comparaison ni de note inventée.
+const semaineLisible = (semaine) => `Semaine ${Number(semaine.split('-W')[1])}`;
+function tendanceParent(tendance) {
+  if (!tendance.length) return h('p', { className: 'doux' }, 'Aucune Matière à soutenir : coche-en dans « Bulletin et Matières à soutenir » pour suivre leur tendance ici.');
+  return h('div', { className: 'tendance-parent' }, tendance.map((m) => h('article', { className: 'tendance-matiere', style: styleLigne(m.categorie) },
+    h('h5', {}, m.categorie),
+    m.deuxSemainesRatees && h('p', { className: 'repere-deux-semaines', role: 'note' }, '⚠️ Point raté deux semaines de suite (moins de 80 %). C’est le moment d’en parler avec lui, ou avec son école.'),
+    m.bulletin
+      ? h('p', {}, h('strong', {}, `Dernier bulletin (${new Date(m.bulletin.date).toLocaleDateString('fr-BE')}) : `), m.bulletin.resultat || '—',
+        m.bulletin.competences.length > 0 && [h('br'), `Compétences en échec : ${m.bulletin.competences.join(' ; ')}`])
+      : h('p', { className: 'doux' }, 'Pas de bulletin enregistré pour cette matière.'),
+    m.semaines.length
+      ? h('ul', { className: 'tendance-semaines' }, m.semaines.map((w) => h('li', {}, h('strong', {}, `${semaineLisible(w.semaine)} : `), w.notion, ' · ',
+        w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
+          : h('span', { className: w.score < 80 ? 'score-rate' : '' }, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))))
+      : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.'),
+    m.fragiles.length > 0 && [h('p', {}, h('strong', {}, 'Encore fragile en révision :')), h('ul', {}, m.fragiles.map((o) => avecLecon(o.texte, o)))],
+    m.interros.length > 0 && [h('p', {}, h('strong', {}, 'Interros photographiées :')), h('ul', {}, m.interros.map((i) => h('li', {},
+      h('a', { href: `#/apercu/${i.lecon}`, className: 'lien-lecon' }, i.titre), ` (${semaineLisible(i.semaine)}) : `,
+      i.ratees === null ? 'pas encore de quiz' : i.ratees ? `${pluriel(i.ratees, 'erreur')} au premier quiz` : 'aucune erreur au premier quiz')))],
+    m.lecons.length > 0 && h('details', { className: 'tendance-lecons' }, h('summary', {}, `Ses Leçons par chapitre (${m.lecons.length})`),
+      h('ul', {}, m.lecons.map((l) => h('li', {}, h('a', { href: `#/apercu/${l.id}`, className: 'lien-lecon' }, l.titre), ' : Maîtrise ',
+        l.palier ? PALIERS_DE_MAITRISE[l.palier].mot : 'pas encore évaluée',
+        l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
+}
 
 // Bulletin et Matières à soutenir (#244) : le parent dépose une photo ou un PDF, l'agent en tire un relevé par matière
 // en arrière-plan, le parent le relit et le corrige, puis l'enregistre. Rien n'est enregistré sans lui ; un relevé raté

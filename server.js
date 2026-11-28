@@ -17,6 +17,7 @@ import { maintenantDe } from './lib/horloge.js';
 import { revisionsDuJour } from './lib/revisions.js';
 import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js';
 import { vueParent } from './lib/parent.js';
+import { tendanceMatieres } from './lib/tendance.js';
 import { choisirVersionBadge, calquesBadgesActifs } from './lib/cartes-badge.js';
 import { indicateurs, periodeDesIndicateurs, joursDesEvenements } from './lib/indicateurs.js';
 import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
@@ -1129,7 +1130,10 @@ async function api(req, res, segments) {
     if (m === 'GET') {
       const [lecons, couts, evenements, badges, cartes] = await Promise.all([
         store.leconsLues(slug, { maintenant }), store.lireCouts(slug), store.lireEvenements(slug), store.lireBadges(slug), store.lireCartes(slug)]);
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant) });
+      // Tendance des Matières à soutenir (#247) : Points de la semaine, dernier bulletin et Leçons par chapitre.
+      const [bulletins, point] = await Promise.all([store.modifierBulletins(slug, (f) => [f, f]), store.modifierPoint(slug, (f) => [f, f])]);
+      const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

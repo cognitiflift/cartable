@@ -476,6 +476,9 @@ Une carte blanche de deux colonnes. À gauche : le salut en Headline, la série,
 - **Gains d'aujourd'hui (#192) :** sous l'Objectif du jour, ⭐ et 🚀 (le nombre quand il dépasse 1) puis les pastilles des Paliers de Badge gagnés aujourd'hui, en 0.92rem, qui reviennent à la ligne ; nommés pour les lecteurs d'écran (« 2 Étoiles »). Sans gain, rien : ni zone vide ni « 0 ». Les gains des autres jours sont dans le calendrier de Mes badges ; les contrôles à venir, sur les cartes de Leçon.
 - **Moment de révision :** sous l'Objectif du jour, une question fermée en boutons secondaires (le choix en cours cerclé de 2px `accent`), proposée une fois par jour ; ensuite une ligne `doux` « Je reviens : … » et un lien « Changer » en texte `accent`, sans fond.
 
+### Contrôle proche (accueil, #261)
+De J-3 au jour d'un contrôle, en tête de l'accueil, au-dessus du bandeau du jour : une seule carte simple (14px, `encart-point`), pour ne pas repousser le bandeau du jour ; les contrôles suivants y sont des lignes `doux` « Ensuite : … », dans l'ordre. Titre fort du plus proche « 📅 Contrôle de <titre> dans N jours : X questions à revoir » (« demain », « aujourd'hui »), puis « Réviser maintenant → » en texte `accent` souligné ; toute la carte est le lien vers les Révisions du jour, avec le contour de 2px `accent` des Révisions du jour. Sans Question due, la carte garde son filet `bord`, ne mène nulle part et dit « Tout est revu : tu es prêt. Bravo ! » en `doux`. Jamais plein, jamais de pourcentage.
+
 ### Le tampon de jour
 Un tampon rond par jour, avec le nom du jour en label signalétique au-dessus ; il n'est plus que dans le calendrier de Mes badges (`tamponJour` dans `public/app.js`).
 - **Vide :** contour en tirets `station-vide`, date en `doux` ; **futur :** contour en points, date atténuée.

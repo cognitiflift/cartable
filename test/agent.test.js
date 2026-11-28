@@ -444,3 +444,16 @@ test('élargir une Leçon libre : avec une suite prévue, « Continuer : <suite>
   assert.match(consigneRebond('suivante', { ...lecon, ensuite: null }), /Non, j'ai fini/);
   assert.equal(choixElargir({ ...lecon, objectifs: [{ texte: 'a', atteint: false }] }), null);
 });
+
+test('consigne Nombres (#260) : Mathématiques ou Sciences, ou une Question avec un calcul ; absente sinon', async () => {
+  const { consigneNombres } = await import('../lib/agent.js');
+  assert.equal(consigneNombres({ categorie: 'Mathématiques' }).length, 1);
+  assert.equal(consigneNombres({ categorie: 'Sciences' }).length, 1);
+  assert.deepEqual(consigneNombres({ categorie: 'Histoire' }), []);
+  assert.deepEqual(consigneNombres({}), []);
+  const avecCalcul = { categorie: 'Numérique', questions: [{ contenu: { enonce: 'Combien font 3 × 4 ?' } }] };
+  assert.match(consigneNombres(avecCalcul)[0], /à rebours/);
+  const fraction = { categorie: 'Autre', questions: [{ contenu: { enonce: 'Quelle chance ?', reponses: ['3/15', '1/2'] } }] };
+  assert.equal(consigneNombres(fraction).length, 1);
+  assert.deepEqual(consigneNombres({ categorie: 'Histoire', questions: [{ contenu: { enonce: 'En 1066, qui gagne ?' } }] }), []);
+});

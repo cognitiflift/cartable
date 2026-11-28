@@ -82,5 +82,5 @@ export function questionCadrage({ question, avecSujet, sujet }) {
 export const texteBilan = (categorie) => ({
   titre: `Bilan de ${categorie}`,
   cartouche: 'Bilan',
-  accroche: 'Quelques questions pour trouver ton point de départ. Ce n’est pas noté : ensuite, on travaille ce qui manque.',
+  accroche: 'Quelques questions pour trouver ton point de départ. Pas de note.',
 });

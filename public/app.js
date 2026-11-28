@@ -20,7 +20,7 @@ import {
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
-import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, ligneDiscipline, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
+import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { ecranPoint, encartPoint } from '/point-semaine-ecran.js';
@@ -230,9 +230,9 @@ const avecLecon = (texte, item) => h('li', {}, texte, ' ', lienLecon(item.lecon,
 const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
-  { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance }) => tendanceParent(tendance ?? []) },
+  { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
     h('p', { className: 'doux' }, autonomie)] },
@@ -522,7 +522,8 @@ function epreuveParent(e, contexte) {
   return h('div', { className: 'epreuve-parent' },
     h('p', {}, introEpreuveParent(e)),
     e.retiree ? h('p', { className: 'doux' }, EPREUVE_RETIREE) : [
-      h('ul', {}, e.disciplines.map((d) => (d.lecon ? avecLecon(ligneDiscipline(d, PALIERS_DE_MAITRISE), d) : h('li', {}, ligneDiscipline(d, PALIERS_DE_MAITRISE))))),
+      dateCommune(e) && h('p', {}, dateCommune(e)),
+      h('ul', {}, lignesDisciplines(e, PALIERS_DE_MAITRISE).map(({ texte, d }) => (d ? avecLecon(texte, d) : h('li', {}, texte)))),
       jourInconnu && h('p', { className: 'doux' }, NOTE_JOURS_EPREUVE),
       h('p', {}, h('strong', {}, e.reussite), ' ', resultatsEpreuve(e)),
       h('p', { className: 'doux' }, NOTE_ANCIENNES_EPREUVES)],
@@ -565,7 +566,7 @@ function tendanceParent(tendance) {
     m.semaines.length
       ? h('ul', { className: 'tendance-semaines' }, m.semaines.map((w) => h('li', {}, h('strong', {}, `${semaineLisible(w.semaine)} : `), w.notion, ' · ',
         w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
-          : h('span', { className: w.score < 80 ? 'score-rate' : '' }, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))))
+          : h('span', {}, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))))
       : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.'),
     m.fragiles.length > 0 && [h('p', {}, h('strong', {}, 'Encore fragile en révision :')), h('ul', {}, m.fragiles.map((o) => avecLecon(o.texte, o)))],
     m.interros.length > 0 && [h('p', {}, h('strong', {}, 'Interros photographiées :')), h('ul', {}, m.interros.map((i) => h('li', {},
@@ -997,9 +998,24 @@ const blocErreur = (texte) => h('div', { className: 'bloc-erreur', role: 'alert'
 // L'accueil lit cinq choses, chacune pour son compte. Les Leçons et les Révisions sont l'essentiel : en échec, une erreur
 // avec « Réessayer » prend la place du bloc. Rythme, badges et moment sont accessoires : le bloc est omis ou dit en une phrase
 // qu'il n'a pas pu s'afficher, sans bloquer l'Élève.
+// Encart de l'accueil pour les Bilans à faire (#245) et l'Épreuve externe à venir (#248) : une carte simple en retrait,
+// comme celle du Point, qui mène à Nouvelle leçon où les Bilans attendent. Omis sans rien à dire ou en échec de lecture.
+function encartBilans(bilans, epreuves) {
+  const aFaire = (bilans ?? []).filter((b) => b.proposer).map((b) => b.categorie);
+  const e = (epreuves ?? []).find((x) => !x.retiree);
+  if (!aFaire.length && !e) return null;
+  const aFaireEpreuve = e ? e.disciplines.filter((d) => d.proposer).length : 0;
+  const t = e ? encartEpreuve(e, aFaireEpreuve > 0) : null;
+  return h('a', { className: 'carte encart-point encart-bilans', href: '#/nouvelle-lecon' },
+    h('span', { className: 'cartouche-type' }, e ? e.nom : 'Bilan'),
+    h('strong', {}, t ? t.titre : '🧭 Ton point de départ'),
+    t && h('span', { className: 'doux' }, t.detail),
+    aFaire.length > 0 && h('span', { className: 'doux' }, `${aFaire.length > 1 ? 'Des Bilans t’attendent' : 'Un Bilan t’attend'} en ${aFaire.join(', ')}.`));
+}
+
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -1019,6 +1035,7 @@ async function ecranAccueil(profil) {
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
+    encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),
       // Une action en retrait, sauf quand le réseau est vide : c'est alors la seule chose à faire, et le seul bouton plein.
@@ -1878,13 +1895,14 @@ function ecranNouvelleLecon(profil) {
     });
     // Bilans proposés (#245) : un par Matière à soutenir qui n'en a pas encore, sans Cadrage, avant les idées.
     const cartesBilan = bilans.map(({ categorie }, i) => {
-      const t = texteBilan(categorie);
+      const t = { ...texteBilan(categorie), categorie };
       const id = (partie) => `bilan-${i}-${partie}`;
       const cle = `bilan:${categorie}`;
       const carte = h('button', { className: 'carte proposition bilan', style: styleLigne(categorie), disabled: boutons[0].disabled,
         onclick: () => demarrer({ cle, mode: 'libre', sansCadrage: true, envoi: async () => ({ bilan: categorie }), sujet: t.titre, categorie }) },
         h('span', { className: 'proposition-tete' }, h('span', { className: 'cartouche-type', id: id('type') }, t.cartouche)),
         h('strong', { className: 'proposition-titre', id: id('titre') }, t.titre),
+        h('span', { className: 'proposition-categorie' }, t.categorie),
         h('span', { className: 'accroche', id: id('accroche') }, t.accroche));
       carte.setAttribute('aria-labelledby', `${id('titre')} ${id('type')}`);
       carte.setAttribute('aria-describedby', id('accroche'));
@@ -1894,13 +1912,14 @@ function ecranNouvelleLecon(profil) {
     // Bilans d'Épreuve externe (#248) : un par discipline dont la Leçon n'est pas encore ouverte ; sa date de contrôle
     // est celle de l'épreuve de la discipline.
     const cartesEpreuve = epreuves.flatMap((e) => e.disciplines.filter((d) => d.proposer).map((d, i) => {
-      const t = texteBilanEpreuve(e, d);
+      const t = { ...texteBilanEpreuve(e, d), categorie: d.categorie };
       const id = (partie) => `epreuve-${e.id}-${i}-${partie}`;
       const cle = `epreuve:${e.id}:${d.categorie}`;
       const carte = h('button', { className: 'carte proposition bilan', style: styleLigne(d.categorie), disabled: boutons[0].disabled,
         onclick: () => demarrer({ cle, mode: 'libre', sansCadrage: true, envoi: async () => ({ bilan: d.categorie, epreuve: e.id }), sujet: t.titre, categorie: d.categorie }) },
         h('span', { className: 'proposition-tete' }, h('span', { className: 'cartouche-type', id: id('type') }, t.cartouche)),
         h('strong', { className: 'proposition-titre', id: id('titre') }, t.titre),
+        h('span', { className: 'proposition-categorie' }, t.categorie),
         h('span', { className: 'accroche', id: id('accroche') }, t.accroche));
       carte.setAttribute('aria-labelledby', `${id('titre')} ${id('type')}`);
       carte.setAttribute('aria-describedby', id('accroche'));
@@ -1919,7 +1938,7 @@ function ecranNouvelleLecon(profil) {
     etatIdees.hidden = !section.texte;
     boutonsIdees = [...cartesEpreuve, ...cartesBilan, ...(section.autresIdees ? [...cartes, autresIdees] : cartes)];
     idees.replaceChildren(...garder([
-      ...epreuves.map((e) => h('p', { className: 'annonce-epreuve' }, annonceEpreuve(e))),
+      ...epreuves.flatMap((e) => [h('h2', { tabIndex: -1 }, `🎓 ${e.nom}`), h('p', { className: 'annonce-epreuve' }, annonceEpreuve(e))]),
       cartesEpreuve.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesEpreuve.length) }, cartesEpreuve),
       cartesBilan.length > 0 && h('h2', { tabIndex: -1 }, '🧭 Ton point de départ'),
       cartesBilan.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesBilan.length) }, cartesBilan),
@@ -2217,7 +2236,7 @@ function indicateurAttente() {
 }
 function retirerAttente() {
   zoneEtat.textContent = '';
-  app.querySelector('.attente-chargement')?.remove();
+  app.querySelector('.attente-chargement:not(.attente-point)')?.remove();
 }
 
 async function afficherEcran() {
@@ -2237,7 +2256,7 @@ async function afficherEcran() {
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil);
   if (page === 'badges') return await ecranBadges(profil);
-  if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne });
+  if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
   return await ecranAccueil(profil);
 }
 

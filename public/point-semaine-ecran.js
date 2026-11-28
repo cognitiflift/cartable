@@ -1,7 +1,7 @@
 // Point de la semaine (#246) : l'écran de l'Élève et son encart d'accueil. Une photo du journal de classe (une ou deux
 // pages), ou les Réponses proposées si l'Élève ne l'a pas ; une ligne par matière à confirmer en un geste ; puis les
 // 3 ou 4 questions des seules Matières à soutenir, dans la Leçon du chapitre. Aucun rappel insistant, aucun reproche.
-// `outils` : { h, api, montrer, styleLigne } de public/app.js (pas d'import circulaire).
+// `outils` : { h, api, montrer, styleLigne, ligneLecon } de public/app.js (pas d'import circulaire).
 
 export const TITRE_POINT = '🗓️ Point de la semaine';
 export const C_ETAIT_DUR = 'C’était dur 😓';
@@ -25,10 +25,10 @@ export function encartPoint(etat, { h }) {
   const detail = etat.aProposer
     ? 'Ce que tu as vu en classe cette semaine, en 5 à 10 minutes.'
     : `Il te reste les questions en ${reste.map((m) => m.categorie).join(', ')}.`;
-  return h('a', { className: 'carte encart-point', href: '#/point' }, h('strong', {}, TITRE_POINT), h('span', { className: 'doux' }, detail));
+  return h('a', { className: 'carte encart-point', href: '#/point' }, h('span', { className: 'cartouche-type' }, 'Cette semaine'), h('strong', {}, TITRE_POINT), h('span', { className: 'doux' }, detail));
 }
 
-export async function ecranPoint(profil, { h, api, montrer, styleLigne }) {
+export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon }) {
   const url = `eleves/${profil.slug}/point`;
   let etat = await api(url);
   let sansPhoto = false;
@@ -168,7 +168,11 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne }) {
     let corps;
     if (etat.cetteSemaine && !etat.aProposer) corps = recap();
     else if (r === 'en-cours') {
-      corps = h('p', { role: 'status' }, 'Je lis ton journal… en général moins d’une minute.');
+      // L'attente habituelle de l'appli : la ligne « en travaux » et le retour à l'accueil, le relevé attendra.
+      corps = h('section', { className: 'carte attente-chargement attente-point', style: '--ligne: var(--ligne-autre)' },
+        ligneLecon && h('div', { ariaHidden: 'true' }, ligneLecon({ objectifs: [] })),
+        h('p', { role: 'status' }, 'Je lis ton journal… en général moins d’une minute. Tu peux partir : je garde la lecture.'),
+        h('p', {}, h('a', { className: 'retour-accueil', href: '#/' }, '← Mes leçons')));
       minuteur = setTimeout(async () => {
         if (!location.hash.startsWith('#/point')) return;
         try { etat = await api(url); } catch { /* on réessaie */ }

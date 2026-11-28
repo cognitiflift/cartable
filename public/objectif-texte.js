@@ -11,7 +11,7 @@ export const REGLAGE_OBJECTIF = {
   titre: 'Objectif du jour',
   activite: 'En activité : 5 révisions ou une page de leçon',
   minutes: 'En minutes de travail',
-  aide: 'Seul le temps passé sur une page, un quiz ou les révisions compte ; une pause de plus de 2 minutes est mise de côté. Rien n’est bloqué : l’objectif atteint est annoncé à la fin d’une page ou des révisions.',
+  aide: 'Seul compte le temps passé sur une page, un quiz ou les révisions, pauses de plus de 2 minutes mises de côté.',
 };
 
 // Bandeau de l'accueil : ce qui reste à faire aujourd'hui (`o` : objectifDuJour du serveur).

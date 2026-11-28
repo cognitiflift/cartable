@@ -3353,7 +3353,7 @@ test('Rythme : Objectif du jour, série de jours et récapitulatif de la semaine
   const lundi = await appel(url, 'GET', undefined, le(BANQUE_DATE));
   assert.equal(lundi.status, 200);
   assert.deepEqual(lundi.data, {
-    objectifDuJour: { revisions: 0, revisionsVisees: 5, pages: 1, pagesVisees: 1, atteint: true },
+    objectifDuJour: { mode: 'activite', revisions: 0, revisionsVisees: 5, pages: 1, pagesVisees: 1, atteint: true },
     serieDeJours: { jours: 1, jokers: 3, jokersUtilises: 0, aujourdhui: true },
     reparation: null,
     meilleureSerie: 1,
@@ -3364,7 +3364,7 @@ test('Rythme : Objectif du jour, série de jours et récapitulatif de la semaine
   const reviser = (i) => appel(`/api/eleves/${slug}/revisions`, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: i % 2 ? 'q1' : 'q2', choisie: 1 }, le(LENDEMAIN));
   for (let i = 0; i < 4; i++) assert.equal((await reviser(i)).status, 200);
   const mardi = (await appel(url, 'GET', undefined, le(LENDEMAIN))).data;
-  assert.deepEqual(mardi.objectifDuJour, { revisions: 4, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false });
+  assert.deepEqual(mardi.objectifDuJour, { mode: 'activite', revisions: 4, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false });
   assert.deepEqual(mardi.serieDeJours, { jours: 1, jokers: 3, jokersUtilises: 0, aujourdhui: false });
   // La cinquième : objectif atteint, deux jours de suite.
   await reviser(4);
@@ -3423,7 +3423,7 @@ test('Rythme : 3 Jokers par semaine dès la première,qui protègent tout seuls 
   await page('10');
   const mardi = (await appel(url, 'GET', undefined, le('2026-11-10T18:00:00.000Z'))).data;
   assert.deepEqual(mardi.serieDeJours, { jours: 8, jokers: 2, jokersUtilises: 1, aujourdhui: true });
-  assert.deepEqual(mardi.objectifDuJour, { revisions: 0, revisionsVisees: 5, pages: 1, pagesVisees: 1, atteint: true });
+  assert.deepEqual(mardi.objectifDuJour, { mode: 'activite', revisions: 0, revisionsVisees: 5, pages: 1, pagesVisees: 1, atteint: true });
 });
 
 // Moment de révision (#154) : une question fermée posée une fois par jour, après l'Objectif du jour atteint.
@@ -3601,9 +3601,10 @@ test('Calendrier de Mes badges (#99) : Jours travaillés, ce qui a été fait et
   const volcans = { id: lecon.id, titre: 'Les volcans' };
   assert.deepEqual(calendrier.jours, [
     { jour: '2026-11-02', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 0, fusees: 0, paliers: [] } },
-    { jour: '2026-11-03', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 1, fusees: 0, paliers: [] } },
+    // Les 3 et 4, la page et l'Objectif du jour atteint au Retour de quiz (#243) : deux Étoiles chaque jour.
+    { jour: '2026-11-03', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 2, fusees: 0, paliers: [] } },
     { jour: '2026-11-04', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0,
-      gains: { etoiles: 1, fusees: 0, paliers: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze' }] } },
+      gains: { etoiles: 2, fusees: 0, paliers: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze' }] } },
   ]);
   assert.doesNotMatch(JSON.stringify(calendrier), /score|%/i);
 });
@@ -4152,9 +4153,10 @@ test('Leçon libre : Étoiles et Fusées datées par page, quiz faits en Révisa
   // Chaque Étoile et chaque Fusée au jour du quiz qui l'a gagnée, rien pour le quiz fait en Révisant (calendrier de Mes badges).
   const { calendrier } = (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le('2026-11-04T13:00:00.000Z'))).data;
   assert.deepEqual(calendrier.jours.map(({ jour, gains: { etoiles, fusees } }) => ({ jour, etoiles, fusees })), [
-    { jour: '2026-11-02', etoiles: 1, fusees: 1 }, { jour: '2026-11-03', etoiles: 1, fusees: 0 }, { jour: '2026-11-04', etoiles: 0, fusees: 0 },
+    // Plus, chaque jour, l'Étoile de l'Objectif du jour atteint (#243), qui appartient à l'Élève, pas à la Leçon.
+    { jour: '2026-11-02', etoiles: 2, fusees: 1 }, { jour: '2026-11-03', etoiles: 2, fusees: 0 }, { jour: '2026-11-04', etoiles: 1, fusees: 0 },
   ]);
-  assert.doesNotMatch(revise.messages.at(-1).texte, /Étoile|Fusée/);
+  assert.doesNotMatch(revise.messages.at(-1).texte, /Nouvelle Étoile|Fusée/);
 });
 
 test('Leçon de révision : une Fusée par page, ses 3 Étoiles inchangées, nouvelles pages en Révisant comprises', async () => {
@@ -4191,7 +4193,7 @@ test('Étoiles et Fusées : un ancien historique compte d\'emblée, sans annonce
   assert.equal(lue.fusees, 1);
   // Le quiz suivant n'annonce que ce qu'il gagne.
   const suivant = await quizDePage(slug, lecon, { score: 50, page: '0001-a.html' });
-  assert.doesNotMatch(suivant.messages.at(-1).texte, /Étoile|Fusée/);
+  assert.doesNotMatch(suivant.messages.at(-1).texte, /Nouvelle Étoile|Fusée/); // seule l'Étoile de l'Objectif du jour (#243)
 });
 
 // Étoile de la Révision du jour (#94) : quand l'Élève a répondu à chaque Question d'une série, l'écran le signale ;
@@ -4287,9 +4289,9 @@ test('Mes badges : total d\'Étoiles et de Fusées, toutes Leçons et Révisions
   await repondreRevision(slug, lecons[0], 'q2', 1, LENDEMAIN);
   await terminerRevision(slug, LENDEMAIN);
   const vue = (await appel(url, 'GET', undefined, le(LENDEMAIN))).data;
-  assert.deepEqual(vue.totaux, { etoiles: 4, fusees: 1 });
+  assert.deepEqual(vue.totaux, { etoiles: 5, fusees: 1 }); // dont l'Étoile de l'Objectif du jour (#243)
   assert.equal(badgeDe(vue, 'curieux').palier, 'bronze');
-  assert.equal(badgeDe(vue, 'etoiles').compte, 4);
+  assert.equal(badgeDe(vue, 'etoiles').compte, 5);
 });
 
 // Badges dans la Vue parent (#100) : les Paliers atteints ces 7 derniers jours et les totaux d'Étoiles et de Fusées,
@@ -4314,7 +4316,7 @@ test('Vue parent : les Badges des 7 derniers jours (Palier et date) et le total 
       { id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze', jour: '2026-11-04' },
       { id: 'curieux', emoji: '🚀', nom: 'Curieux', palier: 'bronze', jour: '2026-11-04' },
     ],
-    etoiles: 2, // les pages 0002 et 0003 réussies
+    etoiles: 4, // les pages 0002 et 0003 réussies, et l'Objectif du jour atteint les 3 et 4 (#243)
     fusees: 1,
   });
   // Le fichier de Badges est intact : « Nouveau » reste pour Mes badges.
@@ -4926,4 +4928,54 @@ test('Régénérer, file mixte : un seul tour à la fois par Élève, les cartes
   await sonderJusqua(async () => (await badgesDe(slug)).curieux, (e) => e && !e.regeneration, 'Régénération jamais finie');
   assert.equal(await nbLancementsCartes(), 4);
   assert.deepEqual((await fs.readFile(path.join(dossier, 'ordre-carte'), 'utf8')).trim().split('\n'), ['memoire', lecon.id, 'curieux']);
+});
+
+// Objectif du jour en minutes (#243) : le temps actif envoyé par l'écran, l'objectif lu dans le Profil, l'Étoile et
+// l'annonce au Retour de quiz seulement, une fois par jour.
+const gestesToutesLesMinutes = (debut, minutes) => Array.from({ length: minutes + 1 }, (_, i) => Date.parse(debut) + i * 60_000);
+
+test('Objectif du jour en minutes : temps actif enregistré par jour, Profil en minutes, annonce et Étoile au Retour de quiz une fois par jour', async () => {
+  const { slug, lecons: [lecon] } = await eleveRevisions('Minutes-Api', 1);
+  assert.equal((await appel(`/api/eleves/${slug}`)).data.objectifMode, 'activite');
+  assert.equal((await appel(`/api/eleves/${slug}`, 'PUT', { objectifMode: 'minutes', objectifMinutes: 15 })).status, 200);
+  const temps = (instants, date = LENDEMAIN) => appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants }, le(date));
+  assert.equal((await temps('beaucoup')).status, 400);
+  // 10 minutes de gestes, puis un geste 3 minutes plus tard (pause non comptée), puis un geste dans le futur (ignoré).
+  const dix = gestesToutesLesMinutes('2026-11-03T10:00:00.000Z', 10);
+  assert.deepEqual((await temps([...dix, dix.at(-1) + 180_000, Date.parse(LENDEMAIN) + 60_000])).data.parJour, { '2026-11-03': 600 });
+  const rythme = async () => (await appel(`/api/eleves/${slug}/rythme`, 'GET', undefined, le(LENDEMAIN))).data;
+  assert.deepEqual((await rythme()).objectifDuJour, { mode: 'minutes', revisions: 0, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false, minutes: 10, minutesVisees: 15 });
+  // Un quiz de page ne suffit plus en minutes : pas d'annonce.
+  const quiz = (page) => quizDuJour(slug, lecon, LENDEMAIN, page).then(() => appel(`/api/eleves/${slug}/lecons/${lecon.id}`, 'GET', undefined, le(LENDEMAIN)));
+  const sansAnnonce = (await quiz('0003-volcans.html')).data.messages.at(-1);
+  assert.equal(sansAnnonce.retourQuiz.objectifDuJour, undefined);
+  assert.doesNotMatch(sansAnnonce.texte, /Objectif du jour/);
+  // 5 minutes de plus : objectif atteint, annoncé à la fin de la page suivante seulement, avec son Étoile.
+  await temps(gestesToutesLesMinutes('2026-11-03T11:00:00.000Z', 5));
+  assert.equal((await rythme()).objectifDuJour.atteint, true);
+  const annonce = (await quiz('0004-volcans.html')).data.messages.at(-1);
+  assert.equal(annonce.retourQuiz.objectifDuJour, true);
+  assert.match(annonce.texte, /🎯 Objectif du jour atteint : une Étoile de plus ! Tu peux t’arrêter là, ou continuer/);
+  const encore = (await quiz('0005-volcans.html')).data.messages.at(-1);
+  assert.equal(encore.retourQuiz.objectifDuJour, undefined, 'une seule annonce et une seule Étoile par jour');
+  assert.deepEqual((await evenementsDe(slug)).filter((e) => e.type === 'objectif-atteint').map((e) => e.date), [LENDEMAIN]);
+  assert.deepEqual((await evenementsDe(slug)).filter((e) => e.type === 'temps-actif').map((e) => [e.jour, e.secondes]), [['2026-11-03', 600], ['2026-11-03', 300]]);
+});
+
+test('Objectif du jour : son Étoile s\'ajoute à celle de la Révision du jour menée jusqu\'au bout, annoncée à la fin de la série', async () => {
+  const { slug, lecons: [lecon] } = await eleveRevisions('Minutes-Revision', 1);
+  await appel(`/api/eleves/${slug}`, 'PUT', { objectifMode: 'minutes', objectifMinutes: 10 });
+  await appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants: gestesToutesLesMinutes('2026-11-03T10:00:00.000Z', 10) }, le(LENDEMAIN));
+  const etoiles = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles;
+  const avant = await etoiles();
+  await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN);
+  const fin = (await terminerRevision(slug, LENDEMAIN)).data;
+  assert.equal(fin.recompenses.etoile, true);
+  assert.equal(fin.recompenses.objectifDuJour, true);
+  assert.equal(await etoiles(), avant + 2);
+  // Le même jour, une autre série : ni l'une ni l'autre Étoile.
+  await repondreRevision(slug, lecon, 'q2', 1, '2026-11-03T16:00:00.000Z');
+  const encore = (await terminerRevision(slug, '2026-11-03T16:00:00.000Z')).data;
+  assert.equal(encore.recompenses.etoile, false);
+  assert.equal(encore.recompenses.objectifDuJour, undefined);
 });

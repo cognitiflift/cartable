@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recompensesDeLEleve, totauxRecompenses } from '../lib/recompenses.js';
+import { recompensesDeLEleve, totauxRecompenses, etoileObjectifARecevoir } from '../lib/recompenses.js';
 
 // Dates en heure locale : les jours de l'Élève sont ceux de sa machine (voir lib/jour.js).
 const a = (jour, heure = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, heure).getTime(); };
@@ -29,4 +29,17 @@ test('Totaux de l\'Élève : Étoiles des Leçons (pages en Leçon libre, 3 nomm
     etoiles: ['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08'],
     fusees: ['2026-10-01', '2026-10-06'],
   });
+});
+
+test('Étoile de l\'Objectif du jour (#243) : une au plus par jour, en plus de celle de la Révision du jour menée jusqu\'au bout', () => {
+  const evenements = [
+    { type: 'revision-terminee', date: iso('2026-11-02', 16) },
+    { type: 'objectif-atteint', date: iso('2026-11-02', 16) },
+    { type: 'objectif-atteint', date: iso('2026-11-02', 18) }, // le même jour : pas de deuxième Étoile
+    { type: 'objectif-atteint', date: iso('2026-11-03', 17) },
+  ];
+  const contexte = { lecons: [], evenements, maintenant: a('2026-11-03') };
+  assert.deepEqual(recompensesDeLEleve(contexte).etoiles, ['2026-11-02', '2026-11-02', '2026-11-03']);
+  assert.equal(etoileObjectifARecevoir(evenements, a('2026-11-03', 20)), false);
+  assert.equal(etoileObjectifARecevoir(evenements, a('2026-11-04', 9)), true);
 });

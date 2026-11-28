@@ -20,6 +20,8 @@ import {
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
+import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
+import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -116,15 +118,29 @@ function formulaireProfil({ profil, titre, envoyer }) {
   const modele = h('select', { name: 'modele' }, config.modeles.map((m) => h('option', { value: m.id, selected: m.id === (profil?.modele ?? config.modeleDefaut) }, `${m.libelle} — ${m.description}`)));
   const lectureVoixHaute = h('input', { name: 'lectureVoixHaute', type: 'checkbox', checked: profil?.lectureVoixHaute ?? false });
   const espacementLettres = h('input', { name: 'espacementLettres', type: 'checkbox', checked: profil?.espacementLettres ?? false });
+  // Objectif du jour (#243) : en activité (défaut, et Profils existants) ou en minutes de temps actif.
+  const enMinutes = (profil?.objectifMode ?? 'activite') === 'minutes';
+  const modeActivite = h('input', { name: 'objectifMode', type: 'radio', value: 'activite', checked: !enMinutes });
+  const modeMinutes = h('input', { name: 'objectifMode', type: 'radio', value: 'minutes', checked: enMinutes });
+  const objectifMinutes = h('select', { name: 'objectifMinutes', ariaLabel: 'Minutes de travail par jour', disabled: !enMinutes },
+    MINUTES_PROPOSEES.map((n) => h('option', { value: n, selected: n === (profil?.objectifMinutes ?? MINUTES_DEFAUT) }, `${n} minutes`)));
+  const suivreMode = () => { objectifMinutes.disabled = !modeMinutes.checked; };
+  modeActivite.addEventListener('change', suivreMode);
+  modeMinutes.addEventListener('change', suivreMode);
   const form = h('form', { className: 'colonne', onsubmit: async (ev) => {
     ev.preventDefault();
-    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, modele: modele.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked }); } catch (e) { erreur.textContent = e.message; }
+    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, modele: modele.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked, objectifMode: modeMinutes.checked ? 'minutes' : 'activite', objectifMinutes: Number(objectifMinutes.value) }); } catch (e) { erreur.textContent = e.message; }
   } },
     !profil && h('label', {}, 'Pseudo', h('br'), pseudo),
     h('label', {}, 'Âge', h('br'), age),
     h('label', {}, 'Classe', h('br'), niveau),
     h('label', {}, "Nombre d'idées de leçons proposées (2 à 10)", h('br'), nombrePropositions),
     h('label', {}, 'Modèle', h('br'), modele),
+    h('fieldset', { className: 'reglage-objectif' },
+      h('legend', {}, REGLAGE_OBJECTIF.titre),
+      h('label', {}, modeActivite, ` ${REGLAGE_OBJECTIF.activite}`),
+      h('label', {}, modeMinutes, ` ${REGLAGE_OBJECTIF.minutes} : `, objectifMinutes),
+      h('small', { className: 'doux' }, REGLAGE_OBJECTIF.aide)),
     h('label', {}, lectureVoixHaute, ' 🔊 Lecture à voix haute des pages et des questions (avec la voix de cet appareil)'),
     h('label', {}, espacementLettres, ' Espacement des lettres et des mots agrandi (pour lire plus facilement)'),
     h('label', {}, preparerPages, ' Préparer la page suivante pendant le quiz (plus rapide, coûte parfois un tour de plus)'),
@@ -159,6 +175,16 @@ function reglageCarillon(profil) {
   } });
   api(`eleves/${profil.slug}/cartes/son`).then(({ son }) => { case_.checked = son; case_.disabled = false; }).catch(() => { etat.textContent = 'Le réglage du carillon n’a pas pu être lu.'; });
   return h('div', { className: 'reglage-carillon' }, h('label', {}, case_, TEXTES_CEREMONIE.reglageSon), etat);
+}
+
+// Temps actif de l'Élève sur l'écran en cours (#243) : chaque paquet de gestes part au serveur, même à la fermeture de
+// l'onglet (keepalive) ; un envoi raté est perdu sans gêner l'Élève.
+function suivreTempsActif(profil) {
+  return suiviTempsActif({
+    envoyer: (instants) => fetch(`/api/eleves/${profil.slug}/temps-actif`, {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instants }),
+    }).catch(() => {}),
+  });
 }
 
 async function ecranProfil(profil) {
@@ -875,9 +901,7 @@ function bandeauDuJour(profil, { calendrier, rythme, revisions, moment }) {
       gains.fusees > 0 && h('span', { title: pluriel(gains.fusees, 'Fusée') }, nommer(`🚀${gains.fusees > 1 ? gains.fusees : ''}`, pluriel(gains.fusees, 'Fusée')))),
     gains.paliers.length > 0 && h('span', { className: 'gains-badges' },
       gains.paliers.map((p) => h('span', { className: 'gain-badge', title: `Badge : ${nomEtPalier(p)}` }, pastilleBadge(p)))));
-  const objectif = o.atteint
-    ? h('strong', {}, 'Objectif du jour atteint')
-    : h('strong', {}, `Objectif du jour : ${o.revisions}/${o.revisionsVisees} révisions ou ${pluriel(o.pagesVisees, 'page')}`);
+  const objectif = h('strong', {}, libelleObjectif(o)); // en activité ou en minutes (#243)
   return h('section', { className: 'bandeau-jour' },
     h('div', { className: 'bandeau-gauche' },
       h('div', { className: 'bandeau-titre' },
@@ -893,8 +917,7 @@ function bandeauDuJour(profil, { calendrier, rythme, revisions, moment }) {
           : h('p', { className: 'serie-ligne vide' }, 'Chaque jour un peu, c’est comme ça qu’on retient'),
         serieDeJours.jokersUtilises > 0 && h('p', { className: 'serie-joker' }, `🛡️ ${serieDeJours.jokersUtilises > 1 ? 'Des jokers ont' : 'Un joker a'} protégé ta série pendant ta pause.`),
         // Réparation proposée le jour du retour, sans reproche : deux fois l'Objectif du jour, et la série d'avant reprend.
-        reparation && h('p', { className: 'reparation' },
-          `🩹 Ta série peut reprendre : aujourd’hui, fais deux fois l’Objectif du jour (${reparation.revisions}/${reparation.revisionsVisees} révisions ou ${reparation.pages}/${pluriel(reparation.pagesVisees, 'page')}) et hier sera réparé.`)),
+        reparation && h('p', { className: 'reparation' }, libelleReparation(reparation))),
       h('a', { className: 'bandeau-lien', href: '#/badges' }, 'Mon calendrier et mes badges')),
     h('div', { className: 'bandeau-cote' },
       h('div', { className: `objectif-du-jour${o.atteint ? ' atteint' : ''}` }, objectif, gainsAujourdhui,
@@ -1376,6 +1399,8 @@ function recapitulatifSemaine(profil, recap) {
 // le rendu du quiz du Kit, sans le prof. Chaque réponse part au serveur, qui la corrige lui-même et la journalise.
 // À la fin des Questions dues, un message le dit, et l'Élève peut continuer avec des Questions pas encore dues.
 async function ecranRevisions(profil) {
+  const suivi = suivreTempsActif(profil);
+  quitterEcran = () => suivi.arreter();
   montrer(h('p', {}, retourAccueil()), h('h2', {}, '🧠 Mes révisions du jour'),
     revisionsDuJour(profil, { fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
 }
@@ -1393,6 +1418,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
   const annonces = (recompenses) => [
     ...[
       recompenses?.etoile && '⭐ Nouvelle Étoile : Révision du jour terminée !',
+      recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // seulement en fin de série (#243)
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
@@ -1757,6 +1783,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     revisions.style.display = '';
   };
   let pagesAffichees, iframe;
+  // Temps actif (#243) : pas pour le parent qui ouvre la Leçon en aperçu.
+  const suivi = apercu ? null : suivreTempsActif(profil);
 
   // Ma fiche : les documents de référence de la Leçon, dans leur propre calque. La Page de leçon n'est jamais
   // rechargée : son iframe reste en place dessous, avec son quiz en cours.
@@ -1802,6 +1830,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     choix.value = lecon.pages.includes(pageDemandee) ? pageDemandee : lecon.pages.at(-1);
     pageDemandee = null; // seulement à l'ouverture : une nouvelle page du prof s'affiche ensuite comme d'habitude
     iframe = h('iframe', { src: url(choix.value), title: 'Leçon' });
+    suivi?.suivreCadre(iframe); // les gestes dans la page et son quiz comptent comme temps actif (#243)
     panneau.replaceChildren(choix, iframe);
   };
 
@@ -1902,7 +1931,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   window.addEventListener('message', recevoirSignalement);
   window.addEventListener('message', recevoirPrediction);
   window.addEventListener('message', recevoirScore);
-  quitterEcran = () => { window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
+  quitterEcran = () => { suivi?.arreter(); window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
 
   afficherEntete();
   afficher();

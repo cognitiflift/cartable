@@ -74,6 +74,11 @@ button:disabled { opacity:.5; cursor:wait; }
 button.carte:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .carte small { color:var(--doux); display:block; }
 form.colonne { display:flex; flex-direction:column; gap:.8rem; max-width:360px; }
+/* Réglage de l'Objectif du jour dans le Profil (#243) : deux modes, l'un sous l'autre, et une aide en petit. */
+.reglage-objectif { display:flex; flex-direction:column; gap:.5rem; margin:0; padding:.7rem .9rem; border:1px solid var(--bord); border-radius:12px; }
+.reglage-objectif legend { padding:0 .3rem; font-weight:600; }
+.reglage-objectif select:disabled { opacity:.5; }
+.reglage-objectif small { color:var(--doux); line-height:1.4; }
 .erreur { color:var(--rouge); min-height:1.5em; }
 
 /* Accueil, bandeau du jour (#192) : le salut, la série, l'Objectif du jour et ses gains, les Révisions du jour. Un jour

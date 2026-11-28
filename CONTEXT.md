@@ -12,7 +12,7 @@ _Avoid_: utilisateur, compte (sauf pour parler de la création d'un Élève)
 Nom choisi par l'Élève pour se reconnaître au démarrage.
 
 **Profil**:
-Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut), **Modèle** et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent.
+Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut), **Modèle** et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent. Le parent y choisit aussi comment se mesure l'**Objectif du jour** : en activité (par défaut, et pour tout Profil existant) ou en minutes de **Temps actif** (10, 15, 20 ou 30 ; 15 par défaut dans ce mode).
 
 **Lecture à voix haute**:
 Réglage du Profil, coupé par défaut : un bouton « 🔊 » lit le texte d'une Page de leçon et chaque question (du quiz ou des Révisions du jour) avec une voix de l'appareil, française si elle existe ; le même bouton arrête la lecture. Aucun texte ne sort de l'appareil.
@@ -146,7 +146,11 @@ Série courte (10 Questions au plus) de Questions dont la révision est due ou e
 _Avoid_: Réviser (retravailler une Leçon avec le prof), séance de révision, répétition
 
 **Objectif du jour**:
-Petit but quotidien montré sur l'accueil : 5 réponses en Révision du jour ou une Page de leçon terminée (quiz fait, hors Pré-test), en jour local. Calculé par l'appli à partir de l'historique de l'Élève.
+Petit but quotidien montré sur l'accueil, en jour local, mesuré selon le Profil : en activité, 5 réponses en Révision du jour ou une Page de leçon terminée (quiz fait, hors Pré-test) ; en minutes, 10, 15, 20 ou 30 minutes de **Temps actif**. Un seul Objectif du jour quel que soit le mode : Série de jours, Jokers, réparation (deux fois l'Objectif) et Badge 📅 Régulier le lisent dans le mode choisi. Atteint, il est annoncé (« Objectif du jour atteint ») seulement à la fin d'une Page de leçon (Retour de quiz) ou d'une Révision du jour, jamais au milieu, et rapporte une Étoile, au plus une par jour (événement daté `objectif-atteint`) ; rien n'est bloqué, l'Élève continue s'il le veut. Calculé par l'appli à partir de l'historique de l'Élève.
+
+**Temps actif**:
+Temps passé sur une Page de leçon, un quiz ou une Révision du jour, mesuré par l'appli d'après les gestes de l'Élève (toucher, touche, défilement, réponse) : une pause de plus de 2 minutes sans geste n'est pas comptée, un onglet laissé ouvert non plus. Enregistré dans l'Espace personnel, par jour local (événements datés `temps-actif`), une séance à cheval sur minuit étant partagée entre les deux jours.
+_Avoid_: temps d'écran, temps de connexion
 _Avoid_: Objectif tout court (un Objectif appartient à une Leçon), quota, devoir
 
 **Jour travaillé**:
@@ -209,7 +213,7 @@ Avancée de l'Élève dans une Leçon libre : nombre d'Objectifs atteints plus u
 _Avoid_: niveau tout court (confusion avec Niveau de scolarité), étape
 
 **Étoiles**:
-Récompenses de l'effort, acquises pour toujours et indépendantes de la Maîtrise, gagnées de trois façons. Une Leçon de révision en a trois : une pour un quiz ordinaire réussi (80 % ou plus), une pour son premier Dépassement réussi, une pour un Défi réussi (la Leçon terminée). Une Leçon libre en rapporte une par Page de leçon dont le quiz est réussi (80 % ou plus), sans maximum. Une Révision du jour menée jusqu'au bout en rapporte une, au plus une par jour ; celle-ci appartient à l'Élève, pas à une Leçon. Jamais pour le Pré-test, ni pour Réviser une Leçon libre.
+Récompenses de l'effort, acquises pour toujours et indépendantes de la Maîtrise, gagnées de trois façons. Une Leçon de révision en a trois : une pour un quiz ordinaire réussi (80 % ou plus), une pour son premier Dépassement réussi, une pour un Défi réussi (la Leçon terminée). Une Leçon libre en rapporte une par Page de leçon dont le quiz est réussi (80 % ou plus), sans maximum. Une Révision du jour menée jusqu'au bout en rapporte une, au plus une par jour ; l'**Objectif du jour** atteint en rapporte une aussi, au plus une par jour, dans ses deux modes, qui s'ajoute à celle de la Révision du jour (dépasser l'objectif ne rapporte rien de plus). Ces deux-là appartiennent à l'Élève, pas à une Leçon. Jamais pour le Pré-test, ni pour Réviser une Leçon libre.
 
 **Fusée**:
 Récompense d'un Dépassement réussi (🚀) : sa question bonus réussie, ou 2 questions bonus sur les anciennes pages qui en ont 2 ou 3. Une au plus par Page de leçon, en Leçon libre comme en Leçon de révision, acquise pour toujours. Refaire le quiz d'une même page n'en rapporte pas une deuxième. Jamais pour le Pré-test, ni pour Réviser une Leçon libre (les nouvelles pages créées en Révisant une Leçon de révision en rapportent).

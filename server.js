@@ -19,6 +19,7 @@ import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js
 import { vueParent } from './lib/parent.js';
 import { choisirVersionBadge, calquesBadgesActifs } from './lib/cartes-badge.js';
 import { indicateurs, periodeDesIndicateurs, joursDesEvenements } from './lib/indicateurs.js';
+import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
 import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine, reponsesDeRevision } from './lib/rythme.js';
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal, jourDe } from './lib/jour.js';
@@ -31,7 +32,7 @@ import { lireCalques } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
-import { totauxRecompenses } from './lib/recompenses.js';
+import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -566,16 +567,17 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   // Lecture puis écriture de l'état : la Leçon est occupée le temps du Retour, comme pendant un tour du prof.
   return occuper(slug, id, async () => {
     const { mode, defiEnCours, reviserEnCours, terminee, scores, scoresCommentes, cadrage } = await store.lireLecon(slug, id);
+    const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // annoncé dans ce Retour seulement (#243)
     const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
     // `nouvellesCartesLigne` (#197) : de quoi proposer la carte de ligne gagnée, face cachée, sur l'écran du Retour.
-    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) };
+    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(objectifAtteint && { objectifDuJour: true }) };
     if (pretest === true) {
       // Pré-test refait en cours de Leçon (après un vrai score) : toujours hors score, mais sans « Commencer », et le
       // Défi en cours continue.
       const debut = horsPretest(scores).length === 0;
       await store.enregistrerTour(slug, id, {
         question: '🔮 Pré-test terminé',
-        reponse: texteRetourPretest(ecartPretest({ deja: cadrage?.deja, ...compterJustes(resultats) }), nouveauxBadges),
+        reponse: texteRetourPretest(ecartPretest({ deja: cadrage?.deja, ...compterJustes(resultats) }), nouveauxBadges, { objectifDuJour: objectifAtteint }),
         details: { retourQuiz: { score: arrondi, ...(debut && { action: 'commencer' }), pretest: true, ...badgesRetour } },
         etatLecon: { ...(debut && { defiEnCours: false }), scoresCommentes: scores.length },
       });
@@ -609,8 +611,8 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
 // `nouveaux` : Paliers gagnés par ce recalcul, [{ id, palier, jour }] (aucun au premier calcul, qui attribue d'office
 // l'historique) ; `nouvellesLignes` : Leçons dont la carte de ligne vient d'être enregistrée (#197) ; `totaux` : total d'Étoiles et de Fusées de l'Élève (#96) ; `lecons`, `evenements` : l'historique lu.
 async function recalculerBadges(slug, maintenant) {
-  const [lecons, evenements, cartesAvant] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), store.lireCartes(slug)]);
-  const calcul = calculerBadges({ lecons, evenements, maintenant, cartes: cartesAvant }); // cartes : pour 🚉 Terminus (#220)
+  const [lecons, evenements, cartesAvant, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), store.lireCartes(slug), objectifDe(slug)]);
+  const calcul = calculerBadges({ lecons, evenements, maintenant, cartes: cartesAvant, objectif }); // cartes : pour 🚉 Terminus (#220)
   const { fichier, nouveaux } = await store.modifierBadges(slug, (avant) => {
     const fusion = fusionnerBadges(avant, calcul, maintenant);
     return [fusion.fichier, fusion];
@@ -623,7 +625,35 @@ async function recalculerBadges(slug, maintenant) {
     return [fusion.fichier, fusion.fichier];
   });
   if (prochaineAComposer(cartes)) composerCartes(slug); // en arrière-plan : la réponse n'attend pas la composition
-  return { nouveaux, nouvellesLignes, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements };
+  return { nouveaux, nouvellesLignes, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements, objectif };
+}
+
+// Règle de l'Objectif du jour du Profil (#243) : en activité, ou en minutes de temps actif.
+const objectifDe = async (slug) => regleObjectif(await store.lireEleve(slug));
+
+// Fin d'une Page de leçon (Retour de quiz) ou d'une Révision du jour (#243) : si l'Objectif du jour est atteint et que
+// son Étoile n'est pas encore notée aujourd'hui, note l'événement `objectif-atteint` (l'Étoile, une par jour) et renvoie
+// true pour l'annoncer. Appelée avant le recalcul des Badges, pour que l'Étoile compte dans ⭐ Collection d'Étoiles.
+async function noterObjectifDuJour(slug, maintenant) {
+  const [lecons, evenements, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), objectifDe(slug)]);
+  if (!etoileObjectifARecevoir(evenements, maintenant)) return false;
+  if (!objectifDuJour(activiteParJour(lecons, { evenements, objectif }), maintenant, objectif).atteint) return false;
+  await noterEvenement(slug, { type: 'objectif-atteint', date: new Date(maintenant).toISOString() });
+  return true;
+}
+
+// Temps actif envoyé par l'écran (#243) : les instants (ms) des gestes de l'Élève sur une Page de leçon, un quiz ou une
+// Révision du jour. Seuls ceux des dernières 24 heures, pas dans le futur, comptent ; le temps est partagé par jour local
+// (lib/temps-actif.js) et noté en événements `temps-actif`. L'écran garde le dernier geste d'un paquet comme départ du
+// suivant : chaque écart n'est envoyé qu'une fois.
+const GESTES_MAX = 5000;
+async function enregistrerTempsActif(slug, instants, maintenant) {
+  if (!Array.isArray(instants) || instants.length > GESTES_MAX) throw new HttpError(400, 'Temps actif mal formé');
+  const valides = instants.filter((t) => Number.isFinite(t) && t <= maintenant && t >= maintenant - 86_400_000);
+  const parJour = tempsActifParJour(valides);
+  const date = new Date(maintenant).toISOString();
+  for (const [jour, secondes] of Object.entries(parJour)) await noterEvenement(slug, { type: 'temps-actif', date, jour, secondes });
+  return { parJour };
 }
 
 // Niveaux 5 et 10 (#220) : une Leçon libre qui franchit l'un d'eux note un événement `niveau-atteint` (Leçon, niveau),
@@ -641,8 +671,8 @@ async function noterNiveauxFranchis(slug, lecon, niveauAvant, maintenant) {
 // ni écrits ni annoncés ici : leurs Paliers déjà justifiés servent seulement à les rendre visibles d'emblée.
 async function fixerLivraison(slug, maintenant) {
   if ((await store.lireCartes(slug))?.livraison) return;
-  const [lecons, evenements, avantBadges] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), store.lireBadges(slug)]);
-  const { fichier: badges } = fusionnerBadges(avantBadges, calculerBadges({ lecons, evenements, maintenant }), maintenant);
+  const [lecons, evenements, avantBadges, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), store.lireBadges(slug), objectifDe(slug)]);
+  const { fichier: badges } = fusionnerBadges(avantBadges, calculerBadges({ lecons, evenements, maintenant, objectif }), maintenant);
   await store.modifierCartes(slug, (avant) => [avant?.livraison ? avant : fusionnerCartes(avant, { lecons, badges, maintenant }).fichier, null]);
 }
 
@@ -702,11 +732,12 @@ async function terminerRevisionDuJour(slug, maintenant, nbQuestions) {
   // `nbQuestions` : nombre de Questions de la série servie, que seul l'écran connaît (badge surprise « Série pleine », #221).
   const evenement = { type: 'revision-terminee', date: new Date(maintenant).toISOString(), ...(Number.isInteger(nbQuestions) && nbQuestions > 0 && { questions: nbQuestions }) };
   await store.enregistrerEvenement(slug, evenement);
+  const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // son Étoile s'ajoute à celle de la Révision (#243)
   const { nouveauxBadges: nouveaux, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
   const paliers = nouveaux.map(({ id, palier, jour }) => ({ id, palier, jour }));
   // Annonce des nouveaux Paliers sur l'écran de fin (#98), par la même phrase préparée que le Retour de quiz.
   const annonce = phraseBadges(nouveaux);
-  return { recompenses: { etoile, paliers, ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
+  return { recompenses: { etoile, paliers, ...(objectifAtteint && { objectifDuJour: true }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
 }
 
 async function api(req, res, segments) {
@@ -754,6 +785,13 @@ async function api(req, res, segments) {
       const signalement = await store.signalerQuestion(slug, corps, { maintenant });
       await noterEvenement(slug, { type: 'signalement', date: signalement.date, lecon: corps.lecon, raison: signalement.raison });
       return json(res, 200, signalement);
+    }
+  } else if (r2 === 'temps-actif' && !id) {
+    // Temps actif (#243) : instants des gestes de l'Élève, partagés par jour local (voir enregistrerTempsActif).
+    if (m === 'POST') {
+      await store.lireEleve(slug);
+      const { instants } = await lireCorps(req);
+      return json(res, 200, await enregistrerTempsActif(slug, instants, maintenant));
     }
   } else if (r2 === 'predictions' && !id) {
     // Prédiction du Kit (#157) : l'Élève a dit ce qu'il pensait avant une partie de la page. Seulement un événement daté,
@@ -851,7 +889,7 @@ async function api(req, res, segments) {
     if (m === 'GET') {
       const [lecons, couts, evenements, badges, cartes] = await Promise.all([
         store.leconsLues(slug, { maintenant }), store.lireCouts(slug), store.lireEvenements(slug), store.lireBadges(slug), store.lireCartes(slug)]);
-      return json(res, 200, vueParent(lecons, { couts, maintenant, evenements, badges, cartes }));
+      return json(res, 200, vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }));
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.
@@ -866,17 +904,17 @@ async function api(req, res, segments) {
     // Lu par l'accueil de l'Élève : son affichage est noté (événement `accueil`), pour ne montrer le récapitulatif
     // qu'au premier retour de la semaine.
     if (m === 'GET') {
-      const [lecons, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug)]);
+      const [lecons, evenements, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), objectifDe(slug)]);
       await noterEvenement(slug, { type: 'accueil', date: new Date(maintenant).toISOString() });
-      const activite = activiteParJour(lecons);
+      const activite = activiteParJour(lecons, { evenements, objectif });
       return json(res, 200, {
-        objectifDuJour: objectifDuJour(activite, maintenant),
+        objectifDuJour: objectifDuJour(activite, maintenant, objectif),
         serieDeJours: serieDeJours(activite, maintenant),
         // Réparation proposée aujourd'hui (#159) ; meilleure série et total des Jours travaillés, montrés après une série repartie.
-        reparation: reparationDeSerie(activite, maintenant),
+        reparation: reparationDeSerie(activite, maintenant, objectif),
         meilleureSerie: meilleureSerie(activite, maintenant).meilleure,
         joursTravailles: joursTravailles(lecons).filter((j) => j <= jourLocal(maintenant)).length,
-        recapitulatif: recapitulatifSemaine(lecons, maintenant, { joursActifs: [...joursDesEvenements(evenements)] }),
+        recapitulatif: recapitulatifSemaine(lecons, maintenant, { joursActifs: [...joursDesEvenements(evenements)], evenements, objectif }),
       });
     }
   } else if (r2 === 'moment' && id === 'heures' && !r3) {
@@ -906,8 +944,8 @@ async function api(req, res, segments) {
     // Moment de révision (#154) : proposé une fois par jour, une fois l'Objectif du jour atteint ; valeur fermée (lib/moment.js).
     const jour = jourLocal(maintenant);
     if (m === 'GET') {
-      const lecons = await store.leconsLues(slug, { maintenant });
-      const atteint = objectifDuJour(activiteParJour(lecons), maintenant).atteint;
+      const [lecons, evenements, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), objectifDe(slug)]);
+      const atteint = objectifDuJour(activiteParJour(lecons, { evenements, objectif }), maintenant, objectif).atteint;
       return json(res, 200, await store.modifierMoment(slug, (f) => {
         const aProposer = atteint && f.proposeLe !== jour;
         return [aProposer ? { ...f, proposeLe: jour } : f, { moment: f.moment, aProposer, choix: MOMENTS, heures: heuresDe(f.heures) }];
@@ -923,9 +961,9 @@ async function api(req, res, segments) {
     // le calendrier des Jours travaillés (#99), sans aucun score. Ouverture de l'écran (?ouverture=1) : la réponse
     // montre encore « Nouveau » et le mot d'accueil, effacés pour la suite.
     if (m === 'GET') {
-      const { fichier, calcul, cartes, totaux, lecons, evenements } = await recalculerBadges(slug, maintenant);
+      const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await recalculerBadges(slug, maintenant);
       if (new URL(req.url, 'http://x').searchParams.get('ouverture') === '1') await store.modifierBadges(slug, (f) => [marquerVu(f, maintenant), null]);
-      const jours = calendrier({ lecons, evenements, paliers: paliersObtenus(fichier, calcul), maintenant });
+      const jours = calendrier({ lecons, evenements, paliers: paliersObtenus(fichier, calcul), maintenant, objectif });
       return json(res, 200, { ...vueMesBadges(fichier, calcul), ...vueCartes(cartes), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
     }
   } else if (r2 === 'cartes' && id === 'retournement' && !r3) {

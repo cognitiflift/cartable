@@ -331,8 +331,8 @@ const SECTIONS_PARENT = [
 // Une section `replie` s'ouvre à la demande (<details>) ; les autres restent ouvertes.
 const BLOCS_PARENT = [
   { id: 'retient', titre: 'Ce qu’il retient' },
-  { id: 'cartes', titre: 'Cartes' },
   { id: 'aide', titre: 'Ce qui demande de l’aide' },
+  { id: 'cartes', titre: 'Cartes' },
   { id: 'reglages', titre: 'Réglages et coûts' },
 ];
 // Sections repliées que le parent a ouvertes : gardées quand un geste (Rétablir, Signaler) recharge l'écran.
@@ -558,16 +558,19 @@ function tendanceParent(tendance) {
   if (!tendance.length) return h('p', { className: 'doux' }, 'Aucune Matière à soutenir : coche-en dans « Bulletin et Matières à soutenir » pour suivre leur tendance ici.');
   return h('div', { className: 'tendance-parent' }, tendance.map((m) => h('article', { className: 'tendance-matiere', style: styleLigne(m.categorie) },
     h('h5', {}, m.categorie),
-    m.deuxSemainesRatees && h('p', { className: 'repere-deux-semaines', role: 'note' }, '⚠️ Point raté deux semaines de suite (moins de 80 %). C’est le moment d’en parler avec lui, ou avec son école.'),
-    m.bulletin
-      ? h('p', {}, h('strong', {}, `Dernier bulletin (${new Date(m.bulletin.date).toLocaleDateString('fr-BE')}) : `), m.bulletin.resultat || '—',
-        m.bulletin.competences.length > 0 && [h('br'), `Compétences en échec : ${m.bulletin.competences.join(' ; ')}`])
-      : h('p', { className: 'doux' }, 'Pas de bulletin enregistré pour cette matière.'),
-    m.semaines.length
-      ? h('ul', { className: 'tendance-semaines' }, m.semaines.map((w) => h('li', {}, h('strong', {}, `${semaineLisible(w.semaine)} : `), w.notion, ' · ',
-        w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
-          : h('span', {}, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))))
-      : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.'),
+    m.deuxSemainesRatees && h('p', { className: 'repere-deux-semaines', role: 'note' }, h('strong', {}, '⚠️ Point raté deux semaines de suite'), ' (moins de 80 %). C’est le moment d’en parler avec lui, ou avec son école.'),
+    !m.bulletin && !m.semaines.length
+      ? h('p', { className: 'doux' }, 'Pas encore de bulletin ni de Point de la semaine pour cette matière.')
+      : [m.bulletin
+        ? h('p', { className: 'tendance-bulletin' }, h('strong', {}, 'Dernier bulletin'), ' ', h('span', { className: 'doux' }, `(${new Date(m.bulletin.date).toLocaleDateString('fr-BE')})`), ' : ',
+          h('span', { className: 'resultat' }, m.bulletin.resultat || '—'),
+          m.bulletin.competences.length > 0 && [h('br'), `Compétences en échec : ${m.bulletin.competences.join(' ; ')}`])
+        : h('p', { className: 'doux' }, 'Pas de bulletin enregistré pour cette matière.'),
+      m.semaines.length
+        ? h('dl', { className: 'tendance-semaines' }, m.semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.notion, h('br'),
+          w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
+            : h('span', {}, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))]))
+        : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.')],
     m.fragiles.length > 0 && [h('p', {}, h('strong', {}, 'Encore fragile en révision :')), h('ul', {}, m.fragiles.map((o) => avecLecon(o.texte, o)))],
     m.interros.length > 0 && [h('p', {}, h('strong', {}, 'Interros photographiées :')), h('ul', {}, m.interros.map((i) => h('li', {},
       h('a', { href: `#/apercu/${i.lecon}`, className: 'lien-lecon' }, i.titre), ` (${semaineLisible(i.semaine)}) : `,
@@ -616,6 +619,14 @@ const competencesDesLignes = (texte) => texte.split('\n').map((l) => l.trim()).f
   return i > 0 ? { intitule: l.slice(0, i).trim(), appreciation: l.slice(i + 3).trim() } : { intitule: l, appreciation: '' };
 });
 
+// Champ fichier (#242) : le champ natif, visuellement caché mais atteignable au clavier, et son étiquette en bouton
+// secondaire ; les noms des fichiers choisis s'affichent dessous.
+function choixFichiers(champ, libelle) {
+  champ.className = 'champ-fichier';
+  const noms = h('span', { className: 'doux noms-fichiers', ariaLive: 'polite' });
+  champ.addEventListener('change', () => { noms.textContent = [...champ.files].map((f) => f.name).join(', '); });
+  return [champ, h('label', { htmlFor: champ.id, className: 'bouton-fichier' }, libelle), noms];
+}
 function bulletinParent(contexte) {
   const zone = h('div', { className: 'bulletin-parent' });
   const url = `eleves/${contexte.slug}/parent/bulletins`;
@@ -641,7 +652,7 @@ function bulletinParent(contexte) {
     const fichiers = h('input', { id: 'bulletin-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
     const erreur = h('p', { className: 'erreur', role: 'alert' });
     return h('div', { className: 'bulletin-depot' },
-      h('label', { htmlFor: 'bulletin-fichiers' }, 'Photo ou PDF du bulletin (une ou plusieurs pages)'), fichiers,
+      h('p', {}, 'Photo ou PDF du bulletin (une ou plusieurs pages)'), ...choixFichiers(fichiers, '📎 Choisir la photo ou le PDF'),
       h('p', {}, h('button', { onclick: async (e) => {
         if (!fichiers.files.length) { erreur.textContent = 'Choisis d’abord la photo ou le PDF du bulletin.'; return; }
         e.target.disabled = true;
@@ -705,22 +716,31 @@ function bulletinParent(contexte) {
     : h('p', { className: 'doux' }, 'Aucun bulletin enregistré pour l’instant.'));
 
   // Bilans (#245) : un par Matière à soutenir ; un niveau sans liste d'attendus se rabat sur le bulletin, et on le dit.
-  const bilans = () => etat.bilans?.length > 0 && h('div', { className: 'bilans-parent' },
-    h('h5', {}, 'Bilans'),
-    h('ul', {}, etat.bilans.map((b) => h('li', {}, h('strong', {}, b.categorie), ' : ',
-      b.lecon ? (b.fait ? 'Bilan fait, les notions ratées sont devenues ses Objectifs.' : 'Bilan commencé.') : 'Bilan proposé sur son accueil.',
-      b.repli && [h('br'), h('span', { className: 'doux' }, 'Pas encore de liste d’attendus pour son niveau dans cette matière : le Bilan s’appuie seulement sur le bulletin.')]))));
+  // Les Bilans au même état sont regroupés sur une ligne ; ceux sans liste d'attendus aussi.
+  const bilans = () => {
+    if (!(etat.bilans?.length > 0)) return null;
+    const groupes = [
+      ['Bilan proposé sur son accueil', etat.bilans.filter((b) => !b.lecon)],
+      ['Bilan commencé', etat.bilans.filter((b) => b.lecon && !b.fait)],
+      ['Bilan fait, les notions ratées sont devenues ses Objectifs', etat.bilans.filter((b) => b.lecon && b.fait)],
+    ].filter(([, liste]) => liste.length);
+    const replis = etat.bilans.filter((b) => b.repli).map((b) => b.categorie);
+    return h('div', { className: 'bilans-parent' },
+      h('h5', {}, '🧭 Bilans'),
+      h('ul', {}, groupes.map(([texte, liste]) => h('li', {}, h('strong', {}, liste.map((b) => b.categorie).join(', ')), ` : ${texte}.`))),
+      replis.length > 0 && h('p', { className: 'doux' }, `Pas encore de liste d’attendus pour son niveau en ${replis.join(', ')} : le Bilan s’appuie seulement sur le bulletin.`));
+  };
 
   const dessiner = () => {
     const r = etat.releve?.etat;
     zone.replaceChildren(...garder([
       soutien(),
-      bilans(),
       h('p', { className: 'erreur', role: 'alert' }),
       brouillon ? relecture()
         : r === 'en-cours' ? h('p', { role: 'status' }, 'Lecture du bulletin en cours, en général moins d’une minute. Tu peux quitter cet écran : le relevé t’attendra ici.')
           : [r === 'echec' && h('p', { className: 'erreur', role: 'alert' }, 'Le bulletin n’a pas pu être lu (photo floue, page coupée ou format inattendu). Réessaie avec une photo plus nette, ou saisis le relevé à la main.'), depot()],
-      historique()]));
+      historique(),
+      bilans()]));
   };
   zone.append(h('p', { className: 'doux' }, 'Chargement du bulletin…'));
   charger();
@@ -1010,7 +1030,8 @@ function encartBilans(bilans, epreuves) {
     h('span', { className: 'cartouche-type' }, e ? e.nom : 'Bilan'),
     h('strong', {}, t ? t.titre : '🧭 Ton point de départ'),
     t && h('span', { className: 'doux' }, t.detail),
-    aFaire.length > 0 && h('span', { className: 'doux' }, `${aFaire.length > 1 ? 'Des Bilans t’attendent' : 'Un Bilan t’attend'} en ${aFaire.join(', ')}.`));
+    aFaire.length > 0 && h('span', { className: 'doux' }, `${aFaire.length > 1 ? 'Des Bilans t’attendent' : 'Un Bilan t’attend'} en ${aFaire.join(', ')}.`),
+    h('span', { className: 'encart-action' }, 'Commencer →'));
 }
 
 async function ecranAccueil(profil) {

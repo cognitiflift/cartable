@@ -45,7 +45,10 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
 
   // 1. La photo du journal, ou « Je n'ai pas mon journal ».
   const depot = () => {
-    const fichiers = h('input', { id: 'journal-fichiers', type: 'file', multiple: true, accept: 'image/*,.pdf' });
+    const fichiers = h('input', { id: 'journal-fichiers', className: 'champ-fichier', type: 'file', multiple: true, accept: 'image/*,.pdf' });
+    // Champ natif visuellement caché, étiquette en bouton secondaire, noms des photos choisies dessous (#242).
+    const noms = h('span', { className: 'doux noms-fichiers', ariaLive: 'polite' });
+    fichiers.addEventListener('change', () => { noms.textContent = [...fichiers.files].map((f) => f.name).join(', '); });
     const lire = h('button', { onclick: async () => {
       if (!fichiers.files.length) { erreur.textContent = 'Choisis d’abord la photo de ton journal.'; return; }
       lire.disabled = true;
@@ -55,8 +58,8 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       if (r) { etat = r; afficher(); }
     } }, 'Lire mon journal');
     return h('div', { className: 'point-depot carte' },
-      h('label', { htmlFor: 'journal-fichiers' }, 'Photo de ton journal de classe, toute la semaine (deux photos si elle tient sur deux pages)'),
-      fichiers,
+      h('p', {}, 'Photo de ton journal de classe, toute la semaine (deux photos si elle tient sur deux pages)'),
+      fichiers, h('label', { htmlFor: 'journal-fichiers', className: 'bouton-fichier' }, '📷 Choisir la photo'), noms,
       h('div', { className: 'point-actions' }, lire,
         h('button', { className: 'secondaire', onclick: () => { sansPhoto = true; afficher(); } }, 'Je n’ai pas mon journal')));
   };
@@ -146,7 +149,8 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
         : h('div', { className: 'point-actions' }, h('button', { onclick: (e) => questions(m, e.target) }, `Mes 3 ou 4 questions en ${m.categorie}`))),
       m.veille && h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire', ariaPressed: String((etat.cetteSemaine.dur ?? []).includes(m.categorie)),
         onclick: () => dur(m.categorie, !(etat.cetteSemaine.dur ?? []).includes(m.categorie)) }, C_ETAIT_DUR))))),
-    h('p', {}, h('a', { href: '#/' }, '← Mes leçons')));
+    h('p', {}, 'Bravo, ta semaine est rangée. Rendez-vous la semaine prochaine pour le prochain Point.'),
+    h('p', {}, h('a', { className: 'bouton', href: '#/' }, '← Mes leçons')));
   // « C'était dur » (#250, facultatif) : la matière sera sondée d'abord au prochain Point.
   const dur = async (categorie, valeur) => {
     const r = await envoyer({ categorie, dur: valeur }, 'PUT', `${url}/dur`);

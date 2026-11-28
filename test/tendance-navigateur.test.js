@@ -108,8 +108,8 @@ test('Vue parent : tendance des Matières à soutenir, repère des deux semaines
   assert.match(maths, /Dernier bulletin .*8 \/ 20/);
   assert.match(maths, /Compétences en échec : Calculer : Non acquis/);
   assert.ok(maths.indexOf('Semaine 48') < maths.indexOf('Semaine 47'), 'la semaine la plus récente d’abord');
-  assert.match(maths, /Les décimaux · Point : 25 %/);
+  assert.match(maths, /Semaine 48Les décimauxPoint : 25 %/);
   assert.match(maths, /Ses Leçons par chapitre \(2\)/);
   assert.doesNotMatch(sciences, /deux semaines/);
-  assert.match(sciences, /Pas encore de Point de la semaine/);
+  assert.match(sciences, /Pas encore de bulletin ni de Point de la semaine/);
 });

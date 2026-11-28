@@ -24,7 +24,7 @@ test('Point avec veille (#250) : matière non soutenue sondée, questions de vei
 test('consigne du sondage : une question, deux de plus après une erreur, rétention, questions de veille sans le dire', () => {
   const c = consigneSondage({ categorie: 'Sciences', notion: 'États', nouvelle: false, retention: 'Les mélanges' });
   assert.match(c, /1 question/);
-  assert.match(c, /2 questions de plus/);
+  assert.doesNotMatch(c, /2 questions de plus/);
   assert.match(c, /Les mélanges/);
   assert.match(c, /Banque de Questions/);
   assert.match(c, /Ne dis jamais/);

@@ -124,7 +124,7 @@ test('Veille (#250) : sondage d’une matière non soutenue, rétention, alerte 
   await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Sciences' });
   const prompt = await fs.readFile(path.join(dossier, `prompt-${sciences.lecon}`), 'utf8');
   assert.match(prompt, /1 question/);
-  assert.match(prompt, /2 questions de plus/);
+  assert.match(prompt, /l'appli te dira/);
   await appel(`/api/eleves/${slug}/lecons/${sciences.lecon}/scores`, 'POST', { page: '0001-point.html', questions: quiz(1, 4) });
 
   // Semaine suivante : à son tour de rôle, la notion précédente revient en rétention.
@@ -218,4 +218,35 @@ test('Veille (#250) : « C’était dur » au Point fait sonder la matière d’
   const sondees2 = s2.cetteSemaine.matieres.filter((m) => m.veille).map((m) => m.categorie);
   assert.ok(sondees2.includes(derniere), `${derniere} sondée de nouveau (${sondees2})`);
   assert.ok(sondees2.includes(vues.find((c) => !sondees.includes(c))), 'la matière reportée est sondée aussi');
+});
+
+test('Veille (#250) : l’appli impose la relance du sondage, 2 questions après une erreur, rien après une réussite', async () => {
+  const sonder = async (pseudo) => {
+    const slug = await eleveS1(pseudo);
+    const s = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges', etat: 'vu' }] })).data;
+    const { lecon } = s.cetteSemaine.matieres[0];
+    await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Sciences' });
+    return { slug, lecon, prompt: () => fs.readFile(path.join(dossier, `prompt-${lecon}`), 'utf8') };
+  };
+  const finir = async ({ slug, lecon }, page, questions) => {
+    assert.equal((await appel(`/api/eleves/${slug}/lecons/${lecon}/scores`, 'POST', { page, questions })).status, 201);
+    const l = (await appel(`/api/eleves/${slug}/lecons/${lecon}/retours`, 'POST', { questions })).data;
+    return { l, sondage: (await appel(`/api/eleves/${slug}/point`)).data.cetteSemaine.matieres[0].sondage };
+  };
+
+  const rate = await sonder('Veille-Rate');
+  assert.doesNotMatch(await rate.prompt(), /2 questions de plus/, 'l’agent ne décide plus seul de la relance');
+  const apres = await finir(rate, '0001-point.html', quiz(0, 1));
+  assert.deepEqual(apres.sondage, { reste: 2 });
+  const action = apres.l.rebondsProposes[0];
+  assert.equal((await appel(`/api/eleves/${rate.slug}/lecons/${rate.lecon}/rebonds`, 'POST', { action })).status, 200);
+  const relance = await rate.prompt();
+  assert.match(relance, /exactement 2 questions/);
+  assert.match(relance, /Les mélanges/);
+  assert.match(relance, /sans exemple ni leçon/);
+  assert.equal((await finir(rate, '0001-point.html', quiz(1, 1))).sondage, 'fini', 'après les 2 questions de plus : fini');
+
+  // La question de rétention, posée après celle de la notion, ne compte pas : la notion réussie suffit.
+  const reussi = await sonder('Veille-Reussi');
+  assert.equal((await finir(reussi, '0001-point.html', quiz(1, 1))).sondage, 'fini');
 });

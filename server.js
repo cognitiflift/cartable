@@ -35,8 +35,8 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, marquerDur } from './lib/point-semaine.js';
-import { alertesVeille, planSondage, matieresRetention, plafonnerVeille } from './lib/veille.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur } from './lib/point-semaine.js';
+import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
@@ -606,6 +606,22 @@ async function leconsDeVeille(slug) {
   return new Set(pointsDe(point).flatMap((p) => p.matieres).filter((e) => e.veille && e.lecon && !soutenir.includes(e.categorie)).map((e) => e.lecon));
 }
 
+// Sondage de veille (#250) : l'entrée du Point de cette semaine sondée dans la Leçon `id`, encore en cours.
+async function sondageDe(slug, id, maintenant) {
+  const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
+  const m = point?.matieres.find((x) => x.veille && x.lecon === id && x.sondage !== 'fini');
+  return m && { point, m };
+}
+
+// Un quiz enregistré dans la Leçon d'un sondage : l'appli, non l'agent, compte ce qu'il reste à poser sur la notion
+// (lib/veille.js, questionsDeSondage) et le note ; le Rebond suivant le demandera (voir rebond).
+async function suivreSondage(slug, id, lecon, maintenant) {
+  const s = await sondageDe(slug, id, maintenant);
+  if (!s) return;
+  const reste = questionsDeSondage(reponsesDeSondage(s.point.date, lecon));
+  await store.modifierPoint(slug, (f) => [noterSondage(f, s.point.semaine, s.m.categorie, reste), null]);
+}
+
 // Les 3 ou 4 questions du Point pour une Matière à soutenir : un tour du prof dans la Leçon du chapitre.
 async function questionsDuPoint(slug, categorie, maintenant) {
   const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
@@ -932,8 +948,15 @@ async function rebond(slug, id, { action }, maintenant) {
   if (!lecon.rebondsProposes.includes(action)) throw new HttpError(400, "Ce Rebond n'est pas proposé");
   // La page préparée pendant le quiz s'affiche dès qu'elle est prête si elle correspond ; sinon, tour normal. Dans les
   // deux cas, l'attente de l'Élève compte, même nulle : celle d'une préparation qui n'avait pas fini comprise.
+  // Relance d'un sondage de veille (#250) : quel que soit le Rebond, le tour pose les questions comptées par l'appli.
+  const sondage = (await sondageDe(slug, id, maintenant))?.m;
+  const relance = sondage?.sondage?.reste > 0 && consigneRelanceSondage({ categorie: sondage.categorie, notion: sondage.notion, n: sondage.sondage.reste });
   const apres = await occuper(slug, id, () => chronometrer(slug, id, maintenant, async () => {
     const preparation = await prendrePreparation(slug, id);
+    if (relance) {
+      await ecarterPreparation(slug, id, preparation);
+      return tourDuProf({ slug, id, prompt: relance, affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action] });
+    }
     if (preparation && preparationUtilisable(preparation.prevision, action, lecon)) return adopterPreparation(slug, id, preparation, action, maintenant);
     await ecarterPreparation(slug, id, preparation);
     return tourDuProf({ slug, id, prompt: consigneRebond(action, lecon), affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action] });
@@ -1356,6 +1379,7 @@ async function api(req, res, segments) {
       const niveauAvant = (await store.lireLecon(slug, id, { maintenant })).niveauLecon;
       const lecon = await store.enregistrerScore(slug, id, corps, { maintenant });
       await noterNiveauxFranchis(slug, lecon, niveauAvant, maintenant);
+      await suivreSondage(slug, id, lecon, maintenant);
       varierQuestions(slug, id);
       return json(res, 201, lecon);
     } else if (r3 === 'retours' && m === 'POST') {

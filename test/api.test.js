@@ -3027,6 +3027,37 @@ test('Pas deux fois la même question : une question qui répète une Question d
   assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
 });
 
+const scriptQuiz = (json) => `<script type="application/json" id="cartable-quiz">${json}</script>`;
+const qcmControle = (champs) => ({ id: 'q1', enonce: 'Combien de pattes ?', reponses: ['4', '6', '8'], bonne: 1, explication: 'e', ...champs });
+for (const [nom, html, ligne] of [
+  ['quiz illisible', `<p>Page</p>${scriptQuiz('{ "questions": [ ')}`, '- 0002-images.html : quiz illisible (JSON mal formé), il ne s\'affiche pas'],
+  ['bonne hors des réponses', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ bonne: 3 })] }))}`, '- 0002-images.html, q1 : « bonne » ne désigne aucune des réponses'],
+  ['plusieurs bonnes réponses', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ bonne: [0, 1] })] }))}`, '- 0002-images.html, q1 : plusieurs bonnes réponses, une seule est attendue'],
+  ['figure absente', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`, '- 0002-images.html, q1 : figure « insecte » absente de la page'],
+]) {
+  test(`Contrôle du quiz à la réception (#259) : ${nom} est signalé au prof au tour suivant seulement, sans toucher à la page`, async () => {
+    const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
+    await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+    assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+    await message(lecon, 'ok');
+    const signale = await argsDe(lecon);
+    assert.match(signale, /Erreurs de forme dans les quiz/);
+    assert.ok(signale.includes(ligne), signale);
+    assert.equal(await lirePage(lecon, '0002-images.html'), html);
+    assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'quizMalFormes'), false);
+    await message(lecon, 'ok');
+    assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+  });
+}
+
+test('Contrôle du quiz à la réception (#259) : une page correcte ne produit aucun relevé', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
+  const html = `<figure class="kit-figure" id="insecte"><figcaption>Un insecte</figcaption></figure>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`;
+  await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  await message(lecon, 'ok');
+  assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+});
+
 test('Pages courtes : une page ou une partie trop longue est signalée au prof au tour suivant seulement, sans toucher à la page (#156)', async () => {
   const mots = (n) => Array(n).fill('mot').join(' ');
   const html = `<h1>Troie</h1><p>${mots(850)}</p><figure class="kit-figure" id="f"><figcaption>${mots(300)}</figcaption></figure><aside class="encart">${mots(300)}</aside>`;

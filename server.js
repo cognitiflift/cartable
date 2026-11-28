@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -130,6 +130,7 @@ function preambule(prompt, lecon, { resultatsQuiz = true } = {}) {
   lignes.push(...consigneSchemasAReprendre(lecon.schemasAReprendre));
   lignes.push(...consigneLongueursAReprendre(lecon.longueursAReprendre));
   lignes.push(...consigneQuestionsRepetees(lecon.questionsRepetees));
+  lignes.push(...consigneQuizMalFormes(lecon.quizMalFormes));
   if (!lecon.objectifs.length) {
     lignes.push(`[Cette Leçon n'a pas encore d'Objectifs : ajoute dans lesson.json la liste "objectifs", alignée sur les « Success looks like » de MISSION.md, et indique dans chaque quiz les numéros des Objectifs qu'il couvre.]`);
   }
@@ -335,11 +336,17 @@ async function conclureTour({ slug, id, lecon, premier, pagesAvant, affiche, eta
     return [];
   });
   const questionsRepetees = [...(premier ? lecon.questionsRepetees : []), ...repetees];
+  // Erreurs de forme des quiz (ticket #259) : signalées de même, page intacte.
+  const malFormes = await store.quizMalFormesDepuis(slug, id, pagesAvant).catch((e) => {
+    console.error(`Contrôle des quiz de ${id} : ${e.message}`);
+    return [];
+  });
+  const quizMalFormes = [...(premier ? lecon.quizMalFormes : []), ...malFormes];
   // Rebond qui a fait créer les pages de ce tour (#147) : « nouvelle » sauf Revoir, Défi et Réviser.
   const pages = await store.pagesEcritesDepuis(slug, id, pagesAvant).catch(() => []);
   // Fin de Leçon libre avec une suite prévue (#262) : les boutons reprennent le titre `ensuite`, quoi qu'ait écrit le prof.
   const choix = choixImposes && !pages.length ? choixImposes : extrait.choix;
-  await store.enregistrerTour(slug, id, { sessionId, question: affiche, reponse: texte, details: choix && { choix }, etatLecon: { ...etatLecon, imagesRetirees, questionsIgnorees, schemasAReprendre, longueursAReprendre, questionsRepetees }, cout, pagesRebond: { pages, rebond } });
+  await store.enregistrerTour(slug, id, { sessionId, question: affiche, reponse: texte, details: choix && { choix }, etatLecon: { ...etatLecon, imagesRetirees, questionsIgnorees, schemasAReprendre, longueursAReprendre, questionsRepetees, quizMalFormes }, cout, pagesRebond: { pages, rebond } });
   relancerPropositions(slug);
   const apres = await store.lireLecon(slug, id);
   if (apres.mode === 'libre' && lecon.objectifs.length > 0 && apres.objectifs.length > lecon.objectifs.length) {

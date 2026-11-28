@@ -3000,6 +3000,25 @@ test('Visuels : un schéma SVG illisible est signalé au prof au tour suivant se
   assert.doesNotMatch(await argsDe(lecon), /Schémas à reprendre/);
 });
 
+test('Pas deux fois la même question : une question qui répète une Question de la Banque est signalée au prof au tour suivant seulement, sans toucher à la page (#258)', async () => {
+  const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'composants' })).data;
+  await fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify({
+    '0001-intro.html#c1': { id: 'c1', page: '0001-intro.html', contenu: { type: 'classer', enonce: 'Range ces composants', categories: [{ nom: 'Garde', elements: ['SSD', 'Clé USB'] }, { nom: 'Oublie', elements: ['RAM'] }] }, journal: [] },
+  }));
+  const quiz = { objectifs: [1], questions: [{ id: 'c2', type: 'classer', enonce: 'Trie ces pièces', explication: 'e', categories: [{ nom: 'A', elements: ['ram', 'SSD'] }, { nom: 'B', elements: ['clé USB'] }] }] };
+  const html = `<p>Page</p><script type="application/json" id="cartable-quiz">${JSON.stringify(quiz)}</script>`;
+  await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
+  await message(lecon, 'ok');
+  const signale = await argsDe(lecon);
+  assert.match(signale, /Questions qui en répètent une autre/);
+  assert.ok(signale.includes('- 0002-images.html, c2 : reprend 0001-intro.html, c1 (« Range ces composants »)'), signale);
+  assert.equal(await lirePage(lecon, '0002-images.html'), html);
+  assert.equal(Object.hasOwn((await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), 'questionsRepetees'), false);
+  await message(lecon, 'ok');
+  assert.doesNotMatch(await argsDe(lecon), /Questions qui en répètent une autre/);
+});
+
 test('Pages courtes : une page ou une partie trop longue est signalée au prof au tour suivant seulement, sans toucher à la page (#156)', async () => {
   const mots = (n) => Array(n).fill('mot').join(' ');
   const html = `<h1>Troie</h1><p>${mots(850)}</p><figure class="kit-figure" id="f"><figcaption>${mots(300)}</figcaption></figure><aside class="encart">${mots(300)}</aside>`;

@@ -147,3 +147,19 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   assert.equal(lecons.length, 1);
   assert.equal(`#/lecon/${lecons[0].id}`, await cdp.evaluer('location.hash'));
 });
+
+test('Point de la semaine : « C’était dur » sur une matière sondée, facultatif, enregistré pour la semaine suivante', { skip: raison, timeout: 40_000 }, async () => {
+  // Français vu, non soutenu : sondé (#250).
+  const r = await fetch(`${base}api/eleves/${slug}/point`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ matieres: [{ categorie: 'Français', notion: 'Le COD', etat: 'vu' }] }) });
+  assert.equal(r.status, 200);
+  await cdp.envoyer('Page.navigate', { url: `${base}?dur=${Date.now()}#/point` });
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'récapitulatif du Point');
+  const bouton = `[...document.querySelectorAll('.point-recap button')].find((b) => b.textContent.includes('C’était dur'))`;
+  assert.equal(await cdp.evaluer(`${bouton}?.ariaPressed`), 'false');
+  await cdp.evaluer(`${bouton}.click(); true`);
+  await jusqua(() => cdp.evaluer(`${bouton}?.ariaPressed === 'true'`), 'bouton enfoncé');
+  const etat = await (await fetch(`${base}api/eleves/${slug}/point`)).json();
+  assert.deepEqual(etat.cetteSemaine.dur, ['Français']);
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true);
+});

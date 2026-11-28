@@ -783,9 +783,8 @@ const insecables = (texte) => texte.replace(/« /g, '«\u00a0').replace(/ ([»:;
 // Accueil : chaque Leçon est une ligne du réseau, à la couleur de sa Catégorie (celle du Kit), et ses Objectifs
 // en sont les stations. L'état d'un Objectif se lit à la forme de sa station : vide (pas encore évalué), hachurée
 // (à confirmer), blanche (atteint), verte (Retenu). Le terminus « Acquis » s'allume au palier de Maîtrise Acquis.
-const cleCategorie = (categorie) => categorie.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 // La couleur de ligne d'une Catégorie, en style à poser sur ce qui la porte (carte, section, en-tête de Séance).
-const styleLigne = (categorie) => `--ligne: var(--ligne-${cleCategorie(categorie)}, var(--ligne-autre))`;
+const styleLigne = (categorie) => `--ligne: var(--ligne-${cleCategorieCarte(categorie)})`;
 const ETATS_STATION = [
   { cle: 'retenu', classe: 'retenue', libelle: 'Retenu' },
   { cle: 'atteint', classe: 'atteinte', libelle: 'atteint' },
@@ -1031,7 +1030,7 @@ async function ecranAccueil(profil) {
     enTete && h('section', { className: 'categorie reprise', style: styleLigne(enTete.categorie) },
       h('h3', {}, 'Tu en étais là', h('span', { className: 'reprise-categorie' }, `· ${enTete.categorie}`)),
       carteLecon(enTete, { enTete: true, cartes, archiver: (x) => rangerLecon(profil, x) })),
-    h('div', { className: 'reseau' }, config.categories.filter((c) => parCategorie[c]).map((c) => h('section', {
+    h('div', { className: 'reseau' }, [...new Set([...config.categories, ...Object.keys(parCategorie)])].filter((c) => parCategorie[c]).map((c) => h('section', {
       className: `categorie${parCategorie[c].length > 1 ? ' etendue' : ''}`, style: styleLigne(c) },
     h('h3', {}, c),
     h('div', { className: 'lecons-grille' }, parCategorie[c].map((l) => carteLecon(l, { cartes, archiver: (x) => rangerLecon(profil, x) })))))),

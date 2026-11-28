@@ -4,8 +4,12 @@
 
 export const CATEGORIES_CARTE = ['francais', 'mathematiques', 'sciences', 'histoire', 'geographie', 'langues', 'arts', 'numerique'];
 
-// « Géographie » → « geographie » ; une Catégorie inconnue ou absente prend la couleur « autre ».
+// Intitulés officiels du tronc commun S1 à S3 (GRILLE_TRONC_COMMUN de lib/store.js) qui prennent la couleur d'une Catégorie.
+const ALIAS = { 'langue moderne': 'langues', fhges: 'histoire', 'formation numerique': 'numerique', 'education culturelle et artistique': 'arts' };
+
+// « Géographie » → « geographie », « FHGES » → « histoire » ; une Catégorie inconnue ou absente prend la couleur « autre ».
 export function cleCategorieCarte(categorie) {
-  const cle = String(categorie ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const brute = String(categorie ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const cle = ALIAS[brute] ?? brute;
   return CATEGORIES_CARTE.includes(cle) ? cle : 'autre';
 }

@@ -1,0 +1,91 @@
+// Leçon Bilan (#245) par l'API : créée pour une Matière à soutenir, premier quiz sur les attendus, attendus ratés
+// devenus Objectifs au tour suivant, et ses Questions dans les Révisions du jour. Faux claude, dossier temporaire.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { lancerServeur } from './aide-serveur.js';
+
+let serveur, base, dossier;
+const JOUR = '2026-11-23T10:00:00.000Z';
+const LENDEMAIN = '2026-11-24T10:00:00.000Z';
+
+// Premier tour : une page avec le quiz des attendus a1 et a2. Tour « Suite du Bilan » : lesson.json reçoit les Objectifs
+// donnés par l'appli, tels quels. Le dernier prompt est gardé dans `dernier-prompt`.
+const SCRIPT = `
+const fs = require('node:fs');
+const prompt = process.argv[2];
+fs.writeFileSync(process.argv[3], prompt);
+fs.mkdirSync('lessons', { recursive: true });
+const suite = prompt.includes("Suite du Bilan") && /"objectifs": (\\[.*?\\])/.exec(prompt);
+if (suite) {
+  fs.writeFileSync('lesson.json', JSON.stringify({ titre: 'Bilan de Mathématiques', categorie: 'Mathématiques', objectifs: JSON.parse(suite[1]) }));
+} else if (!fs.existsSync('lessons/0001-bilan.html')) {
+  fs.writeFileSync('lesson.json', JSON.stringify({ titre: 'Bilan de Mathématiques', categorie: 'Mathématiques', objectifs: [] }));
+  const quiz = { objectifs: [], questions: [
+    { id: 'a1', type: 'qcm', enonce: 'Attendu 1 ?', reponses: ['oui', 'non'], bonne: 0, explication: '' },
+    { id: 'a2', type: 'qcm', enonce: 'Attendu 2 ?', reponses: ['oui', 'non'], bonne: 0, explication: '' },
+  ] };
+  fs.writeFileSync('lessons/0001-bilan.html', '<script type="application/json" id="cartable-quiz">' + JSON.stringify(quiz) + '</script>');
+}
+`;
+
+before(async () => {
+  dossier = await fs.mkdtemp(path.join(os.tmpdir(), 'cartable-bilan-'));
+  await fs.writeFile(path.join(dossier, 'faux.cjs'), SCRIPT);
+  const faux = path.join(dossier, 'faux-claude.sh');
+  await fs.writeFile(faux, `#!/bin/sh
+"${process.execPath}" '${dossier}/faux.cjs' "$2" '${dossier}/dernier-prompt' >/dev/null 2>&1
+echo '{"result":"Bonjour !","session_id":"s-1","is_error":false,"total_cost_usd":0.1}'
+`, { mode: 0o755 });
+  serveur = await lancerServeur({ env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier, ELEVES_DIR: path.join(dossier, 'eleves'), CARTABLE_HORLOGE_INJECTABLE: '1', CARTABLE_PREPARATION: '0' } });
+  base = `http://localhost:${serveur.port}`;
+});
+
+after(async () => {
+  serveur.arreter();
+  await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+});
+
+const appel = async (url, method = 'GET', body, maintenant = JOUR) => {
+  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', 'X-Cartable-Maintenant': maintenant }, body: body && JSON.stringify(body) });
+  return { status: r.status, data: await r.json().catch(() => null) };
+};
+
+test('Bilan : créé par l’API, quiz des attendus, attendus ratés devenus Objectifs, Questions dans les Révisions du jour', async () => {
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Bilan-Api', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Mathématiques', soutenir: true });
+  assert.deepEqual((await appel(`/api/eleves/${slug}/bilans`)).data.map((b) => [b.categorie, b.proposer]), [['Mathématiques', true]]);
+
+  const cree = await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' });
+  assert.equal(cree.status, 201);
+  const id = cree.data.id;
+  const lecon = (await appel(`/api/eleves/${slug}/lecons/${id}`)).data;
+  assert.equal(lecon.bilan.categorie, 'Mathématiques');
+  const [premier] = lecon.bilan.attendus;
+  assert.ok(premier?.texte, 'attendus lus dans attendus/');
+  assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).status, 400, 'un seul Bilan par matière');
+
+  // Quiz : a1 raté, a2 juste.
+  const corps = { score: 50, page: '0001-bilan.html', objectifs: [], questions: [
+    { id: 'a1', enonce: 'Attendu 1 ?', choisie: 'non', bonne: 'oui', juste: false, bonus: false, objectifs: [], sur: false },
+    { id: 'a2', enonce: 'Attendu 2 ?', choisie: 'oui', bonne: 'oui', juste: true, bonus: false, objectifs: [], sur: false },
+  ] };
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', corps)).status, 201);
+  const apresRetour = (await appel(`/api/eleves/${slug}/lecons/${id}/retours`, 'POST', corps)).data;
+  assert.deepEqual(apresRetour.bilan.rates, [1]);
+  assert.equal((await appel(`/api/eleves/${slug}/bilans`)).data[0].fait, true);
+
+  // Tour suivant : l'appli donne au prof l'attendu raté comme Objectif, il l'enregistre tel quel.
+  const action = apresRetour.rebondsProposes[0];
+  assert.ok(action, 'un Rebond est proposé');
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${id}/rebonds`, 'POST', { action })).status, 200);
+  assert.match(await fs.readFile(path.join(dossier, 'dernier-prompt'), 'utf8'), /Suite du Bilan/);
+  const suite = (await appel(`/api/eleves/${slug}/lecons/${id}`)).data;
+  assert.deepEqual(suite.objectifs.map((o) => o.texte), [premier.texte]);
+
+  // Le lendemain : la Question du Bilan ratée revient dans les Révisions du jour.
+  const revisions = (await appel(`/api/eleves/${slug}/revisions`, 'GET', undefined, LENDEMAIN)).data;
+  assert.ok(revisions.questions.some((q) => q.lecon === id && q.id === 'a1'), 'a1 en Révision du jour');
+});

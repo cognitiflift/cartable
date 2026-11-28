@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage,
-  FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, VEILLE_PAR_REVISION, POINT_MINUTES_MAX } from '../lib/veille.js';
+  FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, VEILLE_PAR_REVISION } from '../lib/veille.js';
+import { POINT_MINUTES_MAX } from '../lib/point-semaine.js';
 
 const MAINTENANT = Date.parse('2026-11-28T12:00:00Z');
 const quiz = (date, justes, fausses) => ({ date, score: 0, questions: [...Array(justes).fill({ juste: true }), ...Array(fausses).fill({ juste: false })] });

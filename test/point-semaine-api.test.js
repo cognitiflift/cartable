@@ -183,3 +183,39 @@ test('Point de la semaine : journal illisible, l’agent ne devine pas ; les Ré
     await fs.rm(path.join(dossier, 'illisible'), { force: true });
   }
 });
+
+test('Veille (#250) : une Révision du jour garde au plus 2 questions de veille', async () => {
+  const slug = await eleveS1('Point-Plafond');
+  const s1 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges', etat: 'vu' }] })).data;
+  const { lecon, veille } = s1.cetteSemaine.matieres[0];
+  assert.equal(veille, true);
+  const questions = Array.from({ length: 5 }, (_, i) => ({ id: `v${i}`, type: 'qcm', enonce: `Veille ${i} ?`, reponses: ['oui', 'non'], bonne: 0, explication: '' }));
+  const dir = path.join(dossier, 'eleves', slug, 'lecons', lecon, 'lessons');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, '0005-veille.html'), `<script type="application/json" id="cartable-quiz">${JSON.stringify({ objectifs: [1], questions })}</script>`);
+  const corps = { score: 0, page: '0005-veille.html', objectifs: [1], questions: questions.map((q) => ({ id: q.id, enonce: q.enonce, choisie: 'non', bonne: 'oui', juste: false, bonus: false, objectifs: [1], sur: false })) };
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${lecon}/scores`, 'POST', corps)).status, 201);
+  const { data } = await appel(`/api/eleves/${slug}/revisions`, 'GET', undefined, '2026-11-24T10:00:00.000Z');
+  assert.ok(data.dues >= 5, `cinq Questions dues (${data.dues})`);
+  assert.equal(data.questions.filter((q) => q.lecon === lecon).length, 2);
+});
+
+test('Veille (#250) : « C’était dur » au Point fait sonder la matière d’abord la semaine suivante', async () => {
+  const slug = await eleveS1('Point-Dur');
+  // Mathématiques soutenue et vue (2 min), cinq matières non soutenues : le budget (6 min, 1 min 30 chacune) en sonde quatre.
+  const vues = ['Sciences', 'Français', 'FHGES', 'Langue moderne', 'Cours philosophiques'];
+  const s1 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: ['Mathématiques', ...vues].map((categorie) => ({ categorie, notion: `Notion ${categorie}`, etat: 'vu' })) })).data;
+  const sondees = s1.cetteSemaine.matieres.filter((m) => m.veille).map((m) => m.categorie);
+  assert.equal(sondees.length, 4);
+  const derniere = sondees.at(-1);
+  assert.equal((await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: 'Mathématiques', dur: true })).status, 400, 'seulement une matière sondée');
+  assert.equal((await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: derniere })).status, 400);
+  const marque = await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: derniere, dur: true });
+  assert.equal(marque.status, 200);
+  assert.deepEqual(marque.data.cetteSemaine.dur, [derniere]);
+  // Semaine suivante, mêmes matières : la reportée passe d'abord, puis la « dure », alors que sans cela la dernière sondée attendrait.
+  const s2 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: ['Mathématiques', ...vues].map((categorie) => ({ categorie, notion: `Suite ${categorie}`, etat: 'vu' })) }, LUNDI_SUIVANT)).data;
+  const sondees2 = s2.cetteSemaine.matieres.filter((m) => m.veille).map((m) => m.categorie);
+  assert.ok(sondees2.includes(derniere), `${derniere} sondée de nouveau (${sondees2})`);
+  assert.ok(sondees2.includes(vues.find((c) => !sondees.includes(c))), 'la matière reportée est sondée aussi');
+});

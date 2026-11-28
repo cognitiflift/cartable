@@ -4,6 +4,7 @@
 // `outils` : { h, api, montrer, styleLigne } de public/app.js (pas d'import circulaire).
 
 export const TITRE_POINT = '🗓️ Point de la semaine';
+export const C_ETAIT_DUR = 'C’était dur 😓';
 const SONDE_MS = 2000;
 
 const lireFichier = (f) => new Promise((resolve, reject) => {
@@ -142,8 +143,15 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne }) {
       h('strong', {}, m.categorie), ' : ', m.notion ?? 'rien vu',
       m.questions && m.lecon && (m.resultat
         ? h('span', { className: 'doux' }, ' · questions faites ✔️')
-        : h('div', { className: 'point-actions' }, h('button', { onclick: (e) => questions(m, e.target) }, `Mes 3 ou 4 questions en ${m.categorie}`)))))),
+        : h('div', { className: 'point-actions' }, h('button', { onclick: (e) => questions(m, e.target) }, `Mes 3 ou 4 questions en ${m.categorie}`))),
+      m.veille && h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire', ariaPressed: String((etat.cetteSemaine.dur ?? []).includes(m.categorie)),
+        onclick: () => dur(m.categorie, !(etat.cetteSemaine.dur ?? []).includes(m.categorie)) }, C_ETAIT_DUR))))),
     h('p', {}, h('a', { href: '#/' }, '← Mes leçons')));
+  // « C'était dur » (#250, facultatif) : la matière sera sondée d'abord au prochain Point.
+  const dur = async (categorie, valeur) => {
+    const r = await envoyer({ categorie, dur: valeur }, 'PUT', `${url}/dur`);
+    if (r) { etat = r; afficher(); }
+  };
   const questions = async (m, bouton) => {
     bouton.disabled = true;
     statut.textContent = 'Le prof prépare tes questions…';

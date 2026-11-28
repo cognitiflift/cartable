@@ -35,7 +35,7 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, marquerDur } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -1295,6 +1295,17 @@ async function api(req, res, segments) {
     if (id === 'questions' && !r3 && m === 'POST') {
       const { categorie } = await lireCorps(req);
       return json(res, 201, await questionsDuPoint(slug, categorie, maintenant));
+    }
+    // « C'était dur » (#250) : PUT dur { categorie, dur } sur une matière sondée cette semaine, sondée d'abord la suivante.
+    if (id === 'dur' && !r3 && m === 'PUT') {
+      const { categorie, dur } = await lireCorps(req);
+      if (typeof dur !== 'boolean') throw new HttpError(400, 'Choix invalide');
+      await store.modifierPoint(slug, (f) => {
+        const marque = marquerDur(f, semaineDe(maintenant), categorie, dur);
+        if (!marque) throw new HttpError(400, 'Cette matière n’a pas été sondée cette semaine');
+        return [marque, null];
+      });
+      return json(res, 200, await etatPoint(slug, maintenant));
     }
   } else if (r2 === 'bilans' && !id && m === 'GET') {
     return json(res, 200, await bilansDe(slug));

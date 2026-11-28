@@ -233,6 +233,8 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 
 **Où aussi (#221).** Badges surprise 🚀 Trois d'un coup et 🌍 Curieux de tout (`lib/badges.js`) : saluer des Fusées gagnées en nombre ou dans plusieurs Catégories. Même solidité : heuristique. Les seuils (3 Fusées, 3 Catégories) n'ont aucun cadre : hypothèse à mesurer.
 
+**Où aussi (#262).** Fin de Leçon libre : quand le prof a prévu une suite (`ensuite`), l'Élève voit « Continuer : <titre> » et « J'ai fini pour aujourd'hui » (`choixElargir`, `lib/agent.js`, imposé par `server.js`) : nommer la suite ouvre un manque d'information précis plutôt qu'un « Oui / Non » abstrait. Solidité : heuristique tirée d'un cadre. Sans suite prévue, pas de bouton : on n'invente pas de titre.
+
 ### Zone proximale de développement
 
 **Ce qu'il dit.** Ce qu'un élève peut faire avec de l'aide, mais pas encore seul, est ce qu'il est prêt à apprendre ; l'étayage (« scaffolding ») d'un tuteur l'y amène, puis se retire.

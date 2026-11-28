@@ -256,7 +256,7 @@ body:has(.seance) main { flex:1; min-height:0; width:100%; display:flex; flex-di
 /* Bulle du prof et Retour de quiz : des cartes posées sur la leçon, avec la pose légère des cartes de ligne. */
 .bulle-prof { max-width:560px; padding:1.2rem 1.4rem; white-space:pre-wrap; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:18px; box-shadow:var(--ombre-carte); }
 .choix { display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem; max-width:560px; }
-.choix button { min-height:2.75rem; padding:.6rem 1.15rem; border-radius:12px; }
+.choix button { min-height:2.75rem; padding:.6rem 1.15rem; border-radius:12px; max-width:100%; text-wrap:balance; }
 .apres-quiz { position:absolute; right:1rem; bottom:1rem; width:min(360px, calc(100% - 2rem)); display:flex; flex-direction:column; gap:.6rem; }
 .retour { position:relative; padding:.9rem 3.2rem .9rem 1.1rem; white-space:pre-wrap; max-height:40vh; overflow-y:auto; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:18px; box-shadow:var(--ombre-carte); }
 .retour .fermer { position:absolute; top:.35rem; right:.35rem; width:2.75rem; height:2.75rem; padding:0; line-height:1; }

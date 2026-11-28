@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir } from '../lib/agent.js';
 import path from 'node:path';
 
 const profil = { pseudo: 'Zoé', age: 11, niveau: 'Primaire 6' };
@@ -433,4 +433,14 @@ test('Préambule de relais : plus de traces fantômes (learning-records, NOTES.m
     questions: [{ id: 'a', page: '0001-p.html', contenu: { enonce: 'RAM ou SSD ?' }, journal: [r('2026-11-01T10:00:00Z'), r('2026-11-02T10:00:00Z')] }] });
   assert.doesNotMatch(texte, /learning-records|NOTES\.md/);
   assert.match(texte, /« RAM ou SSD \? » \(0001-p\.html\) : réponse fausse « SSD » choisie 2 fois/);
+});
+
+// #262 : en fin de Leçon libre, la suite prévue (`ensuite`) devient un bouton ; sans suite prévue, rien ne change.
+test('élargir une Leçon libre : avec une suite prévue, « Continuer : <suite> » et « J\'ai fini pour aujourd\'hui »', () => {
+  const lecon = { mode: 'libre', objectifs: [{ texte: 'a', atteint: true }], ensuite: 'Deviner où part le ballon' };
+  assert.deepEqual(choixElargir(lecon), ['Continuer : Deviner où part le ballon', "J'ai fini pour aujourd'hui"]);
+  assert.match(consigneRebond('suivante', lecon), /CHOIX: Continuer : Deviner où part le ballon \| J'ai fini pour aujourd'hui/);
+  assert.equal(choixElargir({ ...lecon, ensuite: null }), null);
+  assert.match(consigneRebond('suivante', { ...lecon, ensuite: null }), /Non, j'ai fini/);
+  assert.equal(choixElargir({ ...lecon, objectifs: [{ texte: 'a', atteint: false }] }), null);
 });

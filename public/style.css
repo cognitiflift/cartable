@@ -466,6 +466,20 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .champ-bulletin span { font-weight:600; }
 .champ-bulletin textarea { width:100%; font:inherit; }
 .bulletins-precedents details { margin:.3rem 0; }
+/* Point de la semaine (#246) : encart d'accueil en carte simple ; une ligne par matière, pastille de la couleur de sa ligne ;
+   gestes ✔️ ✏️ ✖️ en boutons secondaires de 2.75rem, le geste choisi bordé d'accent. */
+.encart-point { display:flex; flex-direction:column; gap:.15rem; margin:1rem 0 0; min-height:2.75rem; text-decoration:none; color:var(--texte); }
+.encart-point:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
+.point-matieres { display:grid; gap:.7rem; margin:.8rem 0; padding:0; list-style:none; }
+.point-matiere { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
+.point-matiere > strong:first-child::before, .point-matiere-tete strong::before, .point-choix legend::before { content:""; display:inline-block; width:.75rem; height:.75rem; margin-right:.45rem; border-radius:50%; background:var(--ligne); }
+.point-matiere p { margin:.3rem 0; }
+.point-gestes, .point-proposees, .point-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0; }
+.point-gestes button, .point-proposees button, .point-actions button { min-height:2.75rem; }
+.point-gestes button[aria-pressed=true], .point-proposees button[aria-pressed=true] { border:2px solid var(--accent); }
+.champ-point { display:flex; flex-direction:column; gap:.2rem; margin:.4rem 0; }
+.point-depot input[type=file] { display:block; margin:.5rem 0; }
+.point-choix fieldset { margin:.6rem 0; }
 /* Rubrique « Cartes » de la Vue parent (#236) : une grille de cartes (version active), la galerie des versions sous chacune. */
 .bloc-parent .cartes-parent, .bloc-parent .versions-carte { display:grid; gap:1.2rem 1rem; margin:.6rem 0; padding:0; list-style:none; }
 .bloc-parent .cartes-parent { grid-template-columns:repeat(auto-fill, minmax(9rem, 1fr)); align-items:start; }

@@ -1568,7 +1568,7 @@ test('Coût mesuré : la route de l\'Élève donne le total et le détail par Le
   assert.equal(parId[a.id].titre, 'Les volcans');
   assert.equal(parId[a.id].total.coutUsd, 0.75);
   assert.deepEqual(Object.fromEntries(Object.entries(parId[a.id].parTache).map(([t, c]) => [t, c.tours])),
-    { premiereSeance: 1, page: 1, rebond: 1, propositions: 0, variantes: 0, carte: 0, carteBadge: 0, bulletin: 0 });
+    { premiereSeance: 1, page: 1, rebond: 1, propositions: 0, variantes: 0, carte: 0, carteBadge: 0, bulletin: 0, point: 0 });
   assert.equal(parId[b.id].total.coutUsd, 0.5);
   assert.equal(parId[b.id].parTache.premiereSeance.tours, 2);
 

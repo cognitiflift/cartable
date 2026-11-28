@@ -34,6 +34,7 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint } from './lib/point-semaine.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
@@ -54,6 +55,7 @@ const propositionsEnCours = new Map(); // élève → Propositions précédentes
 const propositionsARelancer = new Set(); // élèves dont une séance a avancé pendant la génération : une relance à la fin
 const variantesEnCours = new Set(); // élèves dont un tour de Variantes travaille : un seul à la fois par Élève
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
+const pointsEnCours = new Set(); // élèves dont le journal de classe est en cours de repérage (#246) : un seul à la fois
 const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
@@ -515,6 +517,107 @@ async function nouveauBilan(slug, categorie, maintenant) {
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli } });
   const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
+}
+
+// Point de la semaine (#246, lib/point-semaine.js) : ce que l'Élève voit cette semaine. Un repérage « en cours » sans tour
+// qui travaille (serveur redémarré) est montré comme raté : l'Élève passe aux Réponses proposées.
+async function etatPoint(slug, maintenant) {
+  const semaine = semaineDe(maintenant);
+  const [profil, bulletins, fichier, lecons, listes] = await Promise.all([
+    store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.modifierPoint(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
+  const categories = categoriesDuNiveau(profil.niveau);
+  let reperage = fichier?.reperage?.semaine === semaine ? fichier.reperage : null;
+  if (reperage?.etat === 'en-cours' && !pointsEnCours.has(slug)) reperage = { etat: 'echec' };
+  const point = pointsDe(fichier).find((p) => p.semaine === semaine);
+  const leconDe = (id) => lecons.find((l) => l.id === id);
+  return {
+    semaine,
+    aProposer: pointAProposer(fichier, semaine),
+    soutenir: bulletins?.matieresASoutenir ?? [],
+    categories,
+    proposees: reponsesProposees(listes, profil.niveau, categories),
+    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [] },
+    cetteSemaine: point ? { ...point, matieres: point.matieres.map((m) => (m.lecon
+      ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion, resultat: scoreDuPoint(m, point.date, leconDe(m.lecon)) }
+      : m)) } : null,
+  };
+}
+
+// Point confirmé par l'Élève : chaque matière vue et à soutenir est rangée dans la Leçon de son chapitre (`lecon` : un id
+// choisi, « nouvelle », ou rien pour laisser l'appli la reconnaître). Une notion qui hésite entre deux Leçons n'enregistre
+// rien : la réponse liste `aChoisir`, l'Élève choisit. Les Leçons nouvelles sont créées ici, sans tour du prof.
+async function confirmerPointSemaine(slug, corps, maintenant) {
+  const semaine = semaineDe(maintenant);
+  const [profil, bulletins, lecons] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant })]);
+  const categories = categoriesDuNiveau(profil.niveau);
+  const soutenir = bulletins?.matieresASoutenir ?? [];
+  const matieres = (Array.isArray(corps?.matieres) ? corps.matieres : []).filter((m) => m && categories.includes(m.categorie)).slice(0, 30);
+  if (!matieres.length) throw new HttpError(400, 'Confirme au moins une matière');
+  const aChoisir = [];
+  const choisies = [];
+  for (const m of matieres) {
+    const notion = typeof m.notion === 'string' ? m.notion.trim().slice(0, 160) : '';
+    const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien' };
+    if (entree.etat !== 'vu' || !soutenir.includes(m.categorie)) choisies.push(entree);
+    else if (m.lecon === 'nouvelle') choisies.push({ ...entree, lecon: null });
+    else if (typeof m.lecon === 'string') {
+      if (!lecons.some((l) => l.id === m.lecon && matiereDe(l) === m.categorie)) throw new HttpError(400, 'Cette Leçon n’est pas une Leçon de cette matière');
+      choisies.push({ ...entree, lecon: m.lecon });
+    } else {
+      const r = rattacher(entree, lecons);
+      if (r.statut === 'doute') aChoisir.push({ categorie: m.categorie, notion, lecons: r.lecons.map((id) => ({ id, titre: lecons.find((l) => l.id === id).titre })) });
+      else choisies.push({ ...entree, lecon: r.statut === 'existante' ? r.lecon : null });
+    }
+  }
+  if (aChoisir.length) return { ...(await etatPoint(slug, maintenant)), aChoisir };
+  for (const m of choisies.filter((x) => x.lecon === null)) {
+    m.lecon = (await store.creerLecon(slug, { sujet: m.notion, mode: 'libre', point: { categorie: m.categorie, notion: m.notion } })).id;
+  }
+  const date = new Date(maintenant).toISOString();
+  await store.modifierPoint(slug, (f) => {
+    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir });
+    return [reste, null];
+  });
+  return etatPoint(slug, maintenant);
+}
+
+// Les 3 ou 4 questions du Point pour une Matière à soutenir : un tour du prof dans la Leçon du chapitre.
+async function questionsDuPoint(slug, categorie, maintenant) {
+  const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
+  const m = point?.matieres.find((x) => x.categorie === categorie && x.questions && x.lecon);
+  if (!m) throw new HttpError(400, 'Pas de questions du Point pour cette matière cette semaine');
+  const nouvelle = (await store.lireLecon(slug, m.lecon, { maintenant })).pages.length === 0;
+  const prompt = consignePoint({ categorie, notion: m.notion, nouvelle });
+  return tourDeParole({ slug, id: m.lecon, prompt, affiche: `🗓️ Point de la semaine : ${m.notion}`, premier: nouvelle, maintenant });
+}
+
+// Repérage du journal de classe : un tour de l'agent en arrière-plan (tâche `point`), qui écrit reperage.json dans le
+// dossier de la semaine ; son coût est compté. Illisible ou tour raté : `echec`, l'Élève passe aux Réponses proposées.
+function lireJournal(slug, semaine) {
+  pointsEnCours.add(slug);
+  (async () => {
+    let reperage = null;
+    try {
+      const profil = await store.lireEleve(slug);
+      const categories = categoriesDuNiveau(profil.niveau);
+      const { cout } = await lancerAgent({
+        cwd: store.journalDir(slug, semaine),
+        prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
+        consignes: consignesReperage(profil, categories),
+        modele: profil.modele,
+        tache: 'point',
+        teach: false,
+      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutPoint(slug, e.cout); throw e; });
+      await store.enregistrerCoutPoint(slug, cout);
+      reperage = validerReperage(await store.lireReperage(slug, semaine), categories);
+    } catch (e) {
+      console.error(`Journal de ${slug} : ${e.message}`);
+    }
+    const etat = reperage && !reperage.illisible ? { etat: 'pret', semaine, matieres: reperage.matieres } : { etat: 'echec', semaine };
+    await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: etat }, null]);
+  })()
+    .catch((e) => console.error(`Journal de ${slug} : ${e.message}`))
+    .finally(() => pointsEnCours.delete(slug));
 }
 
 // Épreuves externes (#248) : l'épreuve à venir de l'Élève (selon son Niveau), avec sa
@@ -1133,6 +1236,24 @@ async function api(req, res, segments) {
       if (typeof son !== 'boolean') throw new HttpError(400, 'Le réglage du carillon est vrai ou faux');
       const fichier = await store.modifierCartes(slug, (avant) => { const apres = reglerSon(avant, son); return [apres, apres]; });
       return json(res, 200, { son: fichier.son === true });
+    }
+  } else if (r2 === 'point') {
+    // Point de la semaine (#246) : GET l'état de la semaine ; PUT { matieres } le confirme ; POST journal { fichiers } lance
+    // le repérage en arrière-plan (202) ; POST questions { categorie } ouvre les questions dans la Leçon du chapitre.
+    if (!id && m === 'GET') return json(res, 200, await etatPoint(slug, maintenant));
+    if (!id && m === 'PUT') return json(res, 200, await confirmerPointSemaine(slug, await lireCorps(req), maintenant));
+    if (id === 'journal' && !r3 && m === 'POST') {
+      const { fichiers } = await lireCorps(req, 40_000_000);
+      if (pointsEnCours.has(slug)) throw new HttpError(409, 'Le journal est déjà en cours de lecture');
+      const semaine = semaineDe(maintenant);
+      await store.deposerJournal(slug, semaine, fichiers);
+      await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: { etat: 'en-cours', semaine } }, null]);
+      lireJournal(slug, semaine);
+      return json(res, 202, await etatPoint(slug, maintenant));
+    }
+    if (id === 'questions' && !r3 && m === 'POST') {
+      const { categorie } = await lireCorps(req);
+      return json(res, 201, await questionsDuPoint(slug, categorie, maintenant));
     }
   } else if (r2 === 'bilans' && !id && m === 'GET') {
     return json(res, 200, await bilansDe(slug));

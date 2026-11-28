@@ -14,7 +14,7 @@ import { avecAdressesDImages, adresseDImageServie } from './public/kit/v1/figure
 import { validerCadrage, promptCadrage, QUESTIONS_CADRAGE, QUESTIONS_AVEC_SUJET, questionsDuMode } from './lib/cadrage.js';
 import { rapatrierImages, imagesASignaler } from './lib/images.js';
 import { maintenantDe } from './lib/horloge.js';
-import { revisionsDuJour } from './lib/revisions.js';
+import { revisionsDuJour, controlesProches } from './lib/revisions.js';
 import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js';
 import { vueParent } from './lib/parent.js';
 import { tendanceMatieres } from './lib/tendance.js';
@@ -1029,10 +1029,12 @@ async function api(req, res, segments) {
     // Révisions du jour (#66) : servies et corrigées par l'appli, jamais de tour du prof.
     if (m === 'GET') {
       const suite = new URL(req.url, 'http://x').searchParams.get('suite') === '1';
-      const { dues, questions } = revisionsDuJour(await store.leconsLues(slug, { maintenant }), { maintenant, suite });
+      const lecons = await store.leconsLues(slug, { maintenant });
+      const { dues, questions } = revisionsDuJour(lecons, { maintenant, suite });
       const veille = await leconsDeVeille(slug);
       const serie = plafonnerVeille(questions.map((q) => (veille.has(q.lecon) ? { ...q, veille: true } : q))).map(({ veille: _v, ...q }) => q);
-      return json(res, 200, { dues, questions: serie.map((q) => avecAdresseDImage(slug, q)) });
+      // `controles` : les contrôles des 3 prochains jours (#261), pour le bandeau en tête de l'accueil.
+      return json(res, 200, { dues, questions: serie.map((q) => avecAdresseDImage(slug, q)), controles: controlesProches(lecons, maintenant) });
     }
     if (m === 'POST') {
       await store.lireEleve(slug);

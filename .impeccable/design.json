@@ -444,6 +444,40 @@
         ],
         "source": "public/kit/v1/quiz.css (Catégories du Kit, à ne pas modifier ici)"
       },
+      "ligne-eps": {
+        "role": "secondary",
+        "displayName": "Ligne EPS",
+        "canonical": "#dc2626",
+        "oklch": "oklch(57.7% 0.215 27.3)",
+        "tonalRamp": [
+          "#3d0a0a",
+          "#6e1313",
+          "#a01c1c",
+          "#dc2626",
+          "#e24d4d",
+          "#e97474",
+          "#ef9b9b",
+          "#f5c2c2"
+        ],
+        "source": "public/kit/v1/quiz.css (Catégories du Kit, à ne pas modifier ici)"
+      },
+      "ligne-philo": {
+        "role": "secondary",
+        "displayName": "Ligne Cours philosophiques",
+        "canonical": "#4d7c0f",
+        "oklch": "oklch(53.2% 0.141 131.6)",
+        "tonalRamp": [
+          "#152204",
+          "#263e08",
+          "#385a0b",
+          "#4d7c0f",
+          "#6d943a",
+          "#8dab65",
+          "#adc391",
+          "#cddabc"
+        ],
+        "source": "public/kit/v1/quiz.css (Catégories du Kit, à ne pas modifier ici)"
+      },
       "ligne-autre": {
         "role": "secondary",
         "displayName": "Ligne Autre",
@@ -866,6 +900,40 @@
           "#8e7cbf",
           "#b7bdfc",
           "#e9ebff"
+        ],
+        "source": "public/kit/v1/quiz.css (Catégories du Kit, à ne pas modifier ici)"
+      },
+      "ligne-eps-sombre": {
+        "role": "secondary",
+        "displayName": "Ligne EPS (sombre)",
+        "canonical": "#f87171",
+        "oklch": "oklch(71.1% 0.166 22.2)",
+        "tonalRamp": [
+          "#321717",
+          "#572828",
+          "#7c3838",
+          "#a14949",
+          "#c65a5a",
+          "#f87171",
+          "#fa9c9c",
+          "#fcc6c6"
+        ],
+        "source": "public/kit/v1/quiz.css (Catégories du Kit, à ne pas modifier ici)"
+      },
+      "ligne-philo-sombre": {
+        "role": "secondary",
+        "displayName": "Ligne Cours philosophiques (sombre)",
+        "canonical": "#a3e635",
+        "oklch": "oklch(84.9% 0.207 128.8)",
+        "tonalRamp": [
+          "#212e0b",
+          "#395013",
+          "#52731a",
+          "#6a9622",
+          "#82b82a",
+          "#a3e635",
+          "#bfee72",
+          "#daf5ae"
         ],
         "source": "public/kit/v1/quiz.css (Catégories du Kit, à ne pas modifier ici)"
       },

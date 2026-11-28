@@ -43,10 +43,10 @@ test('Activité : le jour est celui de l\'heure locale, minuit compris', () => {
 
 test('Objectif du jour : 5 Révisions du jour ou une Page de leçon', () => {
   const activite = { '2026-10-12': { revisions: 4, pages: 0 }, '2026-10-13': { revisions: 5, pages: 0 }, '2026-10-14': { revisions: 0, pages: 1 } };
-  assert.deepEqual(objectifDuJour(activite, a('2026-10-12')), { revisions: 4, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false });
+  assert.deepEqual(objectifDuJour(activite, a('2026-10-12')), { mode: 'activite', revisions: 4, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false });
   assert.equal(objectifDuJour(activite, a('2026-10-13')).atteint, true);
   assert.equal(objectifDuJour(activite, a('2026-10-14')).atteint, true);
-  assert.deepEqual(objectifDuJour(activite, a('2026-10-15')), { revisions: 0, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false });
+  assert.deepEqual(objectifDuJour(activite, a('2026-10-15')), { mode: 'activite', revisions: 0, revisionsVisees: 5, pages: 0, pagesVisees: 1, atteint: false });
 });
 
 // Historique où l'objectif est atteint chacun des jours donnés (« AAAA-MM-JJ »), et à moitié fait les jours `entames`.
@@ -243,4 +243,36 @@ test('Meilleure série : la plus longue de l\'historique, même quand la série 
   const activite = historique([...suite('2026-09-01', 5), '2026-10-20']);
   assert.deepEqual(meilleureSerie(activite, a('2026-10-20')), { meilleure: 5, jours: 1 });
   assert.deepEqual(meilleureSerie({}, a('2026-10-20')), { meilleure: 0, jours: 0 });
+});
+
+// Objectif du jour en minutes de temps actif (#243).
+const tempsActif = (jour, secondes) => ({ type: 'temps-actif', date: iso(jour, 12), jour, secondes });
+const minutes15 = { mode: 'minutes', minutes: 15 };
+
+test('Objectif en minutes : atteint avec 15 minutes de temps actif, quelle que soit l\'activité', () => {
+  const lecons = [lecon({ pages: [['2026-11-02', '0002-a.html']] })];
+  const evenements = [tempsActif('2026-11-02', 600), tempsActif('2026-11-03', 600), tempsActif('2026-11-03', 300)];
+  const activite = activiteParJour(lecons, { evenements, objectif: minutes15 });
+  // Une page ne suffit plus en mode minutes : 10 minutes, c'est moins que 15.
+  assert.deepEqual(objectifDuJour(activite, a('2026-11-02'), minutes15), { mode: 'minutes', revisions: 0, revisionsVisees: 5, pages: 1, pagesVisees: 1, atteint: false, minutes: 10, minutesVisees: 15 });
+  assert.equal(objectifDuJour(activite, a('2026-11-03'), minutes15).atteint, true);
+  // Le même historique en activité : la page suffit, le temps seul non.
+  const enActivite = activiteParJour(lecons, { evenements });
+  assert.equal(objectifDuJour(enActivite, a('2026-11-02')).atteint, true);
+  assert.equal(objectifDuJour(enActivite, a('2026-11-03')).atteint, false);
+});
+
+test('Objectif en minutes : Série de jours, Jokers et réparation (deux fois les minutes) suivent le mode', () => {
+  // Lundi atteint, mardi à jeudi couverts par les 3 Jokers, vendredi manqué, samedi : retour.
+  const evenements = [tempsActif('2026-10-05', 900)];
+  const m = a('2026-10-10');
+  const avant = activiteParJour([], { evenements, objectif: minutes15 });
+  assert.deepEqual(reparationDeSerie(avant, m, minutes15), { jourManque: '2026-10-09', serieAvant: 1, revisions: 0, revisionsVisees: 10, pages: 0, pagesVisees: 2, minutes: 0, minutesVisees: 30 });
+  // 15 minutes samedi : la série repart à 1 ; 30 minutes : elle est réparée.
+  const une = activiteParJour([], { evenements: [...evenements, tempsActif('2026-10-10', 900)], objectif: minutes15 });
+  assert.equal(serieDeJours(une, m).jours, 1);
+  const deux = activiteParJour([], { evenements: [...evenements, tempsActif('2026-10-10', 1800)], objectif: minutes15 });
+  assert.deepEqual(serieDeJours(deux, m), { jours: 2, jokers: 0, jokersUtilises: 4, aujourdhui: true });
+  assert.deepEqual(joursReparesDeSerie(deux, m), ['2026-10-09']);
+  assert.deepEqual(joursCouvertsParJoker(deux, m), ['2026-10-06', '2026-10-07', '2026-10-08']);
 });

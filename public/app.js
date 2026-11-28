@@ -14,12 +14,16 @@ import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libe
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte } from '/carte-ligne-texte.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
-  sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur,
+  sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
   confirmationFichiers, messageSujet, FICHIERS_MANQUANTS,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
+import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
+import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
+import { suiviTempsActif } from '/temps-actif-ecran.js';
+import { ecranPoint, encartPoint } from '/point-semaine-ecran.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -116,15 +120,29 @@ function formulaireProfil({ profil, titre, envoyer }) {
   const modele = h('select', { name: 'modele' }, config.modeles.map((m) => h('option', { value: m.id, selected: m.id === (profil?.modele ?? config.modeleDefaut) }, `${m.libelle} — ${m.description}`)));
   const lectureVoixHaute = h('input', { name: 'lectureVoixHaute', type: 'checkbox', checked: profil?.lectureVoixHaute ?? false });
   const espacementLettres = h('input', { name: 'espacementLettres', type: 'checkbox', checked: profil?.espacementLettres ?? false });
+  // Objectif du jour (#243) : en activité (défaut, et Profils existants) ou en minutes de temps actif.
+  const enMinutes = (profil?.objectifMode ?? 'activite') === 'minutes';
+  const modeActivite = h('input', { name: 'objectifMode', type: 'radio', value: 'activite', checked: !enMinutes });
+  const modeMinutes = h('input', { name: 'objectifMode', type: 'radio', value: 'minutes', checked: enMinutes });
+  const objectifMinutes = h('select', { name: 'objectifMinutes', ariaLabel: 'Minutes de travail par jour', disabled: !enMinutes },
+    MINUTES_PROPOSEES.map((n) => h('option', { value: n, selected: n === (profil?.objectifMinutes ?? MINUTES_DEFAUT) }, `${n} minutes`)));
+  const suivreMode = () => { objectifMinutes.disabled = !modeMinutes.checked; };
+  modeActivite.addEventListener('change', suivreMode);
+  modeMinutes.addEventListener('change', suivreMode);
   const form = h('form', { className: 'colonne', onsubmit: async (ev) => {
     ev.preventDefault();
-    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, modele: modele.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked }); } catch (e) { erreur.textContent = e.message; }
+    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, modele: modele.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked, objectifMode: modeMinutes.checked ? 'minutes' : 'activite', objectifMinutes: Number(objectifMinutes.value) }); } catch (e) { erreur.textContent = e.message; }
   } },
     !profil && h('label', {}, 'Pseudo', h('br'), pseudo),
     h('label', {}, 'Âge', h('br'), age),
     h('label', {}, 'Classe', h('br'), niveau),
     h('label', {}, "Nombre d'idées de leçons proposées (2 à 10)", h('br'), nombrePropositions),
     h('label', {}, 'Modèle', h('br'), modele),
+    h('fieldset', { className: 'reglage-objectif' },
+      h('legend', {}, REGLAGE_OBJECTIF.titre),
+      h('label', {}, modeActivite, ` ${REGLAGE_OBJECTIF.activite}`),
+      h('label', {}, modeMinutes, ` ${REGLAGE_OBJECTIF.minutes} : `, objectifMinutes),
+      h('small', { className: 'doux' }, REGLAGE_OBJECTIF.aide)),
     h('label', {}, lectureVoixHaute, ' 🔊 Lecture à voix haute des pages et des questions (avec la voix de cet appareil)'),
     h('label', {}, espacementLettres, ' Espacement des lettres et des mots agrandi (pour lire plus facilement)'),
     h('label', {}, preparerPages, ' Préparer la page suivante pendant le quiz (plus rapide, coûte parfois un tour de plus)'),
@@ -159,6 +177,16 @@ function reglageCarillon(profil) {
   } });
   api(`eleves/${profil.slug}/cartes/son`).then(({ son }) => { case_.checked = son; case_.disabled = false; }).catch(() => { etat.textContent = 'Le réglage du carillon n’a pas pu être lu.'; });
   return h('div', { className: 'reglage-carillon' }, h('label', {}, case_, TEXTES_CEREMONIE.reglageSon), etat);
+}
+
+// Temps actif de l'Élève sur l'écran en cours (#243) : chaque paquet de gestes part au serveur, même à la fermeture de
+// l'onglet (keepalive) ; un envoi raté est perdu sans gêner l'Élève.
+function suivreTempsActif(profil) {
+  return suiviTempsActif({
+    envoyer: (instants) => fetch(`/api/eleves/${profil.slug}/temps-actif`, {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instants }),
+    }).catch(() => {}),
+  });
 }
 
 async function ecranProfil(profil) {
@@ -202,6 +230,9 @@ const avecLecon = (texte, item) => h('li', {}, texte, ' ', lienLecon(item.lecon,
 const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
+  { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
+  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance }) => tendanceParent(tendance ?? []) },
+  { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
     h('p', { className: 'doux' }, autonomie)] },
@@ -251,6 +282,9 @@ const SECTIONS_PARENT = [
       h('td', {}, new Date(`${j.jour}T12:00`).toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: 'short' })),
       h('td', {}, j.revisions ? `${j.revisions} (${j.justes} juste${j.justes > 1 ? 's' : ''})` : '–'),
       h('td', {}, j.quiz || '–')))) },
+  // Épreuves externes (#248) : préparation par discipline et règle de réussite (dite au parent seulement) ; le parent
+  // peut retirer l'épreuve de l'accueil, et la remettre.
+  { titre: '🎓 Épreuve externe', bloc: 'aide', rendu: ({ epreuves = [] }, contexte) => (epreuves.length ? epreuves.map((e) => epreuveParent(e, contexte)) : h('p', { className: 'doux' }, AUCUNE_EPREUVE)) },
   { titre: '📅 Contrôles à venir', bloc: 'aide', rendu: ({ controles }) => listeOuVide(controles.map((c) =>
     avecLecon(`${new Date(`${c.dateControle}T12:00`).toLocaleDateString('fr-BE')} (${texteControle(c.joursAvant)}) : Maîtrise : ${c.maitrise ? `${PALIERS_DE_MAITRISE[c.maitrise.palier].mot} (${c.maitrise.pourcentage} %)` : 'pas encore évaluée'}, ${pluriel(c.questionsDues, 'question')} à revoir aujourd’hui`, c)), 'Aucun contrôle prévu.') },
   { titre: '💶 Coût des Leçons', bloc: 'reglages', replie: true, rendu: ({ cout }) => [
@@ -297,8 +331,8 @@ const SECTIONS_PARENT = [
 // Une section `replie` s'ouvre à la demande (<details>) ; les autres restent ouvertes.
 const BLOCS_PARENT = [
   { id: 'retient', titre: 'Ce qu’il retient' },
-  { id: 'cartes', titre: 'Cartes' },
   { id: 'aide', titre: 'Ce qui demande de l’aide' },
+  { id: 'cartes', titre: 'Cartes' },
   { id: 'reglages', titre: 'Réglages et coûts' },
 ];
 // Sections repliées que le parent a ouvertes : gardées quand un geste (Rétablir, Signaler) recharge l'écran.
@@ -473,6 +507,29 @@ const partJeNeSaisPas = ({ reponses, jeNeSaisPas, pourcentage }, ou, vide) =>
 const MESURES_REBOND = [['nouvelle', 'page nouvelle'], ['revoir', 'Revoir'], ['defi', 'Défi'], ['reviser', 'Réviser']];
 
 // Bouton d'action du parent sur une Question (Rétablir, Signaler) : envoie { lecon, page, id, …corps() } puis recharge l'écran.
+function epreuveParent(e, contexte) {
+  const erreur = h('span', { className: 'erreur', role: 'alert' });
+  const bouton = h('button', { className: 'secondaire', type: 'button', onclick: async () => {
+    bouton.disabled = true;
+    try {
+      const { epreuvesRetirees } = await api(`eleves/${contexte.slug}`);
+      const apres = e.retiree ? epreuvesRetirees.filter((id) => id !== e.id) : [...epreuvesRetirees, e.id];
+      await api(`eleves/${contexte.slug}`, { method: 'PUT', body: { epreuvesRetirees: apres } });
+      await contexte.recharger();
+    } catch (err) { erreur.textContent = err.message; bouton.disabled = false; }
+  } }, e.retiree ? REMETTRE_EPREUVE : RETIRER_EPREUVE);
+  const jourInconnu = e.disciplines.every((d) => d.date === e.jours[0]);
+  return h('div', { className: 'epreuve-parent' },
+    h('p', {}, introEpreuveParent(e)),
+    e.retiree ? h('p', { className: 'doux' }, EPREUVE_RETIREE) : [
+      dateCommune(e) && h('p', {}, dateCommune(e)),
+      h('ul', {}, lignesDisciplines(e, PALIERS_DE_MAITRISE).map(({ texte, d }) => (d ? avecLecon(texte, d) : h('li', {}, texte)))),
+      jourInconnu && h('p', { className: 'doux' }, NOTE_JOURS_EPREUVE),
+      h('p', {}, h('strong', {}, e.reussite), ' ', resultatsEpreuve(e)),
+      h('p', { className: 'doux' }, NOTE_ANCIENNES_EPREUVES)],
+    h('p', {}, h('span', { className: 'actions-parent' }, bouton, erreur)));
+}
+
 function actionParent(contexte, libelle, url, q, corps = () => ({})) {
   const erreur = h('span', { className: 'erreur', role: 'alert' });
   const bouton = h('button', { className: 'secondaire', type: 'button', onclick: async () => {
@@ -492,6 +549,203 @@ function signalerParent(contexte, q) {
 const motifSuspect = (m) => (m.type === 'reponse-fausse-sure'
   ? `Même réponse fausse « ${m.choisie} » choisie « sûr » à ${m.jours} jours différents, alors qu’un Objectif qu’elle couvre est Retenu.`
   : `La Variante ${m.variante + 1} est ratée ${m.ratees} fois sur ${m.reponses}, la Question d’origine ${m.origine.ratees} sur ${m.origine.reponses}.`);
+
+// Tendance des Matières à soutenir (#247) : pour chacune, le dernier bulletin en tête, puis semaine par semaine la notion
+// vue au Point et son score, les notions fragiles, les interros photographiées et leurs erreurs, et ses Leçons par
+// chapitre. Un repère quand le Point est raté (sous 80 %) deux semaines de suite. Jamais de comparaison ni de note inventée.
+const semaineLisible = (semaine) => `Semaine ${Number(semaine.split('-W')[1])}`;
+function tendanceParent(tendance) {
+  if (!tendance.length) return h('p', { className: 'doux' }, 'Aucune Matière à soutenir : coche-en dans « Bulletin et Matières à soutenir » pour suivre leur tendance ici.');
+  return h('div', { className: 'tendance-parent' }, tendance.map((m) => h('article', { className: 'tendance-matiere', style: styleLigne(m.categorie) },
+    h('h5', {}, m.categorie),
+    m.deuxSemainesRatees && h('p', { className: 'repere-deux-semaines', role: 'note' }, h('strong', {}, '⚠️ Point raté deux semaines de suite'), ' (moins de 80 %). C’est le moment d’en parler avec lui, ou avec son école.'),
+    !m.bulletin && !m.semaines.length
+      ? h('p', { className: 'doux' }, 'Pas encore de bulletin ni de Point de la semaine pour cette matière.')
+      : [m.bulletin
+        ? h('p', { className: 'tendance-bulletin' }, h('strong', {}, 'Dernier bulletin'), ' ', h('span', { className: 'doux' }, `(${new Date(m.bulletin.date).toLocaleDateString('fr-BE')})`), ' : ',
+          h('span', { className: 'resultat' }, m.bulletin.resultat || '—'),
+          m.bulletin.competences.length > 0 && [h('br'), `Compétences en échec : ${m.bulletin.competences.join(' ; ')}`])
+        : h('p', { className: 'doux' }, 'Pas de bulletin enregistré pour cette matière.'),
+      m.semaines.length
+        ? h('dl', { className: 'tendance-semaines' }, m.semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.notion, h('br'),
+          w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
+            : h('span', {}, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))]))
+        : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.')],
+    m.fragiles.length > 0 && [h('p', {}, h('strong', {}, 'Encore fragile en révision :')), h('ul', {}, m.fragiles.map((o) => avecLecon(o.texte, o)))],
+    m.interros.length > 0 && [h('p', {}, h('strong', {}, 'Interros photographiées :')), h('ul', {}, m.interros.map((i) => h('li', {},
+      h('a', { href: `#/apercu/${i.lecon}`, className: 'lien-lecon' }, i.titre), ` (${semaineLisible(i.semaine)}) : `,
+      i.ratees === null ? 'pas encore de quiz' : i.ratees ? `${pluriel(i.ratees, 'erreur')} au premier quiz` : 'aucune erreur au premier quiz')))],
+    m.lecons.length > 0 && h('details', { className: 'tendance-lecons' }, h('summary', {}, `Ses Leçons par chapitre (${m.lecons.length})`),
+      h('ul', {}, m.lecons.map((l) => h('li', {}, h('a', { href: `#/apercu/${l.id}`, className: 'lien-lecon' }, l.titre), ' : Maîtrise ',
+        l.palier ? PALIERS_DE_MAITRISE[l.palier].mot : 'pas encore évaluée',
+        l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
+}
+
+// Veille des matières (#250) : Matière à surveiller (non soutenue) et Chapitre en difficulté (Leçon d'une Matière à
+// soutenir), sur 3 semaines, toutes sources. La raison en clair ; rien ne bascule sans le parent. « Ignorer » masque
+// l'alerte jusqu'à une nouvelle erreur.
+function alertesParent(alertes = { matieres: [], chapitres: [] }, contexte) {
+  const { matieres = [], chapitres = [] } = alertes ?? {};
+  if (!matieres.length && !chapitres.length) return h('p', { className: 'doux' }, 'Rien à signaler sur les 3 dernières semaines : les réponses aux questions du Point et des Révisions du jour sont assez bonnes, ou trop peu nombreuses pour juger.');
+  const erreur = h('p', { className: 'erreur', role: 'alert' });
+  const agir = (fn) => async (e) => {
+    e.target.disabled = true;
+    try { await fn(); await contexte.recharger(); } catch (err) { erreur.textContent = err.message; e.target.disabled = false; }
+  };
+  const ignorer = (a) => h('button', { className: 'secondaire', onclick: agir(() => api(`eleves/${contexte.slug}/parent/alertes`, { method: 'POST', body: { cle: a.cle } })) }, 'Ignorer');
+  return h('div', { className: 'alertes-parent' },
+    matieres.map((a) => h('article', { className: 'alerte-veille', style: styleLigne(a.categorie) },
+      h('h5', {}, `Matière à surveiller : ${a.categorie}`),
+      h('p', {}, a.raison, '. Moins de 60 % de bonnes réponses : un signal, pas une note.'),
+      h('div', { className: 'alerte-actions' },
+        h('button', { onclick: agir(() => api(`eleves/${contexte.slug}/parent/matieres-a-soutenir`, { method: 'PUT', body: { categorie: a.categorie, soutenir: true } })) }, 'Passer en Matière à soutenir'),
+        ignorer(a)))),
+    chapitres.map((a) => h('article', { className: 'alerte-veille', style: styleLigne(a.categorie) },
+      h('h5', {}, `Chapitre en difficulté en ${a.categorie}`),
+      h('p', {}, a.raison, '. ', h('a', { href: `#/apercu/${a.lecon}`, className: 'lien-lecon' }, 'Voir la Leçon')),
+      h('div', { className: 'alerte-actions' }, ignorer(a)))),
+    erreur);
+}
+
+// Bulletin et Matières à soutenir (#244) : le parent dépose une photo ou un PDF, l'agent en tire un relevé par matière
+// en arrière-plan, le parent le relit et le corrige, puis l'enregistre. Rien n'est enregistré sans lui ; un relevé raté
+// laisse tout saisir à la main. Les résultats restent tels qu'écrits sur le bulletin (jamais convertis).
+const FORMES_RESULTAT = [['points', 'Points'], ['appreciation', 'Appréciation'], ['lettre', 'Lettre'], ['couleur', 'Couleur']];
+const matiereVide = (categories) => ({ intitule: '', categorie: categories.at(-1), resultat: { forme: 'appreciation', valeur: '' }, competences: [], remarques: '' });
+const texteResultat = ({ forme, valeur, sur }) => (forme === 'points' ? `${valeur ?? '?'}${sur ? ` / ${sur}` : ''}` : valeur || '—');
+const lignesCompetences = (competences) => competences.map((c) => `${c.intitule}${c.appreciation ? ` : ${c.appreciation}` : ''}`).join('\n');
+const competencesDesLignes = (texte) => texte.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+  const i = l.lastIndexOf(' : ');
+  return i > 0 ? { intitule: l.slice(0, i).trim(), appreciation: l.slice(i + 3).trim() } : { intitule: l, appreciation: '' };
+});
+
+// Champ fichier (#242) : le champ natif, visuellement caché mais atteignable au clavier, et son étiquette en bouton
+// secondaire ; les noms des fichiers choisis s'affichent dessous.
+function choixFichiers(champ, libelle) {
+  champ.className = 'champ-fichier';
+  const noms = h('span', { className: 'doux noms-fichiers', ariaLive: 'polite' });
+  champ.addEventListener('change', () => { noms.textContent = [...champ.files].map((f) => f.name).join(', '); });
+  return [champ, h('label', { htmlFor: champ.id, className: 'bouton-fichier' }, libelle), noms];
+}
+function bulletinParent(contexte) {
+  const zone = h('div', { className: 'bulletin-parent' });
+  const url = `eleves/${contexte.slug}/parent/bulletins`;
+  let etat = null;
+  let brouillon = null; // relevé en cours de relecture : { releve, soutenir }
+  const charger = async () => {
+    try { etat = await api(url); } catch (e) { zone.replaceChildren(h('p', { className: 'erreur', role: 'alert' }, e.message)); return; }
+    if (etat.releve?.etat === 'pret' && !brouillon) brouillon = { releve: structuredClone(etat.releve.releve), soutenir: new Set(etat.proposees) };
+    dessiner();
+    if (etat.releve?.etat === 'en-cours') setTimeout(() => zone.isConnected && charger(), 3000);
+  };
+
+  const soutien = () => h('fieldset', { className: 'matieres-soutenir' },
+    h('legend', {}, 'Matières à soutenir'),
+    h('p', { className: 'doux' }, 'Coche les matières où l’aider en plus. Un bulletin enregistré les met à jour ; tu peux toujours changer.'),
+    h('div', { className: 'cases-matieres' }, etat.categories.filter((c) => c !== 'Autre').map((c) => h('label', {},
+      h('input', { type: 'checkbox', checked: etat.matieresASoutenir.includes(c), onchange: async (e) => {
+        try { etat = { ...etat, ...await api(`eleves/${contexte.slug}/parent/matieres-a-soutenir`, { method: 'PUT', body: { categorie: c, soutenir: e.target.checked } }) }; }
+        catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
+      } }), ` ${c}`))));
+
+  const depot = () => {
+    const fichiers = h('input', { id: 'bulletin-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
+    const erreur = h('p', { className: 'erreur', role: 'alert' });
+    return h('div', { className: 'bulletin-depot' },
+      h('p', {}, 'Photo ou PDF du bulletin (une ou plusieurs pages)'), ...choixFichiers(fichiers, '📎 Choisir la photo ou le PDF'),
+      h('p', {}, h('button', { onclick: async (e) => {
+        if (!fichiers.files.length) { erreur.textContent = 'Choisis d’abord la photo ou le PDF du bulletin.'; return; }
+        e.target.disabled = true;
+        try {
+          const envoi = await Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+          await api(url, { method: 'POST', body: { fichiers: envoi } });
+          brouillon = null;
+          await charger();
+        } catch (err) { erreur.textContent = err.message; e.target.disabled = false; }
+      } }, 'Lire le bulletin'), ' ',
+      h('button', { className: 'secondaire', onclick: () => { brouillon = { releve: { echelle: '', matieres: [matiereVide(etat.categories)] }, soutenir: new Set() }; dessiner(); } }, 'Saisir à la main')),
+      erreur);
+  };
+
+  const relecture = () => {
+    const { releve, soutenir } = brouillon;
+    const erreur = h('p', { className: 'erreur', role: 'alert' });
+    const champ = (libelle, el) => h('label', { className: 'champ-bulletin' }, h('span', {}, libelle), el);
+    const lignes = releve.matieres.map((m, i) => h('li', { className: 'matiere-releve' },
+      h('div', { className: 'matiere-releve-tete' },
+        champ('Matière (comme sur le bulletin)', h('input', { value: m.intitule, required: true, oninput: (e) => (m.intitule = e.target.value) })),
+        champ('Catégorie', h('select', { onchange: (e) => (m.categorie = e.target.value) }, etat.categories.map((c) => h('option', { value: c, selected: c === m.categorie }, c))))),
+      h('div', { className: 'matiere-releve-tete' },
+        champ('Forme du résultat', h('select', { onchange: (e) => { m.resultat = { forme: e.target.value, valeur: e.target.value === 'points' ? null : '' }; dessiner(); } },
+          FORMES_RESULTAT.map(([v, l]) => h('option', { value: v, selected: v === m.resultat.forme }, l)))),
+        m.resultat.forme === 'points'
+          ? [champ('Points', h('input', { type: 'number', step: 'any', value: m.resultat.valeur ?? '', oninput: (e) => (m.resultat.valeur = e.target.value === '' ? null : Number(e.target.value)) })),
+            champ('Sur', h('input', { type: 'number', step: 'any', min: 1, value: m.resultat.sur ?? '', oninput: (e) => (m.resultat.sur = e.target.value === '' ? undefined : Number(e.target.value)) })),
+            champ('Seuil de réussite', h('input', { type: 'number', step: 'any', value: m.resultat.seuil ?? '', oninput: (e) => (m.resultat.seuil = e.target.value === '' ? undefined : Number(e.target.value)) }))]
+          : champ('Résultat (tel qu’écrit)', h('input', { value: m.resultat.valeur, placeholder: 'Acquis, En cours d’acquisition…', oninput: (e) => (m.resultat.valeur = e.target.value) }))),
+      champ('Compétences en échec (une par ligne : compétence : appréciation)', h('textarea', { rows: 2, value: lignesCompetences(m.competences), oninput: (e) => (m.competences = competencesDesLignes(e.target.value)) })),
+      champ('Remarques du professeur', h('textarea', { rows: 2, value: m.remarques, oninput: (e) => (m.remarques = e.target.value) })),
+      h('button', { className: 'secondaire', onclick: () => { releve.matieres.splice(i, 1); dessiner(); } }, `Retirer ${m.intitule || 'cette matière'}`)));
+    return h('div', { className: 'bulletin-relecture' },
+      h('h5', {}, 'Relis et corrige le relevé'),
+      h('p', { className: 'doux' }, 'Vérifie chaque matière avec le bulletin sous les yeux : l’agent peut mal lire. Rien n’est enregistré tant que tu n’as pas confirmé.'),
+      releve.echelle && h('p', {}, h('strong', {}, 'Échelle du bulletin : '), releve.echelle),
+      h('ol', { className: 'releve-matieres' }, lignes),
+      h('p', {}, h('button', { className: 'secondaire', onclick: () => { releve.matieres.push(matiereVide(etat.categories)); dessiner(); } }, 'Ajouter une matière')),
+      h('fieldset', { className: 'matieres-soutenir' }, h('legend', {}, 'Matières à soutenir après ce bulletin'),
+        h('p', { className: 'doux' }, 'Pré-cochées : un résultat sous le seuil du bulletin ou une compétence « Non acquis ». « Non évalué » ne compte jamais comme un échec. C’est toi qui décides.'),
+        h('div', { className: 'cases-matieres' }, etat.categories.filter((c) => c !== 'Autre').map((c) => h('label', {},
+          h('input', { type: 'checkbox', checked: soutenir.has(c), onchange: (e) => (e.target.checked ? soutenir.add(c) : soutenir.delete(c)) }), ` ${c}`)))),
+      h('p', {}, h('button', { onclick: async (e) => {
+        if (releve.matieres.some((m) => !m.intitule.trim())) { erreur.textContent = 'Chaque matière a besoin de son nom.'; return; }
+        e.target.disabled = true;
+        try { await api(url, { method: 'PUT', body: { releve, soutenir: [...soutenir] } }); brouillon = null; await charger(); }
+        catch (err) { erreur.textContent = err.message; e.target.disabled = false; }
+      } }, 'Enregistrer le bulletin'), ' ',
+      h('button', { className: 'secondaire', onclick: () => { brouillon = null; dessiner(); } }, 'Annuler')),
+      erreur);
+  };
+
+  const historique = () => (etat.bulletins.length
+    ? h('div', { className: 'bulletins-precedents' }, h('h5', {}, 'Bulletins enregistrés'), etat.bulletins.map((b) => h('details', {},
+      h('summary', {}, `Bulletin du ${new Date(b.date).toLocaleDateString('fr-BE')} · ${pluriel(b.releve.matieres.length, 'matière')}`),
+      b.releve.echelle && h('p', { className: 'doux' }, `Échelle : ${b.releve.echelle}`),
+      h('ul', {}, b.releve.matieres.map((m) => h('li', {}, h('strong', {}, m.intitule), ` (${m.categorie}) : ${texteResultat(m.resultat)}`,
+        m.competences.length > 0 && [h('br'), `Compétences : ${m.competences.map((c) => `${c.intitule}${c.appreciation ? ` (${c.appreciation})` : ''}`).join(' ; ')}`],
+        m.remarques && [h('br'), h('span', { className: 'doux' }, `« ${m.remarques} »`)]))))))
+    : h('p', { className: 'doux' }, 'Aucun bulletin enregistré pour l’instant.'));
+
+  // Bilans (#245) : un par Matière à soutenir ; un niveau sans liste d'attendus se rabat sur le bulletin, et on le dit.
+  // Les Bilans au même état sont regroupés sur une ligne ; ceux sans liste d'attendus aussi.
+  const bilans = () => {
+    if (!(etat.bilans?.length > 0)) return null;
+    const groupes = [
+      ['Bilan proposé sur son accueil', etat.bilans.filter((b) => !b.lecon)],
+      ['Bilan commencé', etat.bilans.filter((b) => b.lecon && !b.fait)],
+      ['Bilan fait, les notions ratées sont devenues ses Objectifs', etat.bilans.filter((b) => b.lecon && b.fait)],
+    ].filter(([, liste]) => liste.length);
+    const replis = etat.bilans.filter((b) => b.repli).map((b) => b.categorie);
+    return h('div', { className: 'bilans-parent' },
+      h('h5', {}, '🧭 Bilans'),
+      h('ul', {}, groupes.map(([texte, liste]) => h('li', {}, h('strong', {}, liste.map((b) => b.categorie).join(', ')), ` : ${texte}.`))),
+      replis.length > 0 && h('p', { className: 'doux' }, `Pas encore de liste d’attendus pour son niveau en ${replis.join(', ')} : le Bilan s’appuie seulement sur le bulletin.`));
+  };
+
+  const dessiner = () => {
+    const r = etat.releve?.etat;
+    zone.replaceChildren(...garder([
+      soutien(),
+      h('p', { className: 'erreur', role: 'alert' }),
+      brouillon ? relecture()
+        : r === 'en-cours' ? h('p', { role: 'status' }, 'Lecture du bulletin en cours, en général moins d’une minute. Tu peux quitter cet écran : le relevé t’attendra ici.')
+          : [r === 'echec' && h('p', { className: 'erreur', role: 'alert' }, 'Le bulletin n’a pas pu être lu (photo floue, page coupée ou format inattendu). Réessaie avec une photo plus nette, ou saisis le relevé à la main.'), depot()],
+      historique(),
+      bilans()]));
+  };
+  zone.append(h('p', { className: 'doux' }, 'Chargement du bulletin…'));
+  charger();
+  return zone;
+}
 
 // Rappel dans le calendrier du parent (#155) : le parent règle l'heure de chaque moment, puis télécharge un fichier
 // iCalendar généré par le serveur, à importer dans son propre calendrier. Sans moment choisi par l'Élève, on l'explique.
@@ -550,9 +804,8 @@ const insecables = (texte) => texte.replace(/« /g, '«\u00a0').replace(/ ([»:;
 // Accueil : chaque Leçon est une ligne du réseau, à la couleur de sa Catégorie (celle du Kit), et ses Objectifs
 // en sont les stations. L'état d'un Objectif se lit à la forme de sa station : vide (pas encore évalué), hachurée
 // (à confirmer), blanche (atteint), verte (Retenu). Le terminus « Acquis » s'allume au palier de Maîtrise Acquis.
-const cleCategorie = (categorie) => categorie.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 // La couleur de ligne d'une Catégorie, en style à poser sur ce qui la porte (carte, section, en-tête de Séance).
-const styleLigne = (categorie) => `--ligne: var(--ligne-${cleCategorie(categorie)}, var(--ligne-autre))`;
+const styleLigne = (categorie) => `--ligne: var(--ligne-${cleCategorieCarte(categorie)})`;
 const ETATS_STATION = [
   { cle: 'retenu', classe: 'retenue', libelle: 'Retenu' },
   { cle: 'atteint', classe: 'atteinte', libelle: 'atteint' },
@@ -765,9 +1018,25 @@ const blocErreur = (texte) => h('div', { className: 'bloc-erreur', role: 'alert'
 // L'accueil lit cinq choses, chacune pour son compte. Les Leçons et les Révisions sont l'essentiel : en échec, une erreur
 // avec « Réessayer » prend la place du bloc. Rythme, badges et moment sont accessoires : le bloc est omis ou dit en une phrase
 // qu'il n'a pas pu s'afficher, sans bloquer l'Élève.
+// Encart de l'accueil pour les Bilans à faire (#245) et l'Épreuve externe à venir (#248) : une carte simple en retrait,
+// comme celle du Point, qui mène à Nouvelle leçon où les Bilans attendent. Omis sans rien à dire ou en échec de lecture.
+function encartBilans(bilans, epreuves) {
+  const aFaire = (bilans ?? []).filter((b) => b.proposer).map((b) => b.categorie);
+  const e = (epreuves ?? []).find((x) => !x.retiree);
+  if (!aFaire.length && !e) return null;
+  const aFaireEpreuve = e ? e.disciplines.filter((d) => d.proposer).length : 0;
+  const t = e ? encartEpreuve(e, aFaireEpreuve > 0) : null;
+  return h('a', { className: 'carte encart-point encart-bilans', href: '#/nouvelle-lecon' },
+    h('span', { className: 'cartouche-type' }, e ? e.nom : 'Bilan'),
+    h('strong', {}, t ? t.titre : '🧭 Ton point de départ'),
+    t && h('span', { className: 'doux' }, t.detail),
+    aFaire.length > 0 && h('span', { className: 'doux' }, `${aFaire.length > 1 ? 'Des Bilans t’attendent' : 'Un Bilan t’attend'} en ${aFaire.join(', ')}.`),
+    h('span', { className: 'encart-action' }, 'Commencer →'));
+}
+
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -786,6 +1055,8 @@ async function ecranAccueil(profil) {
   montrer(
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
+    encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
+    encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),
       // Une action en retrait, sauf quand le réseau est vide : c'est alors la seule chose à faire, et le seul bouton plein.
@@ -797,7 +1068,7 @@ async function ecranAccueil(profil) {
     enTete && h('section', { className: 'categorie reprise', style: styleLigne(enTete.categorie) },
       h('h3', {}, 'Tu en étais là', h('span', { className: 'reprise-categorie' }, `· ${enTete.categorie}`)),
       carteLecon(enTete, { enTete: true, cartes, archiver: (x) => rangerLecon(profil, x) })),
-    h('div', { className: 'reseau' }, config.categories.filter((c) => parCategorie[c]).map((c) => h('section', {
+    h('div', { className: 'reseau' }, [...new Set([...config.categories, ...Object.keys(parCategorie)])].filter((c) => parCategorie[c]).map((c) => h('section', {
       className: `categorie${parCategorie[c].length > 1 ? ' etendue' : ''}`, style: styleLigne(c) },
     h('h3', {}, c),
     h('div', { className: 'lecons-grille' }, parCategorie[c].map((l) => carteLecon(l, { cartes, archiver: (x) => rangerLecon(profil, x) })))))),
@@ -875,9 +1146,7 @@ function bandeauDuJour(profil, { calendrier, rythme, revisions, moment }) {
       gains.fusees > 0 && h('span', { title: pluriel(gains.fusees, 'Fusée') }, nommer(`🚀${gains.fusees > 1 ? gains.fusees : ''}`, pluriel(gains.fusees, 'Fusée')))),
     gains.paliers.length > 0 && h('span', { className: 'gains-badges' },
       gains.paliers.map((p) => h('span', { className: 'gain-badge', title: `Badge : ${nomEtPalier(p)}` }, pastilleBadge(p)))));
-  const objectif = o.atteint
-    ? h('strong', {}, 'Objectif du jour atteint')
-    : h('strong', {}, `Objectif du jour : ${o.revisions}/${o.revisionsVisees} révisions ou ${pluriel(o.pagesVisees, 'page')}`);
+  const objectif = h('strong', {}, libelleObjectif(o)); // en activité ou en minutes (#243)
   return h('section', { className: 'bandeau-jour' },
     h('div', { className: 'bandeau-gauche' },
       h('div', { className: 'bandeau-titre' },
@@ -893,8 +1162,7 @@ function bandeauDuJour(profil, { calendrier, rythme, revisions, moment }) {
           : h('p', { className: 'serie-ligne vide' }, 'Chaque jour un peu, c’est comme ça qu’on retient'),
         serieDeJours.jokersUtilises > 0 && h('p', { className: 'serie-joker' }, `🛡️ ${serieDeJours.jokersUtilises > 1 ? 'Des jokers ont' : 'Un joker a'} protégé ta série pendant ta pause.`),
         // Réparation proposée le jour du retour, sans reproche : deux fois l'Objectif du jour, et la série d'avant reprend.
-        reparation && h('p', { className: 'reparation' },
-          `🩹 Ta série peut reprendre : aujourd’hui, fais deux fois l’Objectif du jour (${reparation.revisions}/${reparation.revisionsVisees} révisions ou ${reparation.pages}/${pluriel(reparation.pagesVisees, 'page')}) et hier sera réparé.`)),
+        reparation && h('p', { className: 'reparation' }, libelleReparation(reparation))),
       h('a', { className: 'bandeau-lien', href: '#/badges' }, 'Mon calendrier et mes badges')),
     h('div', { className: 'bandeau-cote' },
       h('div', { className: `objectif-du-jour${o.atteint ? ' atteint' : ''}` }, objectif, gainsAujourdhui,
@@ -1376,6 +1644,8 @@ function recapitulatifSemaine(profil, recap) {
 // le rendu du quiz du Kit, sans le prof. Chaque réponse part au serveur, qui la corrige lui-même et la journalise.
 // À la fin des Questions dues, un message le dit, et l'Élève peut continuer avec des Questions pas encore dues.
 async function ecranRevisions(profil) {
+  const suivi = suivreTempsActif(profil);
+  quitterEcran = () => suivi.arreter();
   montrer(h('p', {}, retourAccueil()), h('h2', {}, '🧠 Mes révisions du jour'),
     revisionsDuJour(profil, { fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
 }
@@ -1393,6 +1663,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
   const annonces = (recompenses) => [
     ...[
       recompenses?.etoile && '⭐ Nouvelle Étoile : Révision du jour terminée !',
+      recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // seulement en fin de série (#243)
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
@@ -1569,7 +1840,7 @@ function ecranNouvelleLecon(profil) {
     const retour = touche;
     const revenir = () => { activer(true); rendreFocus(retour); };
     activer(false);
-    if (!cadrages.has(demarrage.cle)) {
+    if (!demarrage.sansCadrage && !cadrages.has(demarrage.cle)) { // un Bilan (#245) n'a pas de Cadrage
       const reponses = await cadrer(demarrage.mode, demarrage.sujet);
       if (!reponses) return revenir(); // Cadrage annulé : l'Élève revient où il était, rien n'est envoyé
       cadrages.set(demarrage.cle, reponses);
@@ -1617,8 +1888,10 @@ function ecranNouvelleLecon(profil) {
   // Les anciennes Propositions restent affichées et cliquables pendant qu'on en prépare de nouvelles.
   const afficherPropositions = async () => {
     clearTimeout(minuteur);
-    let etat, propositions;
+    let etat, propositions, bilans, epreuves;
     try { ({ etat, propositions } = await api(`eleves/${profil.slug}/propositions`)); } catch { etat = ECHEC_LECTURE; propositions = []; }
+    try { bilans = (await api(`eleves/${profil.slug}/bilans`)).filter((b) => b.proposer); } catch { bilans = []; }
+    try { epreuves = (await api(`eleves/${profil.slug}/epreuves`)).filter((e) => !e.retiree); } catch { epreuves = []; }
     if (!actif) return;
     if (etat === 'en préparation') minuteur = setTimeout(afficherPropositions, 3000);
     // Chaque Proposition porte la puce de sa Catégorie et dit son type en mots, dans une cartouche de signalétique :
@@ -1641,6 +1914,39 @@ function ecranNouvelleLecon(profil) {
       if (p.accroche) carte.setAttribute('aria-describedby', id('accroche'));
       return carte;
     });
+    // Bilans proposés (#245) : un par Matière à soutenir qui n'en a pas encore, sans Cadrage, avant les idées.
+    const cartesBilan = bilans.map(({ categorie }, i) => {
+      const t = { ...texteBilan(categorie), categorie };
+      const id = (partie) => `bilan-${i}-${partie}`;
+      const cle = `bilan:${categorie}`;
+      const carte = h('button', { className: 'carte proposition bilan', style: styleLigne(categorie), disabled: boutons[0].disabled,
+        onclick: () => demarrer({ cle, mode: 'libre', sansCadrage: true, envoi: async () => ({ bilan: categorie }), sujet: t.titre, categorie }) },
+        h('span', { className: 'proposition-tete' }, h('span', { className: 'cartouche-type', id: id('type') }, t.cartouche)),
+        h('strong', { className: 'proposition-titre', id: id('titre') }, t.titre),
+        h('span', { className: 'proposition-categorie' }, t.categorie),
+        h('span', { className: 'accroche', id: id('accroche') }, t.accroche));
+      carte.setAttribute('aria-labelledby', `${id('titre')} ${id('type')}`);
+      carte.setAttribute('aria-describedby', id('accroche'));
+      carte.dataset.cle = cle;
+      return carte;
+    });
+    // Bilans d'Épreuve externe (#248) : un par discipline dont la Leçon n'est pas encore ouverte ; sa date de contrôle
+    // est celle de l'épreuve de la discipline.
+    const cartesEpreuve = epreuves.flatMap((e) => e.disciplines.filter((d) => d.proposer).map((d, i) => {
+      const t = { ...texteBilanEpreuve(e, d), categorie: d.categorie };
+      const id = (partie) => `epreuve-${e.id}-${i}-${partie}`;
+      const cle = `epreuve:${e.id}:${d.categorie}`;
+      const carte = h('button', { className: 'carte proposition bilan', style: styleLigne(d.categorie), disabled: boutons[0].disabled,
+        onclick: () => demarrer({ cle, mode: 'libre', sansCadrage: true, envoi: async () => ({ bilan: d.categorie, epreuve: e.id }), sujet: t.titre, categorie: d.categorie }) },
+        h('span', { className: 'proposition-tete' }, h('span', { className: 'cartouche-type', id: id('type') }, t.cartouche)),
+        h('strong', { className: 'proposition-titre', id: id('titre') }, t.titre),
+        h('span', { className: 'proposition-categorie' }, t.categorie),
+        h('span', { className: 'accroche', id: id('accroche') }, t.accroche));
+      carte.setAttribute('aria-labelledby', `${id('titre')} ${id('type')}`);
+      carte.setAttribute('aria-describedby', id('accroche'));
+      carte.dataset.cle = cle;
+      return carte;
+    }));
     const autresIdees = h('button', { className: 'secondaire', disabled: boutons[0].disabled, onclick: async () => {
       autresIdees.disabled = true;
       // Un refus (génération déjà en cours) revient au même : on attend les Propositions qui se préparent.
@@ -1651,8 +1957,12 @@ function ecranNouvelleLecon(profil) {
     const section = sectionIdees({ etat, nombreCartes: cartes.length });
     if (etatIdees.textContent !== (section.texte ?? '')) etatIdees.textContent = section.texte ?? '';
     etatIdees.hidden = !section.texte;
-    boutonsIdees = section.autresIdees ? [...cartes, autresIdees] : cartes;
+    boutonsIdees = [...cartesEpreuve, ...cartesBilan, ...(section.autresIdees ? [...cartes, autresIdees] : cartes)];
     idees.replaceChildren(...garder([
+      ...epreuves.flatMap((e) => [h('h2', { tabIndex: -1 }, `🎓 ${e.nom}`), h('p', { className: 'annonce-epreuve' }, annonceEpreuve(e))]),
+      cartesEpreuve.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesEpreuve.length) }, cartesEpreuve),
+      cartesBilan.length > 0 && h('h2', { tabIndex: -1 }, '🧭 Ton point de départ'),
+      cartesBilan.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartesBilan.length) }, cartesBilan),
       h('h2', { tabIndex: -1 }, '🎲 Des idées pour toi'),
       cartes.length > 0 && h('div', { className: 'propositions', style: colonnesGrille(cartes.length) }, cartes),
       etatIdees,
@@ -1757,6 +2067,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     revisions.style.display = '';
   };
   let pagesAffichees, iframe;
+  // Temps actif (#243) : pas pour le parent qui ouvre la Leçon en aperçu.
+  const suivi = apercu ? null : suivreTempsActif(profil);
 
   // Ma fiche : les documents de référence de la Leçon, dans leur propre calque. La Page de leçon n'est jamais
   // rechargée : son iframe reste en place dessous, avec son quiz en cours.
@@ -1802,6 +2114,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     choix.value = lecon.pages.includes(pageDemandee) ? pageDemandee : lecon.pages.at(-1);
     pageDemandee = null; // seulement à l'ouverture : une nouvelle page du prof s'affiche ensuite comme d'habitude
     iframe = h('iframe', { src: url(choix.value), title: 'Leçon' });
+    suivi?.suivreCadre(iframe); // les gestes dans la page et son quiz comptent comme temps actif (#243)
     panneau.replaceChildren(choix, iframe);
   };
 
@@ -1902,7 +2215,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   window.addEventListener('message', recevoirSignalement);
   window.addEventListener('message', recevoirPrediction);
   window.addEventListener('message', recevoirScore);
-  quitterEcran = () => { window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
+  quitterEcran = () => { suivi?.arreter(); window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
 
   afficherEntete();
   afficher();
@@ -1944,7 +2257,7 @@ function indicateurAttente() {
 }
 function retirerAttente() {
   zoneEtat.textContent = '';
-  app.querySelector('.attente-chargement')?.remove();
+  app.querySelector('.attente-chargement:not(.attente-point)')?.remove();
 }
 
 async function afficherEcran() {
@@ -1964,6 +2277,7 @@ async function afficherEcran() {
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil);
   if (page === 'badges') return await ecranBadges(profil);
+  if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
   return await ecranAccueil(profil);
 }
 

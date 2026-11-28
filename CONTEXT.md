@@ -12,7 +12,7 @@ _Avoid_: utilisateur, compte (sauf pour parler de la création d'un Élève)
 Nom choisi par l'Élève pour se reconnaître au démarrage.
 
 **Profil**:
-Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut), **Modèle** et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent.
+Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut), **Modèle** et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent. Le parent y choisit aussi comment se mesure l'**Objectif du jour** : en activité (par défaut, et pour tout Profil existant) ou en minutes de **Temps actif** (10, 15, 20 ou 30 ; 15 par défaut dans ce mode).
 
 **Lecture à voix haute**:
 Réglage du Profil, coupé par défaut : un bouton « 🔊 » lit le texte d'une Page de leçon et chaque question (du quiz ou des Révisions du jour) avec une voix de l'appareil, française si elle existe ; le même bouton arrête la lecture. Aucun texte ne sort de l'appareil.
@@ -29,10 +29,38 @@ _Avoid_: niveau tout court (confusion avec Niveau de Leçon)
 Dossier propre à un Élève, qui contient son Profil, toutes ses Leçons et ses Badges. Cloisonné : l'agent n'accède jamais à l'Espace personnel d'un autre Élève.
 
 **Vue parent**:
-Écran d'un Élève destiné au parent, ouvert depuis le Profil (jamais depuis l'accueil de l'Élève, sans mot de passe) : Révisions du jour et quiz faits ces 7 derniers jours, Objectifs Retenus, Objectifs fragiles (atteints mais pas encore Retenus), Questions fragiles (moins de 80 % de chances de s'en souvenir aujourd'hui), contrôles à venir avec leur préparation (Maîtrise, Questions dues), Badges récents et total d'Étoiles et de Fusées, Coût des Leçons, **Questions signalées** (avec « Rétablir »), **Questions suspectes** (avec « Signaler ») et une rubrique **Cartes** : les cartes de ligne de l'Élève, Leçon supprimée comprise, retournées ou non (face cachée, retournée, en composition, scène générique), chacune avec sa galerie de **Versions de carte** et « Utiliser celle-ci » ; puis les cartes de Badge (une par Famille et par badge surprise), montrées à chaque Palier, **y compris les badges surprise pas encore trouvés** (rien n'y reste caché au parent, l'Élève ne les voit pas). Agrégée par l'appli à partir des données existantes, sans tour de l'agent.
+Écran d'un Élève destiné au parent, ouvert depuis le Profil (jamais depuis l'accueil de l'Élève, sans mot de passe) : Révisions du jour et quiz faits ces 7 derniers jours, Objectifs Retenus, Objectifs fragiles (atteints mais pas encore Retenus), Questions fragiles (moins de 80 % de chances de s'en souvenir aujourd'hui), contrôles à venir avec leur préparation (Maîtrise, Questions dues), Badges récents et total d'Étoiles et de Fusées, Coût des Leçons, **Questions signalées** (avec « Rétablir »), **Questions suspectes** (avec « Signaler ») et une rubrique **Cartes** : les cartes de ligne de l'Élève, Leçon supprimée comprise, retournées ou non (face cachée, retournée, en composition, scène générique), chacune avec sa galerie de **Versions de carte** et « Utiliser celle-ci » ; puis les cartes de Badge (une par Famille et par badge surprise), montrées à chaque Palier, **y compris les badges surprise pas encore trouvés** (rien n'y reste caché au parent, l'Élève ne les voit pas). Une rubrique **Matières à soutenir : semaine par semaine** montre, pour chacune, le dernier Bulletin et ses compétences en échec en tête, puis semaine par semaine la notion vue au Point de la semaine et son score, les notions encore fragiles, les interros corrigées photographiées (Leçons de révision faites à partir d'un Document source) avec leurs erreurs au premier quiz, et ses Leçons par chapitre (Maîtrise, contrôle à venir) ; un repère s'affiche quand son Point est raté (sous 80 %) **deux semaines de suite**. Ni comparaison avec d'autres élèves, ni note inventée. Agrégée par l'appli à partir des données existantes, sans tour de l'agent.
+
+**Bulletin**:
+Photo ou PDF du bulletin scolaire d'un Élève, déposé par le parent dans la Vue parent (primaire comme secondaire). Un tour de l'agent, en arrière-plan, en tire un relevé par matière : intitulé tel qu'écrit, Catégorie, résultat sous sa forme d'origine (points, appréciation comme « Acquis », « En cours d'acquisition », « Non acquis », « Non évalué », lettre ou couleur, jamais converti), compétences en échec et remarques des professeurs. Le parent relit et corrige ce relevé avant de l'enregistrer ; s'il est illisible, il le saisit à la main. Chaque Bulletin enregistré est gardé, daté ; un nouveau ne l'efface pas.
+_Avoid_: notes, carnet
+
+**Matière à soutenir**:
+Catégorie marquée par le parent pour un soutien en plus. Un Bulletin enregistré les met à jour : l'appli propose celles dont le résultat est sous le seuil de réussite du bulletin, ou dont une compétence est « Non acquis » (jamais « Non évalué ») ; le parent décide, et peut aussi les cocher ou décocher à la main dans la Vue parent.
+
+**Matière à surveiller**:
+Alerte de la Vue parent sur une matière qui n'est pas une Matière à soutenir : sur les 3 dernières semaines, au moins 6 réponses et moins de 60 % de réussite, toutes sources confondues (Point de la semaine, rétention, questions de veille, interros photographiées). Elle donne la raison en clair et propose « Passer en Matière à soutenir » ; rien ne bascule sans le parent. « Ignorer » la masque jusqu'à une nouvelle erreur. Seuils dans `lib/veille.js`.
+
+**Chapitre en difficulté**:
+Même règle que la Matière à surveiller, appliquée à chaque Leçon de chapitre d'une Matière à soutenir, avec un lien vers la Leçon.
+
+**Question de veille**:
+Question posée au Point de la semaine sur la notion d'une matière non soutenue : 1 question, 2 de plus après une erreur, et parfois une question de rétention sur la notion de la semaine précédente (une ou deux matières à tour de rôle). Elle entre dans la Banque de Questions de la Leçon du chapitre et revient en Révision du jour, au plus 2 par série. Elle compte comme les autres ; rien n'indique à l'Élève qu'elle sert de veille. Les matières qui ne tiennent pas dans les 10 minutes du Point passent à la semaine suivante, les moins récemment sondées d'abord.
+
+**Bilan**:
+Leçon libre sans Document source ni Cadrage, proposée sur l'accueil de l'Élève pour chaque Matière à soutenir qui n'en a pas encore. Son premier quiz pose une question par **attendu** : ceux du Niveau de scolarité d'avant (prérequis) puis ceux du sien, plus les compétences en échec du dernier Bulletin ; un Élève de S1 commence donc par la fin du primaire. Les attendus ratés deviennent ses Objectifs ; ses Questions entrent dans les Révisions du jour comme les autres. Pour chaque notion ratée, une page part d'un exemple résolu puis d'exercices gradués. Les attendus sont rangés dans le dépôt (`attendus/<niveau>/<matière>.json`), chacun avec sa source (référentiels du tronc commun pour la primaire à la S3) ; remplis d'abord pour la 6e primaire et la S1, en français et en mathématiques. Un niveau sans liste se rabat sur le relevé du Bulletin seul, et la Vue parent le dit.
+_Avoid_: test de niveau, évaluation, examen
+
+**Point de la semaine**:
+Une fois par semaine (du lundi au dimanche), un seul point pour toutes les matières : l'Élève photographie son **journal de classe** (une ou deux pages), l'agent repère par matière le chapitre vu et l'Élève le confirme en un geste (✔️, ✏️ corriger, ✖️ rien vu). Une écriture illisible est demandée, jamais devinée ; sans photo, il choisit parmi des Réponses proposées tirées des attendus de son niveau. Seules les **Matières à soutenir** reçoivent 3 ou 4 questions, posées dans la Leçon du chapitre (ouverte pour une notion nouvelle, complétée pour un chapitre qui continue ; au moindre doute entre deux Leçons, l'Élève choisit) ; les autres matières sont notées sans questions. Le score sert de signal, pas l'avis de l'Élève ; les questions ratées entrent dans les Révisions du jour. Chaque Point est enregistré par semaine et par matière, avec la Leçon liée, pour la Vue parent. Un Point manqué reste proposé jusqu'à la fin de la semaine, sans rappel ni reproche. La photo du journal reste dans l'espace de l'Élève, comme un Document source.
+_Avoid_: interro, contrôle hebdomadaire
+
+**Épreuve externe**:
+Épreuve certificative commune, aux dates fixées par la FWB (le CEB de 6e primaire d'abord ; le CE1D et les épreuves du tronc commun ensuite). Une session par fichier daté (`epreuves/<id>.json` : jours, disciplines, seuils de réussite, date des résultats, source), mis à jour chaque année sans toucher au code. Pour un Élève du bon Niveau de scolarité, l'appli la montre comme contrôle à venir et propose sur l'accueil une Leçon **Bilan** par discipline, dont la date de contrôle est le jour de l'épreuve de cette discipline (le premier jour tant que la répartition n'est pas publiée) : ses Questions passent donc en premier dans les Révisions du jour à l'approche de l'épreuve. La Vue parent montre la préparation de chaque discipline et la règle de réussite, que l'Élève ne voit pas ; le parent peut retirer l'épreuve, et la remettre. Changer de niveau la fait disparaître ; une session passée laisse la place à la suivante.
+_Avoid_: examen, CEB (pour la notion générale)
 
 **Leçon**:
-Unité d'apprentissage d'un Élève sur un sujet précis. Correspond à un workspace du skill `teach` (mission, leçons HTML, fiches, traces d'apprentissage). Appartient à une seule **Catégorie**.
+Unité d'apprentissage d'un Élève sur un sujet précis : **un chapitre ou une notion par Leçon** (« Fractions », « Le présent en néerlandais »), jamais une seule Leçon pour toute une matière, pour que la Maîtrise, les contrôles et les Cartes de ligne restent par chapitre. Correspond à un workspace du skill `teach` (mission, leçons HTML, fiches, traces d'apprentissage). Appartient à une seule **Catégorie**.
 _Avoid_: cours, chapitre
 
 **Catégorie**:
@@ -146,7 +174,11 @@ Série courte (10 Questions au plus) de Questions dont la révision est due ou e
 _Avoid_: Réviser (retravailler une Leçon avec le prof), séance de révision, répétition
 
 **Objectif du jour**:
-Petit but quotidien montré sur l'accueil : 5 réponses en Révision du jour ou une Page de leçon terminée (quiz fait, hors Pré-test), en jour local. Calculé par l'appli à partir de l'historique de l'Élève.
+Petit but quotidien montré sur l'accueil, en jour local, mesuré selon le Profil : en activité, 5 réponses en Révision du jour ou une Page de leçon terminée (quiz fait, hors Pré-test) ; en minutes, 10, 15, 20 ou 30 minutes de **Temps actif**. Un seul Objectif du jour quel que soit le mode : Série de jours, Jokers, réparation (deux fois l'Objectif) et Badge 📅 Régulier le lisent dans le mode choisi. Atteint, il est annoncé (« Objectif du jour atteint ») seulement à la fin d'une Page de leçon (Retour de quiz) ou d'une Révision du jour, jamais au milieu, et rapporte une Étoile, au plus une par jour (événement daté `objectif-atteint`) ; rien n'est bloqué, l'Élève continue s'il le veut. Calculé par l'appli à partir de l'historique de l'Élève.
+
+**Temps actif**:
+Temps passé sur une Page de leçon, un quiz ou une Révision du jour, mesuré par l'appli d'après les gestes de l'Élève (toucher, touche, défilement, réponse) : une pause de plus de 2 minutes sans geste n'est pas comptée, un onglet laissé ouvert non plus. Enregistré dans l'Espace personnel, par jour local (événements datés `temps-actif`), une séance à cheval sur minuit étant partagée entre les deux jours.
+_Avoid_: temps d'écran, temps de connexion
 _Avoid_: Objectif tout court (un Objectif appartient à une Leçon), quota, devoir
 
 **Jour travaillé**:
@@ -209,7 +241,7 @@ Avancée de l'Élève dans une Leçon libre : nombre d'Objectifs atteints plus u
 _Avoid_: niveau tout court (confusion avec Niveau de scolarité), étape
 
 **Étoiles**:
-Récompenses de l'effort, acquises pour toujours et indépendantes de la Maîtrise, gagnées de trois façons. Une Leçon de révision en a trois : une pour un quiz ordinaire réussi (80 % ou plus), une pour son premier Dépassement réussi, une pour un Défi réussi (la Leçon terminée). Une Leçon libre en rapporte une par Page de leçon dont le quiz est réussi (80 % ou plus), sans maximum. Une Révision du jour menée jusqu'au bout en rapporte une, au plus une par jour ; celle-ci appartient à l'Élève, pas à une Leçon. Jamais pour le Pré-test, ni pour Réviser une Leçon libre.
+Récompenses de l'effort, acquises pour toujours et indépendantes de la Maîtrise, gagnées de trois façons. Une Leçon de révision en a trois : une pour un quiz ordinaire réussi (80 % ou plus), une pour son premier Dépassement réussi, une pour un Défi réussi (la Leçon terminée). Une Leçon libre en rapporte une par Page de leçon dont le quiz est réussi (80 % ou plus), sans maximum. Une Révision du jour menée jusqu'au bout en rapporte une, au plus une par jour ; l'**Objectif du jour** atteint en rapporte une aussi, au plus une par jour, dans ses deux modes, qui s'ajoute à celle de la Révision du jour (dépasser l'objectif ne rapporte rien de plus). Ces deux-là appartiennent à l'Élève, pas à une Leçon. Jamais pour le Pré-test, ni pour Réviser une Leçon libre.
 
 **Fusée**:
 Récompense d'un Dépassement réussi (🚀) : sa question bonus réussie, ou 2 questions bonus sur les anciennes pages qui en ont 2 ou 3. Une au plus par Page de leçon, en Leçon libre comme en Leçon de révision, acquise pour toujours. Refaire le quiz d'une même page n'en rapporte pas une deuxième. Jamais pour le Pré-test, ni pour Réviser une Leçon libre (les nouvelles pages créées en Révisant une Leçon de révision en rapportent).

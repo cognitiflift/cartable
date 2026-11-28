@@ -142,6 +142,23 @@ test('Modèle : un Élève existant sans ce champ garde Haiku, le Modèle par d�
   assert.equal((await store.lireEleve('zoe')).modele, 'haiku');
 });
 
+test('Objectif du jour (#243) : en activité par défaut, en minutes (10, 15, 20 ou 30) au choix, sans toucher au reste du Profil', async () => {
+  const neuf = await store.creerEleve({ pseudo: 'Léo', age: 9, niveau: 'Primaire 4' });
+  assert.deepEqual([neuf.objectifMode, neuf.objectifMinutes], ['activite', 15]);
+  const profil = await store.modifierProfil('zoe', { objectifMode: 'minutes', objectifMinutes: '20' });
+  assert.deepEqual([profil.objectifMode, profil.objectifMinutes, profil.age], ['minutes', 20, 10]);
+  assert.equal((await store.modifierProfil('zoe', { age: 11 })).objectifMinutes, 20);
+  await assert.rejects(store.modifierProfil('zoe', { objectifMode: 'pages' }), { status: 400, message: /Objectif du jour/ });
+  for (const invalide of [5, 25, 'quinze']) await assert.rejects(store.modifierProfil('zoe', { objectifMinutes: invalide }), { status: 400, message: /Objectif du jour/ });
+});
+
+test('Objectif du jour : un Élève existant sans ce réglage s\'ouvre en mode activité', async () => {
+  const fichier = path.join(dossier, 'zoe', 'profil.json');
+  const { objectifMode, objectifMinutes, ...ancien } = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  await fs.writeFile(fichier, JSON.stringify(ancien));
+  assert.deepEqual([(await store.lireEleve('zoe')).objectifMode, (await store.lireEleve('zoe')).objectifMinutes], ['activite', 15]);
+});
+
 test('Propositions : lecture coupée au nombre de l\'Élève, marque « au programme » lue en booléen', async () => {
   const propositions = ['A', 'B', 'C', 'D', 'E'].map((titre, i) => ({ titre, categorie: 'Sciences', accroche: '', type: 'original', auProgramme: [true, 'oui', undefined, false, true][i] }));
   await store.ecrirePropositions('zoe', propositions);

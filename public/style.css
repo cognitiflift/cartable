@@ -23,7 +23,7 @@
   --rouge:#b42318; --orange:#a8530b; --vert:#15803d;
   --palier-bronze:#9a5a24; --palier-argent:#6b7684; --palier-or:#9a7206; --palier-diamant:#1f7fb3; --palier-unique:#8e44ad;
   --ligne-francais:#c2410c; --ligne-mathematiques:#2f6fed; --ligne-sciences:#0f8a6a; --ligne-histoire:#8a5a14;
-  --ligne-geographie:#0e7490; --ligne-langues:#9333ea; --ligne-arts:#db2777; --ligne-numerique:#4f2fd0; --ligne-autre:#4b5563;
+  --ligne-geographie:#0e7490; --ligne-langues:#9333ea; --ligne-arts:#db2777; --ligne-numerique:#4f2fd0; --ligne-eps:#dc2626; --ligne-philo:#4d7c0f; --ligne-autre:#4b5563;
   --espacement-lettres:.12em; --espacement-mots:.16em;
   --ombre-carte:0 1px 2px rgb(var(--ombre) / .06), 0 6px 18px rgb(var(--ombre) / .05); --ombre-bandeau:0 2px 10px rgb(var(--ombre) / .05);
   color-scheme:light dark; interpolate-size:allow-keywords;
@@ -35,7 +35,7 @@
   --rouge:#f58b8b; --orange:#f5b14c; --vert:#5ad98a;
   --palier-bronze:#d99a62; --palier-argent:#b6c0cb; --palier-or:#e8c04a; --palier-diamant:#6cc4ef; --palier-unique:#c792e6;
   --ligne-francais:#fb923c; --ligne-mathematiques:#7aa2ff; --ligne-sciences:#34d399; --ligne-histoire:#e0a75e;
-  --ligne-geographie:#38bdf8; --ligne-langues:#c084fc; --ligne-arts:#f472b6; --ligne-numerique:#8e7cbf; --ligne-autre:#9ca3af;
+  --ligne-geographie:#38bdf8; --ligne-langues:#c084fc; --ligne-arts:#f472b6; --ligne-numerique:#8e7cbf; --ligne-eps:#f87171; --ligne-philo:#a3e635; --ligne-autre:#9ca3af;
   --espacement-lettres:.12em; --espacement-mots:.16em;
 } }
 * { box-sizing: border-box; }
@@ -74,6 +74,13 @@ button:disabled { opacity:.5; cursor:wait; }
 button.carte:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .carte small { color:var(--doux); display:block; }
 form.colonne { display:flex; flex-direction:column; gap:.8rem; max-width:360px; }
+form.colonne .erreur:empty { display:none; } /* pas de vide entre « Enregistrer » et le réglage du carillon (#242) */
+.reglage-carillon { margin-top:1rem; }
+/* Réglage de l'Objectif du jour dans le Profil (#243) : deux modes, l'un sous l'autre, et une aide en petit. */
+.reglage-objectif { display:flex; flex-direction:column; gap:.5rem; margin:0; padding:.7rem .9rem; border:1px solid var(--bord); border-radius:12px; }
+.reglage-objectif legend { padding:0 .3rem; font-weight:600; }
+.reglage-objectif select:disabled { color:var(--doux); background:var(--carte); border-style:dashed; cursor:not-allowed; }
+.reglage-objectif small { color:var(--doux); line-height:1.4; }
 .erreur { color:var(--rouge); min-height:1.5em; }
 
 /* Accueil, bandeau du jour (#192) : le salut, la série, l'Objectif du jour et ses gains, les Révisions du jour. Un jour
@@ -363,6 +370,10 @@ button.supprimer-lecon:hover { background:none; color:var(--rouge); }
 .bloc-parent h3 { margin:1rem 0 .3rem; font:800 1.45rem/1.1 var(--police-titre); letter-spacing:-.01em; }
 .bloc-parent .vue-parent { margin:.5rem 0; padding-top:.9rem; border-top:1px dashed var(--bord); }
 .bloc-parent h4 { margin:0 0 .5rem; font:700 17px/1.3 var(--police-titre); }
+/* Sous-titres d'une section (Bilans, Bulletins enregistrés, alertes, tendance) : h5 au niveau du corps, voix Overpass. */
+.bloc-parent h5 { margin:.8rem 0 .4rem; font:700 17px/1.3 var(--police-titre); }
+.bloc-parent :is(.alerte-veille, .tendance-matiere) h5 { margin-top:0; }
+.bloc-parent .erreur:empty { display:none; }
 .bloc-parent ul { margin:.3rem 0; padding-left:1.2rem; }
 .bloc-parent ul ul { margin:.1rem 0 .3rem; }
 .lien-lecon { display:inline-block; min-height:1.5rem; line-height:1.5rem; color:var(--accent); font-weight:600; }
@@ -448,6 +459,39 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 /* Cibles tactiles de la Vue parent (#167) : liens de Leçon, listes et champs à au moins 2.75rem, sans changer la grille. */
 .vue-parent a { display:inline-flex; align-items:center; min-height:2.75rem; }
 .vue-parent :is(select, input, summary) { min-height:2.75rem; }
+/* Bulletin et Matières à soutenir (#244) : cases en grille souple, relevé par matière en cartes simples (filet bord). */
+.matieres-soutenir { margin:.6rem 0; padding:.6rem .9rem; border:1px solid var(--bord); border-radius:14px; }
+.matieres-soutenir legend { font-weight:700; padding:0 .3rem; }
+.cases-matieres { display:grid; grid-template-columns:repeat(auto-fill, minmax(13rem, 1fr)); gap:.2rem 1rem; }
+.cases-matieres label { display:flex; align-items:center; gap:.4rem; min-height:2.75rem; }
+/* Champs fichier (#242) : le champ natif visuellement caché (toujours au clavier), son étiquette en bouton secondaire. */
+.champ-fichier { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+.bouton-fichier { display:inline-flex; align-items:center; max-width:100%; min-height:2.75rem; margin:.2rem 0; padding:.5rem .8rem; border:1px solid var(--bord); border-radius:10px; background:var(--carte); color:var(--texte); font-weight:600; cursor:pointer; }
+.bouton-fichier:hover { background:color-mix(in srgb, var(--texte) 6%, var(--carte)); }
+.champ-fichier:focus-visible + .bouton-fichier { outline:3px solid var(--accent); outline-offset:2px; }
+.noms-fichiers { display:block; overflow-wrap:anywhere; }
+@media (max-width: 480px) { .cases-matieres { grid-template-columns:1fr 1fr; gap:0 .6rem; } .matieres-soutenir { padding:.5rem .7rem; } }
+.releve-matieres { display:grid; gap:.8rem; margin:.6rem 0; padding-left:1.4rem; }
+.matiere-releve { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
+.matiere-releve-tete { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
+.champ-bulletin { display:flex; flex-direction:column; gap:.2rem; margin:.3rem 0; flex:1 1 10rem; }
+.champ-bulletin span { font-weight:600; }
+.champ-bulletin textarea { width:100%; font:inherit; }
+.bulletins-precedents details { margin:.3rem 0; }
+/* Point de la semaine (#246) : encart d'accueil en carte simple ; une ligne par matière, pastille de la couleur de sa ligne ;
+   gestes ✔️ ✏️ ✖️ en boutons secondaires de 2.75rem, le geste choisi bordé d'accent. */
+.encart-point { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; margin:1rem 0 0; min-height:2.75rem; text-decoration:none; color:var(--texte); }
+.encart-action { margin-top:.2rem; color:var(--accent); font-weight:800; text-decoration:underline; text-underline-offset:3px; }
+.encart-point:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
+.point-matieres { display:grid; gap:.7rem; margin:.8rem 0; padding:0; list-style:none; }
+.point-matiere { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
+.point-matiere > strong:first-child::before, .point-matiere-tete strong::before, .point-choix legend::before { content:""; display:inline-block; width:.75rem; height:.75rem; margin-right:.45rem; border-radius:50%; background:var(--ligne); }
+.point-matiere p { margin:.3rem 0; }
+.point-gestes, .point-proposees, .point-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0; }
+.point-gestes button, .point-proposees button, .point-actions button { min-height:2.75rem; }
+.point-gestes button[aria-pressed=true], .point-proposees button[aria-pressed=true] { border:2px solid var(--accent); }
+.champ-point { display:flex; flex-direction:column; gap:.2rem; margin:.4rem 0; }
+.point-choix fieldset { margin:.6rem 0; }
 /* Rubrique « Cartes » de la Vue parent (#236) : une grille de cartes (version active), la galerie des versions sous chacune. */
 .bloc-parent .cartes-parent, .bloc-parent .versions-carte { display:grid; gap:1.2rem 1rem; margin:.6rem 0; padding:0; list-style:none; }
 .bloc-parent .cartes-parent { grid-template-columns:repeat(auto-fill, minmax(9rem, 1fr)); align-items:start; }
@@ -691,3 +735,19 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .cartes-gain ul { display:flex; flex-wrap:wrap; gap:.6rem; margin:0; padding:0; list-style:none; }
 .cartes-gain li { width:4.5rem; }
 .cartes-gain .cl-medaillon { width:2.4rem; height:2.4rem; font-size:1.3rem; }
+
+/* Tendance des Matières à soutenir (#247) : une carte par matière, trait du haut à la couleur de sa ligne. */
+.tendance-parent { display:grid; gap:1rem; }
+.tendance-matiere { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
+.repere-deux-semaines { color:var(--texte); margin:.25rem 0 .5rem; }
+.repere-deux-semaines strong { color:var(--rouge); }
+.tendance-bulletin .resultat { font-weight:700; white-space:nowrap; }
+/* Semaines de la tendance : petite table à deux colonnes, la semaine à gauche, la notion et le score à droite. */
+.tendance-semaines { display:grid; grid-template-columns:max-content 1fr; gap:.35rem .8rem; margin:.5rem 0; }
+.tendance-semaines dt { font-weight:700; }
+.tendance-semaines dd { margin:0; }
+/* Alertes de veille (#250) : une carte par alerte, au liseré de la Catégorie, comme la tendance. */
+.alertes-parent { display:grid; gap:.75rem; }
+.alerte-veille { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
+.alerte-veille p { margin:0 0 .6rem; }
+.alerte-actions { display:flex; flex-wrap:wrap; gap:.5rem; }

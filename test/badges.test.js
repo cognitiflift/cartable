@@ -25,6 +25,19 @@ test('📅 Régulier : jours où l\'Objectif du jour est atteint, Palier daté d
   assert.equal(regulier.emoji, '📅');
 });
 
+test('📅 Régulier en mode minutes (#243) : compte les jours où le temps actif atteint l\'Objectif du jour', () => {
+  const faits = jours('2026-10-01', 3);
+  const evenements = faits.map((jour) => ({ type: 'temps-actif', date: iso(jour), jour, secondes: 20 * 60 }));
+  // Une page faite le 5 ne compte plus en mode minutes ; 20 minutes ne suffisent pas pour un objectif de 30.
+  const lecons = [lecon({ scores: pagesFaites(['2026-10-05']) })];
+  const enMinutes = (minutes) => badge(calculerBadges({ lecons, evenements, maintenant: a('2026-10-20'), objectif: { mode: 'minutes', minutes } }), 'regulier');
+  assert.equal(enMinutes(15).compte, 3);
+  assert.deepEqual(enMinutes(15).paliers, [{ palier: 'bronze', jour: '2026-10-03' }]);
+  assert.equal(enMinutes(30).compte, 0);
+  // Le même historique en activité : seule la page compte.
+  assert.equal(badge(calculerBadges({ lecons, evenements, maintenant: a('2026-10-20') }), 'regulier').compte, 1);
+});
+
 test('🏆 Jusqu\'au bout : Leçons terminées (Défi réussi), datées de leur fin ; trois Paliers seulement', () => {
   const terminees = ['2026-10-05', '2026-10-01', '2026-10-09'].map((jour, i) => lecon({ id: `r${i}`, mode: 'revision', terminee: iso(jour) }));
   const calcul = calculerBadges({ lecons: [...terminees, lecon()], evenements: [], maintenant: a('2026-10-20') });

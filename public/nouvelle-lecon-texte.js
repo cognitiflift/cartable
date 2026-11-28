@@ -76,3 +76,11 @@ export function questionCadrage({ question, avecSujet, sujet }) {
   const nom = sujet?.trim();
   return nom && avecSujet ? avecSujet.replaceAll('{sujet}', () => nom) : question;
 }
+
+// Carte d'un Bilan proposé (#245), pour une Matière à soutenir : quelques questions sans document, pour voir d'où
+// l'Élève part. Le texte ne parle ni de note ni de difficulté : c'est un point de départ.
+export const texteBilan = (categorie) => ({
+  titre: `Bilan de ${categorie}`,
+  cartouche: 'Bilan',
+  accroche: 'Quelques questions pour trouver ton point de départ. Pas de note.',
+});

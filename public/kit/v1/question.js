@@ -1,7 +1,7 @@
 // Kit v1 — rendu d'une question de quiz (DOM seulement), partagé par le quiz de la Page de leçon (quiz.js) et par
 // les Révisions du jour de l'appli (#66) : la même question s'affiche et se corrige de la même façon partout.
-// L'Élève répond (selon le format de la question, voir rendus/), dit s'il est sûr (Confiance), puis voit la correction
-// et l'explication ; « Je ne sais pas » est corrigé tout de suite, sans Confiance. Ce fichier ne contient que ce qui
+// L'Élève répond (selon le format de la question, voir rendus/ ; un QCM se change jusqu'à la Confiance), dit s'il est
+// sûr (Confiance), puis voit la correction et l'explication ; « Je ne sais pas » est corrigé tout de suite, sans Confiance. Ce fichier ne contient que ce qui
 // est commun à tous les formats ; ce qui est propre à chacun est dans rendus/<type>.js (registre : rendus/index.js).
 import { corriger, estPartiel, typeDe, libelleRevoir, JE_NE_SAIS_PAS, TYPES, RAISONS_SIGNALEMENT, MESSAGE_SIGNALEMENT, INVITATION_A_DEVINER } from './quiz-logique.js';
 import { el } from './dom.js';
@@ -41,24 +41,28 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
   // Format où l'Élève dit lui-même s'il avait la réponse (« réfléchis puis dévoile ») : ni Confiance ni « Je ne sais pas ».
   const souvenirDeclare = TYPES[typeDe(q)]?.souvenirDeclare === true;
   let reponse = null;
-  let repondu = false;
-  // Une seule réponse : le format la donne quand l'Élève a fini (ou « Je ne sais pas »), puis tout est figé.
-  const repondre = (r) => {
-    if (repondu) return false;
-    repondu = true;
-    reponse = r;
-    rendu.figer();
-    neSaisPas.disabled = true;
-    return true;
-  };
+  let corrigee = false;
+  // Le format donne la réponse quand l'Élève a fini. Un format qui a annulerChoix (QCM) la laisse modifiable jusqu'à
+  // la Confiance : chaque nouveau choix remplace le précédent. Les autres sont figés dès la réponse donnée.
+  const modifiable = () => typeof rendu.annulerChoix === 'function';
   const rendu = (RENDUS[typeDe(q)] ?? RENDUS.qcm)(q, {
     quandPrete: (r) => {
-      if (!repondre(r)) return;
-      if (souvenirDeclare) corrigerQuestion();
-      else demande.hidden = false;
+      if (corrigee) return;
+      reponse = r;
+      if (souvenirDeclare) return corrigerQuestion();
+      if (!modifiable()) {
+        rendu.figer();
+        neSaisPas.disabled = true;
+      }
+      demande.hidden = false;
     },
   });
+  // Une seule correction : tout est figé.
   const corrigerQuestion = (sur) => {
+    if (corrigee) return;
+    corrigee = true;
+    rendu.figer();
+    neSaisPas.disabled = true;
     demande.remove();
     correction = corriger(q, reponse);
     rendu.montrerCorrection(correction);
@@ -85,8 +89,11 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
   }
   // « Je ne sais pas » : plutôt que deviner, l'Élève le dit ; la question compte comme fausse (voir messageScore).
   const neSaisPas = el('button', { type: 'button', className: `kit-quiz-reponse kit-quiz-je-ne-sais-pas${inviterADeviner ? ' kit-secondaire' : ''}` }, '🤷 Je ne sais pas');
+  // Il reste possible tant que la réponse est modifiable : il remplace alors le choix en cours.
   neSaisPas.addEventListener('click', () => {
-    if (!repondre(JE_NE_SAIS_PAS)) return;
+    if (corrigee) return;
+    if (modifiable()) rendu.annulerChoix();
+    reponse = JE_NE_SAIS_PAS;
     neSaisPas.classList.add('kit-choisie');
     corrigerQuestion();
   });

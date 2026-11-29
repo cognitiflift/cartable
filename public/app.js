@@ -25,7 +25,7 @@ import { libelleContinuer } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint, texteCreneau } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -597,8 +597,9 @@ function absencesParent(semaines) {
   if (!semaines.length) return null;
   return h('section', { className: 'absences-point' },
     h('h5', {}, 'Absences notées dans son journal de classe'),
-    h('p', { className: 'doux' }, 'Jour et périodes, tels qu’écrits. Rien n’est demandé à l’Élève pour ces cours, et ils ne comptent pas comme une matière non vue.'),
-    h('dl', { className: 'tendance-semaines' }, semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.absences.map(texteCreneau).join(', '))])));
+    h('p', { className: 'doux' }, 'Recopiées de son journal. Rien à rattraper pour lui : ces cours ne comptent pas comme non vus.'),
+    h('dl', { className: 'tendance-semaines' }, semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {},
+      h('span', { ariaHidden: 'true' }, dansLOrdre(w.absences).map(texteCreneau).join(', ')), h('span', { className: 'lecteur-seul' }, creneauxLus(w.absences)))])));
 }
 
 // Veille des matières (#250) : Matière à surveiller (non soutenue) et Chapitre en difficulté (Leçon d'une Matière à

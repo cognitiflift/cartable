@@ -114,6 +114,7 @@ test('Vue parent : tendance des Matières à soutenir, repère des deux semaines
   assert.match(sciences, /Pas encore de bulletin ni de Point de la semaine/);
   // Absences relevées au Point (#268) : semaine par semaine, sans reproche.
   const absences = await cdp.evaluer(`document.querySelector('.absences-point')?.textContent`);
-  assert.match(absences, /Semaine 48\s*:?\s*Vendredi 1-2, Lundi/);
+  assert.match(absences, /Semaine 48\s*Lundi \(sans période notée\), Vendredi 1-2/, 'dans l’ordre de la semaine, même enregistrées dans le désordre');
+  assert.equal(await cdp.evaluer(`document.querySelector('.absences-point dd .lecteur-seul').textContent`), 'lundi (sans période notée) ; vendredi, périodes 1 et 2');
   assert.doesNotMatch(absences, /Semaine 47/);
 });

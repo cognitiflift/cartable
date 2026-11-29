@@ -492,7 +492,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .point-matiere { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
 .point-matiere > strong:first-child::before, .point-matiere-tete strong::before, .point-choix legend::before { content:""; display:inline-block; width:.75rem; height:.75rem; margin-right:.45rem; border-radius:50%; background:var(--ligne); }
 .point-matiere p { margin:.3rem 0; }
-.point-creneaux { display:block; margin-top:.1rem; font-size:.92rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.point-creneaux { display:block; margin-top:.1rem; font-size:.92rem; font-weight:700; line-height:1.3; font-variant-numeric:tabular-nums; }
 .point-gestes, .point-proposees, .point-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0; }
 .point-gestes button, .point-proposees button, .point-actions button { min-height:2.75rem; }
 .point-gestes button[aria-pressed=true], .point-proposees button[aria-pressed=true] { border:2px solid var(--accent); }

@@ -15,7 +15,8 @@ const lireFichier = (f) => new Promise((resolve, reject) => {
 });
 
 // Créneau d'origine en mots (#268, CONTEXT.md « Créneau ») : « Mardi 5-6 » ; des Périodes qui ne se suivent pas,
-// « Lundi 1-3 et 7-8 » ; sans Période (absence d'un jour entier), le jour seul.
+// « Lundi 1-3 et 7-8 » ; sans Période notée (une absence), « Lundi (sans période notée) ».
+const SANS_PERIODE = ' (sans période notée)';
 export function texteCreneau({ jour, periodes = [] }) {
   const suites = [];
   for (const p of periodes) {
@@ -23,15 +24,22 @@ export function texteCreneau({ jour, periodes = [] }) {
     if (derniere && p === derniere[1] + 1) derniere[1] = p; else suites.push([p, p]);
   }
   const jourEnMots = jour.charAt(0).toUpperCase() + jour.slice(1);
-  return suites.length ? `${jourEnMots} ${suites.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(' et ')}` : jourEnMots;
+  return suites.length ? `${jourEnMots} ${suites.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(' et ')}` : `${jourEnMots}${SANS_PERIODE}`;
 }
+// Dans l'ordre de la semaine, même pour un Point enregistré dans le désordre : la ligne se lit comme le journal.
+const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
+export const dansLOrdre = (creneaux = []) => [...(creneaux ?? [])]
+  .sort((a, b) => JOURS.indexOf(a.jour) - JOURS.indexOf(b.jour) || (a.periodes?.[0] ?? 0) - (b.periodes?.[0] ?? 0));
 // Les mêmes, pour un lecteur d'écran : en toutes lettres et tous (« 3-4 » se lirait « 3 tiret 4 »).
-export const creneauxLus = (creneaux = []) => creneaux.map(({ jour, periodes }) => (periodes.length
+export const creneauxLus = (creneaux = []) => dansLOrdre(creneaux).map(({ jour, periodes = [] }) => (periodes.length
   ? `${jour}, période${periodes.length > 1 ? 's' : ''} ${periodes.length > 1 ? `${periodes.slice(0, -1).join(', ')} et ${periodes.at(-1)}` : periodes[0]}`
-  : jour)).join(' ; ');
-// Créneaux d'une ligne du Point : les 3 premiers puis « +n » ; aucun créneau, rien.
-export const creneauxCourts = (creneaux = [], max = 3) => (creneaux ?? []).length
-  ? `${creneaux.slice(0, max).map(texteCreneau).join(', ')}${creneaux.length > max ? ` +${creneaux.length - max}` : ''}` : '';
+  : `${jour}${SANS_PERIODE}`)).join(' ; ');
+// Créneaux d'une ligne du Point : les 3 premiers puis « +n autre(s) » ; aucun créneau, rien.
+export function creneauxCourts(creneaux = [], max = 3) {
+  const tries = dansLOrdre(creneaux);
+  const reste = tries.length - max;
+  return tries.length ? `${tries.slice(0, max).map(texteCreneau).join(', ')}${reste > 0 ? ` +${reste} autre${reste > 1 ? 's' : ''}` : ''}` : '';
+}
 
 // Ce qui reste à faire cette semaine : le Point lui-même, ou les questions d'une Matière à soutenir pas encore faites.
 export const questionsAFaire = (etat) => (etat?.cetteSemaine?.matieres ?? []).filter((m) => m.questions && m.lecon && !m.resultat);

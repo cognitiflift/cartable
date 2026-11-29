@@ -14,7 +14,7 @@ import { avecAdressesDImages, adresseDImageServie } from './public/kit/v1/figure
 import { validerCadrage, promptCadrage, QUESTIONS_CADRAGE, QUESTIONS_AVEC_SUJET, questionsDuMode } from './lib/cadrage.js';
 import { rapatrierImages, imagesASignaler } from './lib/images.js';
 import { maintenantDe } from './lib/horloge.js';
-import { revisionsDuJour, controlesProches } from './lib/revisions.js';
+import { revisionsDuJour, revisionDeLaLecon, controlesProches } from './lib/revisions.js';
 import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js';
 import { vueParent } from './lib/parent.js';
 import { tendanceMatieres } from './lib/tendance.js';
@@ -1100,8 +1100,15 @@ async function api(req, res, segments) {
   } else if (r2 === 'revisions' && !id) {
     // Révisions du jour (#66) : servies et corrigées par l'appli, jamais de tour du prof.
     if (m === 'GET') {
-      const suite = new URL(req.url, 'http://x').searchParams.get('suite') === '1';
+      const parametres = new URL(req.url, 'http://x').searchParams;
+      const suite = parametres.get('suite') === '1';
       const lecons = await store.leconsLues(slug, { maintenant });
+      // `lecon` : Révision de la Leçon (« Rejouer les questions », menu ⋯ de sa carte), sans plafond de veille : toutes
+      // ses Questions prêtes, série après série.
+      if (parametres.get('lecon')) {
+        const { questions } = revisionDeLaLecon(lecons, parametres.get('lecon'));
+        return json(res, 200, { questions: questions.map((q) => avecAdresseDImage(slug, q)) });
+      }
       const { dues, questions } = revisionsDuJour(lecons, { maintenant, suite });
       const veille = await leconsDeVeille(slug);
       const serie = plafonnerVeille(questions.map((q) => (veille.has(q.lecon) ? { ...q, veille: true } : q))).map(({ veille: _v, ...q }) => q);

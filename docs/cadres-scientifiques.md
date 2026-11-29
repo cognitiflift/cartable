@@ -1,6 +1,6 @@
 # Cadres scientifiques
 
-Registre des cadres scientifiques que Cartable invoque ou applique, pour ses décisions d'apprentissage (quiz, mémoire, progression, récompenses, consignes du prof) et d'ergonomie (interface, lecture, accessibilité). La règle qui l'impose est la section « Fondement scientifique » d'`AGENTS.md`.
+Registre des cadres scientifiques que Cartable invoque ou applique, pour ses décisions d'apprentissage (quiz, mémoire, progression, récompenses, consignes du prof) et d'ergonomie (interface, lecture, accessibilité). Le renseigner est facultatif (section « Fondement scientifique » d'`AGENTS.md`).
 
 Chaque entrée donne ce que dit l'effet, sa référence (avec DOI ou lien stable quand il existe), sa solidité et les endroits du projet où il s'applique. Les termes en gras sont ceux du glossaire (`CONTEXT.md`).
 

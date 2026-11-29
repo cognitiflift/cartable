@@ -44,6 +44,8 @@ test('Page préparée utilisable : même Rebond, quiz de la page prévue réussi
   assert.equal(preparationUtilisable(prevue, 'suivante', apres(90, { pretest: true })), false);
   // Ce quiz a atteint tous les Objectifs : le prof doit d'abord proposer d'élargir la mission.
   assert.equal(preparationUtilisable(prevue, 'suivante', { ...apres(90), objectifs: [{ texte: 'Nommer', atteint: true }] }), false);
+  // Tous les Objectifs déjà atteints mais ce quiz raté : pas de mission à élargir, la page prévue « raté » sert.
+  assert.equal(preparationUtilisable({ ...prevue, reussi: false }, 'suivante', { ...apres(60), objectifs: [{ texte: 'Nommer', atteint: true }] }), true);
   assert.equal(preparationUtilisable(null, 'suivante', apres(90)), false);
 
   const revoir = { action: 'revoir', reussi: false, page: '0002-page.html' };

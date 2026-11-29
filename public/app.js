@@ -21,7 +21,7 @@ import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
 import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
-import { libelleContinuer } from '/libelle-continuer.js';
+import { J_AI_FINI } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
@@ -2297,12 +2297,13 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
           : lecon.rebondsProposes.map((r) => h('button', { className: 'action-suivante', onclick: () => choisirRebond(r) }, libelleRebond(r, ensuite), h('small', {}, prof.retourQuiz.pretest ? 'Pré-test : hors score' : `Quiz : ${score} %`))));
     } else if (prof && (prof.choix || !lecon.pages.length)) {
       // Sans Réponses proposées ni page à montrer, l'élève doit quand même pouvoir continuer.
-      // Fin de Leçon libre avec une suite prévue (#262) : « Continuer : <suite> » en principal, sans « Je ne sais pas ».
-      const suite = lecon.ensuite && prof.choix?.[0] === libelleContinuer(lecon.ensuite);
+      // Fin de Leçon libre (#262) : les pistes pour la suite (« Continuer : <suite> » en tête) en principal, puis
+      // « J'ai fini pour aujourd'hui » en secondaire, sans « Je ne sais pas ».
+      const suite = prof.choix?.length > 1 && prof.choix.at(-1) === J_AI_FINI;
       const choix = suite ? prof.choix : [...(prof.choix ?? ["D'accord 👍"]), 'Je ne sais pas 🤷'];
       contenu = h('div', { className: `seance-centre ${voile}` },
         bulle(prof.texte),
-        h('div', { className: 'choix' }, choix.map((c, i) => h('button', { className: suite && i > 0 ? 'secondaire' : '', onclick: () => repondre(c) }, c))));
+        h('div', { className: 'choix' }, choix.map((c, i) => h('button', { className: suite && i === choix.length - 1 ? 'secondaire' : '', onclick: () => repondre(c) }, c))));
     }
     calque.replaceChildren(...garder([contenu]));
   };

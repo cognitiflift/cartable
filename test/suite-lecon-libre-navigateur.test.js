@@ -75,7 +75,7 @@ before(async () => {
   const store = createStore(eleves);
   lecons.avec = await preparer(store, 'Cdp-Suite-Avec', 'Deviner où part le ballon');
   lecons.sans = await preparer(store, 'Cdp-Suite-Sans', null);
-  const reponse = JSON.stringify({ result: 'Bravo, tu as tout réussi ! On continue ?', session_id: 's-suite', is_error: false, total_cost_usd: 0.01, duration_ms: 10, usage: { input_tokens: 1, output_tokens: 1 } });
+  const reponse = JSON.stringify({ result: "Bravo, tu as tout réussi ! Que veux-tu découvrir ensuite ?\nCHOIX: Les gardiens célèbres | Non, j'ai fini", session_id: 's-suite', is_error: false, total_cost_usd: 0.01, duration_ms: 10, usage: { input_tokens: 1, output_tokens: 1 } });
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, `#!/bin/sh\nprintf '%s\\n' '${reponse.replace(/'/g, `'\\''`)}'\n`, { mode: 0o755 });
   const port = await portLibre();
@@ -128,19 +128,20 @@ async function finirLecon({ slug, id }) {
   }, 'réponse du prof');
 }
 
-test('Suite de Leçon libre (#262) : avec une suite prévue, « Continuer : <suite> » et « J’ai fini pour aujourd’hui »', { skip: raison, timeout: 60_000 }, async () => {
+test('Suite de Leçon libre (#262) : avec une suite prévue, « Continuer : <suite> », les pistes du prof et « J’ai fini pour aujourd’hui »', { skip: raison, timeout: 60_000 }, async () => {
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await finirLecon(lecons.avec);
   const vus = await boutons();
-  assert.ok(vus.includes('Continuer : Deviner où part le ballon'), vus.join(' | '));
-  assert.ok(vus.includes('J’ai fini pour aujourd’hui') || vus.includes("J'ai fini pour aujourd'hui"), vus.join(' | '));
+  // La suite prévue en tête, la piste du prof ensuite, « J'ai fini pour aujourd'hui » en dernier, sans « Je ne sais pas ».
+  assert.deepEqual(vus, ['Continuer : Deviner où part le ballon', 'Les gardiens célèbres', "J'ai fini pour aujourd'hui"]);
   // La Leçon reste ouverte : pas Terminée, toujours dans Mes leçons.
   const lecon = await (await fetch(`${base}api/eleves/${lecons.avec.slug}/lecons/${lecons.avec.id}`)).json();
   assert.ok(!lecon.terminee && !lecon.archivee);
 });
 
-test('Suite de Leçon libre (#262) : sans suite prévue, pas de bouton « Continuer : »', { skip: raison, timeout: 60_000 }, async () => {
+test('Suite de Leçon libre (#262) : sans suite prévue, pas de bouton « Continuer : », les pistes du prof', { skip: raison, timeout: 60_000 }, async () => {
   await finirLecon(lecons.sans);
   const vus = await boutons();
   assert.ok(!vus.some((b) => b.startsWith('Continuer :')), vus.join(' | '));
+  assert.deepEqual(vus, ['Les gardiens célèbres', "J'ai fini pour aujourd'hui"]);
 });

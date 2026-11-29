@@ -545,7 +545,8 @@ async function bilansDe(slug) {
 async function programmeDe(slug, categorie, maintenant) {
   const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
   if (!categorie) return { matieres: matieresDuProgramme({ listes, niveau: profil.niveau, soutenir: fichier?.matieresASoutenir ?? [], lecons }) };
-  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles: profil.epingles, maintenant });
+  const points = pointsDe(await store.modifierPoint(slug, (f) => [f, f])); // « Vu en classe » (#283)
+  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles: profil.epingles, points, maintenant });
 }
 
 // Rubrique Programme de la Vue parent (#284) : le Programme de chaque matière qui a une liste, en une lecture.

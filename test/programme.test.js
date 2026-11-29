@@ -2,7 +2,7 @@
 // Listes et Leçons fictives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, EPINGLES_MAX } from '../lib/programme.js';
+import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, EPINGLES_MAX, vuEnClasse, JOURS_VU_EN_CLASSE } from '../lib/programme.js';
 
 const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
 const lecon = (id, attenduId, objectifs, o = {}) => ({
@@ -147,4 +147,43 @@ test('attendus du repérage (#282) : id et texte par Catégorie du niveau qui a 
     Sciences: [{ id: 's1-sciences-01', texte: 'Un' }, { id: 's1-sciences-02', texte: 'Deux' }],
   });
   assert.deepEqual(attendusDuReperage(listes, 'Primaire 6', ['Sciences']), {});
+});
+
+// « Vu en classe » (#283) : dates locales, comme test/rythme.test.js. Maintenant : dimanche 29/11/2026 à 10 h.
+const maintenant = new Date(2026, 10, 29, 10, 0);
+const il_y_a = (jours, heure = 18, minute = 0) => new Date(2026, 10, 29 - jours, heure, minute).toISOString();
+const pointDu = (date, matieres) => ({ semaine: '2026-W48', date, matieres });
+const vu = (categorie, attendu, o = {}) => ({ categorie, notion: 'Une notion', questions: false, attendu, ...o });
+
+test('vu en classe : un attendu relié à une notion d’un Point d’il y a 3 jours, avec le jour du Point', () => {
+  assert.equal(JOURS_VU_EN_CLASSE, 14);
+  assert.deepEqual(vuEnClasse([pointDu(il_y_a(3), [vu('Sciences', 's-04')])], 'Sciences', maintenant), [{ id: 's-04', jour: '2026-11-26' }]);
+});
+
+test('vu en classe : les 14 derniers jours, aujourd’hui compris (il y a 13 jours oui, 14 et 20 non)', () => {
+  const points = [pointDu(il_y_a(13, 8), [vu('Sciences', 's-01')]), pointDu(il_y_a(14, 20), [vu('Sciences', 's-02')]), pointDu(il_y_a(20), [vu('Sciences', 's-03')]), pointDu(il_y_a(0, 9), [vu('Sciences', 's-04')])];
+  assert.deepEqual(vuEnClasse(points, 'Sciences', maintenant), [{ id: 's-04', jour: '2026-11-29' }, { id: 's-01', jour: '2026-11-16' }]);
+});
+
+test('vu en classe : un attendu de deux Points ne compte qu’une fois, au jour le plus récent ; du plus récent au plus ancien', () => {
+  const points = [pointDu(il_y_a(2), [vu('Sciences', 's-01')]), pointDu(il_y_a(9), [vu('Sciences', 's-01'), vu('Sciences', 's-02')])];
+  assert.deepEqual(vuEnClasse(points, 'Sciences', maintenant), [{ id: 's-01', jour: '2026-11-27' }, { id: 's-02', jour: '2026-11-20' }]);
+});
+
+test('vu en classe : sans attendu, d’une autre Catégorie ou sans notion (« rien vu »), ignoré ; aucun Point, rien', () => {
+  const points = [pointDu(il_y_a(1), [vu('Sciences', undefined), vu('Français', 'f-01'), vu('Sciences', 's-02', { notion: null })])];
+  assert.deepEqual(vuEnClasse(points, 'Sciences', maintenant), []);
+  assert.deepEqual(vuEnClasse(undefined, 'Sciences', maintenant), []);
+});
+
+test('vu en classe : le jour est local, un Point confirmé à 23 h 30 reste ce jour-là', () => {
+  assert.deepEqual(vuEnClasse([pointDu(il_y_a(6, 23, 30), [vu('Sciences', 's-01')])], 'Sciences', maintenant), [{ id: 's-01', jour: '2026-11-23' }]);
+});
+
+test('programme d’une matière : « Vu en classe » avec état, Leçon et jour, seulement les attendus de la liste ; ils restent sous leur thème', () => {
+  const lecons = [leconSur('l4', { id: 's-04', texte: 'Distinguer un mélange d’un corps pur' }, { atteint: true })];
+  const points = [pointDu(il_y_a(6), [vu('Sciences', 's-04'), vu('Sciences', 's-99')])];
+  const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons, points, maintenant });
+  assert.deepEqual(p.vuEnClasse.map((x) => [x.id, x.etat, x.lecon, x.jour, x.texte]), [['s-04', 'atteint', 'l4', '2026-11-23', 'Distinguer un mélange d’un corps pur']]);
+  assert.ok(p.themes.find((t) => t.theme === 'Chimie').attendus.some((x) => x.id === 's-04'));
 });

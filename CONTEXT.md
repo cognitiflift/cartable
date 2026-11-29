@@ -64,7 +64,7 @@ Leçon libre sans Document source ni Cadrage, proposée sur l'accueil de l'Élè
 _Avoid_: test de niveau, évaluation, examen
 
 **Programme**:
-Écran de l'Élève qui montre, matière par matière, les attendus de son Niveau de scolarité, regroupés par thème, chacun avec son état. En tête, « Choisi pour toi » : les attendus que le parent a épinglés depuis la Vue parent (trois au plus par matière ; un attendu Retenu perd son épingle).
+Écran de l'Élève qui montre, matière par matière, les attendus de son Niveau de scolarité, regroupés par thème, chacun avec son état. En tête, « Vu en classe » : les attendus reliés à une notion d'un Point de la semaine des 14 derniers jours, avec le jour de ce Point ; puis « Choisi pour toi » : les attendus que le parent a épinglés depuis la Vue parent (trois au plus par matière ; un attendu Retenu perd son épingle).
 
 **Prérequis acquis**:
 Case du Profil, dans la Vue parent, décochée par défaut. Cochée (par exemple après un CEB réussi), les Bilans à venir n'interrogent plus le Niveau de scolarité d'avant : seulement les attendus du sien et les compétences du Bulletin. Les Bilans déjà faits gardent leurs attendus.

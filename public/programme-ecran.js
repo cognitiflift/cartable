@@ -5,7 +5,7 @@
 // `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu } de public/app.js (pas
 // d'import circulaire).
 
-import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, texteResume } from './programme-texte.js';
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, texteResume, texteVuLe } from './programme-texte.js';
 
 export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
 
@@ -29,11 +29,13 @@ async function vueMatieres(profil, { h, api, montrer, styleLigne, retourAccueil 
   scrollTo(0, 0); // l'écran s'ouvre en haut, pas à la hauteur où était l'accueil
 }
 
-// Une rangée d'attendu, un bouton : toucher l'attendu ouvre sa Leçon d'attendu, ou la crée (#281).
+// Une rangée d'attendu, un bouton : toucher l'attendu ouvre sa Leçon d'attendu, ou la crée (#281). Sous « Vu en
+// classe » (#283), l'attendu dit aussi le jour où il a été vu.
 function rangeeAttendu(a, { h, station, insecables, toucher }) {
   return h('button', { type: 'button', className: 'programme-attendu', onclick: () => toucher(a) },
     station(a.objectif ?? {}, { ariaHidden: 'true' }),
-    h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat])));
+    h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat]),
+      a.jour && h('small', { className: 'programme-vu-le' }, texteVuLe(a.jour))));
 }
 
 // Toucher un attendu (#281) : sa Leçon d'attendu s'ouvre directement ; sans elle, `ouvrirAttendu` (public/app.js) pose
@@ -50,7 +52,7 @@ const toucherAttendu = (ouvrirAttendu) => async (a) => {
 };
 
 // Sections « Vu en classe » (#283) et « Choisi pour toi » (#284) : rendues seulement si elles ont des attendus.
-const sectionAttendus = (titre, attendus, outils) => attendus?.length > 0 && outils.h('section', { className: 'programme-theme' },
+const sectionAttendus = (titre, attendus, outils, classe = '') => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
   outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((a) => outils.h('li', {}, rangeeAttendu(a, outils)))));
 
 async function vueMatiere(profil, categorie, avecOuvrir) {
@@ -63,8 +65,8 @@ async function vueMatiere(profil, categorie, avecOuvrir) {
     h('div', { className: 'programme', style: styleLigne(p.categorie) },
       h('h2', {}, p.categorie),
       h('p', { className: 'doux programme-resume' }, texteResume(p.resume)),
-      sectionAttendus(TEXTES_PROGRAMME.vuEnClasse, p.vuEnClasse, outils),
-      sectionAttendus(TEXTES_PROGRAMME.choisis, p.choisis, outils),
+      sectionAttendus(TEXTES_PROGRAMME.vuEnClasse, p.vuEnClasse, outils, 'programme-vu'),
+      sectionAttendus(TEXTES_PROGRAMME.choisis, p.choisis, outils, 'programme-choisis'),
       p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils))));
   scrollTo(0, 0);
 }

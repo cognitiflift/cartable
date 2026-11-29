@@ -7,6 +7,15 @@ export const LIBELLES_ETAT_ATTENDU = { 'pas-commence': 'pas commencé', 'a-confi
 export const texteResume = ({ total = 0, atteints = 0, retenus = 0 } = {}) =>
   `${atteints} sur ${total}${retenus ? ` · ${retenus} Retenu${retenus > 1 ? 's' : ''}` : ''}`;
 
+// « vu le lundi 23/11 » pour le jour AAAA-MM-JJ d'un attendu « Vu en classe » (#283) ; midi local, à l'abri des
+// changements d'heure.
+const JOURS_SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+export function texteVuLe(jour) {
+  const d = new Date(`${jour}T12:00`);
+  const deux = (n) => String(n).padStart(2, '0');
+  return `vu le ${JOURS_SEMAINE[d.getDay()]} ${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
+}
+
 export const TEXTES_PROGRAMME = {
   bouton: '🗺️ Mon programme',
   titre: 'Mon programme',

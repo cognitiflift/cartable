@@ -18,7 +18,7 @@ const CHROMIUM = ['chromium', 'chromium-browser', 'google-chrome-stable', 'googl
 const raison = CHROMIUM ? false : 'Chromium absent : test du Programme en navigateur ignoré';
 if (raison) console.log(`# ${raison}`);
 
-let dossier, serveur, chrome, base, cdp, slug, slugSansListe;
+let dossier, serveur, chrome, base, cdp, slug, slugSansListe, slugVu;
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 const portLibre = () => new Promise((resolve, reject) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
@@ -79,6 +79,14 @@ before(async () => {
   slugSansListe = (await store.creerEleve({ pseudo: 'Sans-Liste', age: 12, niveau: 'Autre' })).slug;
   await leconDAttendu(store, eleves, 's1-sciences-02', ECOSYSTEME, 2);
   await leconDAttendu(store, eleves, 's1-sciences-10', 'Distinguer un mélange d\'un corps pur avec un modèle moléculaire et différencier soluté, solvant et solution', 1);
+  // « Vu en classe » (#283) : un Point d'il y a 3 jours relie une notion de Sciences à s1-sciences-10 ; FHGES sans attendu.
+  slugVu = (await store.creerEleve({ pseudo: 'Vu-Classe', age: 12, niveau: 'Secondaire 1' })).slug;
+  const date = new Date(Date.now() - 3 * JOUR_MS);
+  date.setHours(18, 0, 0, 0);
+  await fs.writeFile(path.join(eleves, slugVu, 'point.json'), JSON.stringify({ points: [{ semaine: '2026-W48', date: date.toISOString(), matieres: [
+    { categorie: 'Sciences', notion: 'Les mélanges et corps purs', questions: false, attendu: 's1-sciences-10', creneaux: [{ jour: 'lundi', periodes: [1] }] },
+    { categorie: 'FHGES', notion: 'Les cartes', questions: false },
+  ] }] }));
   const port = await portLibre();
   base = `http://127.0.0.1:${port}/`;
   serveur = spawn(process.execPath, ['server.js'], {
@@ -166,4 +174,26 @@ test('Programme : bouton sous les Leçons, matières avec résumé, Sciences par
 test('Programme : pas de bouton pour un niveau sans liste d’attendus', { skip: raison, timeout: 60_000 }, async () => {
   await ouvrirAccueil(slugSansListe);
   assert.equal(await cdp.evaluer(`!!document.querySelector('a.bouton-programme')`), false);
+});
+
+test('Programme : « Vu en classe » en tête de Sciences avec le jour du Point, absent en FHGES', { skip: raison, timeout: 60_000 }, async () => {
+  await ouvrirAccueil(slugVu);
+  await cdp.evaluer(`location.hash = '#/programme/Sciences'; true`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.programme-attendu')`), 'vue Sciences');
+  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.programme-theme h3')].map((t) => t.textContent)`), ['Vu en classe', 'Démarche scientifique', 'Biologie', 'Chimie', 'Physique'], 'en tête, avant les thèmes');
+  const jour = new Date(Date.now() - 3 * JOUR_MS);
+  const attendu = `vu le ${['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][jour.getDay()]} ${String(jour.getDate()).padStart(2, '0')}/${String(jour.getMonth() + 1).padStart(2, '0')}`;
+  const vu = await cdp.evaluer(`[...document.querySelectorAll('.programme-vu .programme-attendu')].map((a) => [a.querySelector('.station').className, a.textContent])`);
+  assert.equal(vu.length, 1);
+  assert.equal(vu[0][0], 'station pas-encore', 'sa station');
+  assert.match(vu[0][1], /mélange/);
+  assert.match(vu[0][1], /pas commencé/);
+  assert.ok(vu[0][1].endsWith(attendu), `« ${attendu} »`);
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('.programme-attendu .station').length`), 16, 'il reste aussi sous son thème');
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
+
+  await cdp.evaluer(`location.hash = '#/programme/FHGES'; true`);
+  await jusqua(() => cdp.evaluer(`location.hash === '#/programme/FHGES' && document.querySelector('.programme h2')?.textContent === 'FHGES'`), 'vue FHGES');
+  assert.equal(await cdp.evaluer(`!!document.querySelector('.programme-vu')`), false, 'pas de « Vu en classe » sans attendu relié');
+  assert.deepEqual(cdp.erreursPage, []);
 });

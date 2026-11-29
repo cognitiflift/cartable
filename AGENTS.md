@@ -22,13 +22,9 @@ Installer et publier Cartable sur le NAS Synology (Docker, jeton Claude, pare-fe
 
 ## Fondement scientifique
 
-Toute spec, tout ticket et toute ADR qui prend une décision d'apprentissage (quiz, mémoire, progression, récompenses, consignes du prof) ou d'ergonomie (interface, lecture, accessibilité) donne, pour chaque décision :
+Facultatif. Une spec, un ticket ou une ADR n'a pas besoin de citer un cadre scientifique pour avancer : l'absence de cadre ne bloque ni la rédaction, ni le développement, ni la relecture.
 
-1. le cadre invoqué : auteurs, année, nom de l'effet ou de la norme ;
-2. sa solidité : méta-analyse ou consensus, étude isolée, ou heuristique tirée d'un cadre ;
-3. sinon, « aucun cadre, hypothèse à mesurer », plutôt qu'une justification inventée.
-
-Un tableau décision / cadre / solidité suffit. Les cadres déjà utilisés sont dans `docs/cadres-scientifiques.md` : s'y référer, y ajouter tout nouveau cadre avec une référence vérifiée, et inscrire dans sa rubrique « Décisions sans fondement écrit » celles qui n'en ont pas. Une référence dont on doute ne s'écrit pas.
+`docs/cadres-scientifiques.md` recense les cadres déjà utilisés (auteurs, année, effet, solidité). Quand une décision d'apprentissage ou d'ergonomie s'appuie sur l'un d'eux, on peut y renvoyer, et y ajouter un nouveau cadre si on en invoque un. Seule règle ferme : une référence dont on doute ne s'écrit pas, plutôt qu'une justification inventée.
 
 ## Style de l'appli
 

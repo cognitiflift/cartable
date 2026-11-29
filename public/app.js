@@ -30,6 +30,8 @@ import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
+import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
+import { nomDuJour } from '/jours.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -678,15 +680,15 @@ function bulletinParent(contexte) {
 
   // Prérequis acquis (#279) : cochés, les Bilans à venir sautent le niveau d'avant ; les Bilans déjà faits ne changent pas.
   const prerequis = () => h('fieldset', { className: 'prerequis-acquis' },
-    h('legend', {}, 'Prérequis acquis'),
-    h('p', { className: 'doux' }, insecables('Coché, les prochains Bilans n’interrogent plus le niveau d’avant (par exemple après un CEB réussi). Les Bilans déjà faits ne changent pas.')),
+    h('legend', {}, PREREQUIS_ACQUIS.titre),
+    h('p', { className: 'doux' }, insecables(PREREQUIS_ACQUIS.explication)),
     h('label', {},
       h('input', { type: 'checkbox', checked: Boolean(contexte.profil.prerequisAcquis), onchange: async (e) => {
         try {
           const profil = await api(`eleves/${contexte.slug}`, { method: 'PUT', body: { prerequisAcquis: e.target.checked } });
           contexte.profil.prerequisAcquis = profil.prerequisAcquis;
         } catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
-      } }), ' Le niveau d’avant est acquis'));
+      } }), ` ${PREREQUIS_ACQUIS.caseACocher}`));
 
   const depot = () => {
     const fichiers = h('input', { id: 'bulletin-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
@@ -1183,8 +1185,7 @@ async function ecranAccueil(profil) {
 // Le bandeau du jour (#192) : le salut et le lien vers Mes badges, la Série de jours (#75), l'Objectif du jour avec
 // ce qui a été gagné aujourd'hui (Étoiles, Fusées, Paliers de Badge) et le Moment de révision, et les Révisions du
 // jour (#66). Les sept jours d'avant sont dans le calendrier de Mes badges, les contrôles sur les cartes de Leçon. Aucun score.
-const JOURS_SEMAINE = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
-const JOURS_ENTIERS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const JOURS_ABREGES = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
 const enJour = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const jourPlus = (jour, n) => { const d = new Date(`${jour}T12:00:00`); d.setDate(d.getDate() + n); return enJour(d); };
 const ETATS_JOUR = { vide: '', pale: 'travaillé', plein: 'Objectif du jour atteint' };
@@ -1689,11 +1690,11 @@ function calendrierJours({ aujourdhui, jours }) {
           h('h3', {}, `${MOIS[m - 1]} ${a}`),
           h('button', { className: 'secondaire', name: 'suivant', ariaLabel: 'Mois suivant', title: 'Mois suivant', disabled: mois >= dernier, onclick: () => { mois = moisSuivant(mois, 1); afficher(undefined, 'suivant'); } }, '›')),
         h('div', { className: 'calendrier-grille', role: 'group', ariaLabel: `${MOIS[m - 1]} ${a}`, onkeydown: deplacer },
-          JOURS_SEMAINE.map((d) => h('span', { className: 'nom', ariaHidden: 'true' }, d)),
+          JOURS_ABREGES.map((d) => h('span', { className: 'nom', ariaHidden: 'true' }, d)),
           cases.map((jour) => {
             if (!jour) return h('span', {});
             const journee = duJour(jour);
-            const nom = `${JOURS_ENTIERS[(new Date(`${jour}T12:00:00`).getDay() + 6) % 7]} ${Number(jour.slice(8))} ${MOIS[m - 1]}`;
+            const nom = `${nomDuJour(jour)} ${Number(jour.slice(8))} ${MOIS[m - 1]}`;
             const bouton = h('button', {
               className: `${classeJour(journee, aujourdhui, debut)} calendrier-jour${jour === choisi ? ' choisi' : ''}`,
               ariaLabel: lectureJour(nom, journee, aujourdhui, debut),

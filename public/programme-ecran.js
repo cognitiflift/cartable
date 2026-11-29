@@ -20,32 +20,40 @@ async function vueMatieres(profil, { h, api, montrer, styleLigne, retourAccueil 
     h('h2', {}, TEXTES_PROGRAMME.titre),
     matieres.length
       ? [h('p', { className: 'doux' }, TEXTES_PROGRAMME.intro),
-        h('ul', { className: 'programme-matieres' }, matieres.map((m) => h('li', {},
-          h('a', { className: 'programme-matiere', href: lienProgramme(m.categorie), style: styleLigne(m.categorie) },
-            h('strong', {}, m.categorie),
-            m.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
-            h('span', { className: 'doux programme-resume' }, texteResume(m.resume))))))]
+        h('ul', { className: 'programme-matieres' }, matieres.map((matiere) => h('li', {},
+          h('a', { className: 'programme-matiere', href: lienProgramme(matiere.categorie), style: styleLigne(matiere.categorie) },
+            h('strong', {}, matiere.categorie),
+            matiere.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
+            h('span', { className: 'doux programme-resume' }, texteResume(matiere.resume))))))]
       : h('p', { className: 'doux' }, TEXTES_PROGRAMME.vide));
   scrollTo(0, 0); // l'écran s'ouvre en haut, pas à la hauteur où était l'accueil
 }
 
-// Une rangée d'attendu, un bouton : toucher l'attendu ouvre sa Leçon d'attendu, ou la crée (#281). Sous « Vu en
-// classe » (#283), l'attendu dit aussi le jour où il a été vu.
-function rangeeAttendu(a, { h, station, insecables, toucher }) {
-  return h('button', { type: 'button', className: 'programme-attendu', onclick: () => toucher(a) },
-    station(a.objectif ?? {}, { ariaHidden: 'true' }),
-    h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat]),
-      a.jour && h('small', { className: 'programme-vu-le' }, texteVuLe(a.jour))));
+// Une rangée d'attendu, pour l'Élève comme pour la Vue parent : sa station, son texte entier, son état en mots, puis
+// `suite` (le jour où il a été vu, les boutons du parent). Avec `surToucher`, toute la rangée est un bouton.
+function rangeeAttendu(attendu, { h, station, insecables }, { surToucher, suite } = {}) {
+  const contenu = [station(attendu.objectif ?? {}, { ariaHidden: 'true' }),
+    h('span', { className: 'programme-attendu-texte' }, insecables(attendu.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[attendu.etat]), suite)];
+  return surToucher
+    ? h('button', { type: 'button', className: 'programme-attendu', onclick: surToucher }, contenu)
+    : h('div', { className: 'programme-attendu' }, contenu);
 }
+
+// Une rangée de l'Élève : toucher l'attendu ouvre sa Leçon d'attendu, ou la crée (#281). Sous « Vu en classe » (#283),
+// l'attendu dit aussi le jour où il a été vu.
+const rangeeEleve = (attendu, outils) => rangeeAttendu(attendu, outils, {
+  surToucher: () => outils.toucher(attendu),
+  suite: attendu.jour && outils.h('small', { className: 'programme-vu-le' }, texteVuLe(attendu.jour)),
+});
 
 // Toucher un attendu (#281) : sa Leçon d'attendu s'ouvre directement ; sans elle, `ouvrirAttendu` (public/app.js) pose
 // « Tu en sais déjà… » puis la crée. Pendant ce temps, aucune autre rangée ne répond : jamais deux Leçons d'un toucher.
-const toucherAttendu = (ouvrirAttendu) => async (a) => {
-  if (a.lecon) { location.hash = `#/lecon/${a.lecon}`; return; }
+const toucherAttendu = (ouvrirAttendu) => async (attendu) => {
+  if (attendu.lecon) { location.hash = `#/lecon/${attendu.lecon}`; return; }
   const rangees = [...document.querySelectorAll('button.programme-attendu')];
   rangees.forEach((b) => (b.disabled = true));
   try {
-    await ouvrirAttendu(a);
+    await ouvrirAttendu(attendu);
   } finally {
     rangees.forEach((b) => (b.disabled = false));
   }
@@ -53,11 +61,11 @@ const toucherAttendu = (ouvrirAttendu) => async (a) => {
 
 // Sections « Vu en classe » (#283) et « Choisi pour toi » (#284) : rendues seulement si elles ont des attendus.
 const sectionAttendus = (titre, attendus, outils, classe = '') => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
-  outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((a) => outils.h('li', {}, rangeeAttendu(a, outils)))));
+  outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((attendu) => outils.h('li', {}, rangeeEleve(attendu, outils)))));
 
-async function vueMatiere(profil, categorie, avecOuvrir) {
-  const toucher = toucherAttendu(avecOuvrir.ouvrirAttendu);
-  const outils = { ...avecOuvrir, toucher: (a) => toucher({ ...a, categorie }) }; // la carte d'attente prend sa couleur
+async function vueMatiere(profil, categorie, outilsApp) {
+  const toucher = toucherAttendu(outilsApp.ouvrirAttendu);
+  const outils = { ...outilsApp, toucher: (attendu) => toucher({ ...attendu, categorie }) }; // la carte d'attente prend sa couleur
   const { h, api, montrer, styleLigne } = outils;
   const p = await api(`eleves/${profil.slug}/programme/${encodeURIComponent(categorie)}`);
   montrer(
@@ -75,37 +83,38 @@ async function vueMatiere(profil, categorie, avecOuvrir) {
 // attendus par thème, chacun avec sa station, son état en mots et un bouton pour l'épingler sous « Choisi pour toi »
 // (trois au plus par matière ; le refus du serveur s'affiche en `erreur`). Après une bascule, seule la matière est
 // redessinée, ouverte : l'état ouvert des dépliants de matière est gardé ici, pas par la Vue parent.
-export function programmeParent(contexte, { h, api, station, styleLigne, insecables }) {
+export function programmeParent(contexte, outils) {
+  const { h, api, styleLigne } = outils;
   const zone = h('div', { className: 'programme-parent' }, h('p', { className: 'doux' }, '…'));
   const ouvertes = new Set();
 
-  const rangee = (a, m, remplacer) => {
+  // Le bouton d'épingle d'un attendu et son message d'erreur ; `remplacer` redessine la matière après la bascule.
+  const actionsEpingle = (attendu, matiere, remplacer) => {
     const erreur = h('span', { className: 'erreur', role: 'alert' });
-    const bouton = h('button', { className: 'secondaire', type: 'button', ariaLabel: libelleEpingle(a), ariaPressed: String(a.epingle), onclick: async () => {
+    const bouton = h('button', { className: 'secondaire', type: 'button', ariaLabel: libelleEpingle(attendu), ariaPressed: String(attendu.epingle), onclick: async () => {
       bouton.disabled = true;
       try {
-        const maj = await api(`eleves/${contexte.slug}/parent/epingles`, { method: 'PUT', body: { categorie: m.categorie, id: a.id, epingle: !a.epingle } });
-        remplacer({ ...maj, soutenir: m.soutenir });
+        const maj = await api(`eleves/${contexte.slug}/parent/epingles`, { method: 'PUT', body: { categorie: matiere.categorie, id: attendu.id, epingle: !attendu.epingle } });
+        remplacer({ ...maj, soutenir: matiere.soutenir });
       } catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
-    } }, a.epingle ? TEXTES_PROGRAMME.retirerEpingle : TEXTES_PROGRAMME.epingler);
-    return h('li', {}, h('div', { className: 'programme-attendu' },
-      station(a.objectif ?? {}, { ariaHidden: 'true' }),
-      h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat]),
-        h('span', { className: 'actions-parent' }, bouton, erreur))));
+    } }, attendu.epingle ? TEXTES_PROGRAMME.retirerEpingle : TEXTES_PROGRAMME.epingler);
+    return h('span', { className: 'actions-parent' }, bouton, erreur);
   };
 
-  const matiere = (m) => {
-    const details = h('details', { className: 'programme-parent-matiere', style: styleLigne(m.categorie), open: ouvertes.has(m.categorie),
-      ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) ouvertes.add(m.categorie); else ouvertes.delete(m.categorie); } },
-    h('summary', {}, h('strong', {}, m.categorie), m.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
-      h('span', { className: 'doux programme-resume' }, texteResume(m.resume))),
-    m.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme),
-      h('ul', { className: 'programme-attendus' }, t.attendus.map((a) => rangee(a, m, (maj) => details.replaceWith(matiere(maj))))))));
+  const depliantMatiere = (matiere) => {
+    const remplacer = (maj) => details.replaceWith(depliantMatiere(maj));
+    const details = h('details', { className: 'programme-parent-matiere', style: styleLigne(matiere.categorie), open: ouvertes.has(matiere.categorie),
+      ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) ouvertes.add(matiere.categorie); else ouvertes.delete(matiere.categorie); } },
+    h('summary', {}, h('strong', {}, matiere.categorie), matiere.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
+      h('span', { className: 'doux programme-resume' }, texteResume(matiere.resume))),
+    matiere.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme),
+      h('ul', { className: 'programme-attendus' }, t.attendus.map((attendu) =>
+        h('li', {}, rangeeAttendu(attendu, outils, { suite: actionsEpingle(attendu, matiere, remplacer) })))))));
     return details;
   };
 
   api(`eleves/${contexte.slug}/parent/programme`).then(({ matieres = [] }) => zone.replaceChildren(...(matieres.length
-    ? [h('p', { className: 'doux' }, TEXTES_PROGRAMME.introParent), ...matieres.map(matiere)]
+    ? [h('p', { className: 'doux' }, TEXTES_PROGRAMME.introParent), ...matieres.map(depliantMatiere)]
     : [h('p', { className: 'doux' }, TEXTES_PROGRAMME.videParent)])))
     .catch((e) => zone.replaceChildren(h('p', { className: 'erreur', role: 'alert' }, e.message)));
   return zone;

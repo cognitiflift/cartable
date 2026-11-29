@@ -27,7 +27,11 @@ import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES
 import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
+import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
+import { TEXTES_PROGRAMME } from '/programme-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
+import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
+import { nomDuJour } from '/jours.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -237,6 +241,8 @@ const SECTIONS_PARENT = [
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences }) => [tendanceParent(tendance ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
+  // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
+  { titre: '🗺️ Programme', bloc: 'aide', rendu: (_agregats, contexte) => programmeParent(contexte, { h, api, station, styleLigne, insecables }) },
   { titre: '🕘 Emploi du temps', bloc: 'aide', rendu: (_agregats, contexte) => emploiDuTempsParent(contexte, { h, api, garder, choixFichiers, enBase64, styleLigne }) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
@@ -672,6 +678,18 @@ function bulletinParent(contexte) {
         catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
       } }), ` ${c}`))));
 
+  // Prérequis acquis (#279) : cochés, les Bilans à venir sautent le niveau d'avant ; les Bilans déjà faits ne changent pas.
+  const prerequis = () => h('fieldset', { className: 'prerequis-acquis' },
+    h('legend', {}, PREREQUIS_ACQUIS.titre),
+    h('p', { className: 'doux' }, insecables(PREREQUIS_ACQUIS.explication)),
+    h('label', {},
+      h('input', { type: 'checkbox', checked: Boolean(contexte.profil.prerequisAcquis), onchange: async (e) => {
+        try {
+          const profil = await api(`eleves/${contexte.slug}`, { method: 'PUT', body: { prerequisAcquis: e.target.checked } });
+          contexte.profil.prerequisAcquis = profil.prerequisAcquis;
+        } catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
+      } }), ` ${PREREQUIS_ACQUIS.caseACocher}`));
+
   const depot = () => {
     const fichiers = h('input', { id: 'bulletin-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
     const erreur = h('p', { className: 'erreur', role: 'alert' });
@@ -759,6 +777,7 @@ function bulletinParent(contexte) {
     const r = etat.releve?.etat;
     zone.replaceChildren(...garder([
       soutien(),
+      prerequis(),
       h('p', { className: 'erreur', role: 'alert' }),
       brouillon ? relecture()
         : r === 'en-cours' ? h('p', { role: 'status' }, 'Lecture du bulletin en cours, en général moins d’une minute. Tu peux quitter cet écran : le relevé t’attendra ici.')
@@ -1121,7 +1140,7 @@ function encartsControles(controles) {
 
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves'), programme: lire('programme') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -1158,14 +1177,15 @@ async function ecranAccueil(profil) {
       className: `categorie${parCategorie[c].length > 1 ? ' etendue' : ''}`, style: styleLigne(c) },
     h('h3', {}, c),
     h('div', { className: 'lecons-grille' }, parCategorie[c].map((l) => carteLecon(l, { cartes, archiver: (x) => rangerLecon(profil, x) })))))),
+    // Programme (#280) : sous les Leçons, seulement si le niveau a une liste d'attendus ; accessoire, omis en échec.
+    lectures.programme.valeur?.matieres?.length && h('a', { className: 'bouton-programme', href: lienProgramme() }, TEXTES_PROGRAMME.bouton),
     sectionArchivees(profil, archivees));
 }
 
 // Le bandeau du jour (#192) : le salut et le lien vers Mes badges, la Série de jours (#75), l'Objectif du jour avec
 // ce qui a été gagné aujourd'hui (Étoiles, Fusées, Paliers de Badge) et le Moment de révision, et les Révisions du
 // jour (#66). Les sept jours d'avant sont dans le calendrier de Mes badges, les contrôles sur les cartes de Leçon. Aucun score.
-const JOURS_SEMAINE = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
-const JOURS_ENTIERS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const JOURS_ABREGES = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
 const enJour = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const jourPlus = (jour, n) => { const d = new Date(`${jour}T12:00:00`); d.setDate(d.getDate() + n); return enJour(d); };
 const ETATS_JOUR = { vide: '', pale: 'travaillé', plein: 'Objectif du jour atteint' };
@@ -1670,11 +1690,11 @@ function calendrierJours({ aujourdhui, jours }) {
           h('h3', {}, `${MOIS[m - 1]} ${a}`),
           h('button', { className: 'secondaire', name: 'suivant', ariaLabel: 'Mois suivant', title: 'Mois suivant', disabled: mois >= dernier, onclick: () => { mois = moisSuivant(mois, 1); afficher(undefined, 'suivant'); } }, '›')),
         h('div', { className: 'calendrier-grille', role: 'group', ariaLabel: `${MOIS[m - 1]} ${a}`, onkeydown: deplacer },
-          JOURS_SEMAINE.map((d) => h('span', { className: 'nom', ariaHidden: 'true' }, d)),
+          JOURS_ABREGES.map((d) => h('span', { className: 'nom', ariaHidden: 'true' }, d)),
           cases.map((jour) => {
             if (!jour) return h('span', {});
             const journee = duJour(jour);
-            const nom = `${JOURS_ENTIERS[(new Date(`${jour}T12:00:00`).getDay() + 6) % 7]} ${Number(jour.slice(8))} ${MOIS[m - 1]}`;
+            const nom = `${nomDuJour(jour)} ${Number(jour.slice(8))} ${MOIS[m - 1]}`;
             const bouton = h('button', {
               className: `${classeJour(journee, aujourdhui, debut)} calendrier-jour${jour === choisi ? ' choisi' : ''}`,
               ariaLabel: lectureJour(nom, journee, aujourdhui, debut),
@@ -1892,7 +1912,7 @@ function voileAttente() {
   };
   // L'erreur est une alerte, à la place de la carte d'attente : le message du serveur, puis de quoi repartir.
   // `reessayer` et `revenir` sont appelés une fois la carte levée.
-  const echouer = ({ message, reessayer, revenir }) => {
+  const echouer = ({ message, reessayer, revenir, libelleRetour = 'Retour aux idées' }) => {
     const { titre, message: texte } = carteErreur({ message });
     const bouton = h('button', { onclick: () => { lever(); reessayer(); } }, 'Réessayer');
     poser(h('section', { className: 'carte carte-attente echec', role: 'alert' },
@@ -1900,11 +1920,43 @@ function voileAttente() {
       h('p', {}, texte),
       h('div', { className: 'attente-actions' },
         bouton,
-        h('button', { className: 'secondaire', onclick: () => { lever(); revenir(); } }, 'Retour aux idées'),
+        h('button', { className: 'secondaire', onclick: () => { lever(); revenir(); } }, libelleRetour),
         retourAccueil())));
     bouton.focus();
   };
   return { element, attendre, echouer, lever };
+}
+
+// Toucher un attendu du Programme sans Leçon d'attendu (#281) : la seule question « Tu en sais déjà… », puis le voile
+// d'attente pendant que le serveur crée la Leçon (ou renvoie celle qui existe) et que le prof prépare le Pré-test.
+// Se résout quand l'Élève annule, revient au Programme après une erreur, ou part vers sa Leçon.
+async function ouvrirAttendu(profil, a) {
+  const cadrage = await cadrer('attendu', a.texte);
+  if (!cadrage) return; // annulé : rien n'est envoyé
+  const voile = voileAttente();
+  app.append(voile.element);
+  let actif = true;
+  const precedent = quitterEcran;
+  quitterEcran = () => { actif = false; voile.lever(); precedent(); };
+  await new Promise((fini) => {
+    const envoyer = async () => {
+      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre' });
+      try {
+        const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { attendu: a.id, cadrage } });
+        if (actif) location.hash = `#/lecon/${lecon.id}`;
+        fini();
+      } catch (e) {
+        if (!actif) return fini();
+        voile.echouer({
+          message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+          reessayer: envoyer,
+          revenir: () => { voile.element.remove(); fini(); },
+          libelleRetour: 'Retour au programme',
+        });
+      }
+    };
+    envoyer();
+  });
 }
 
 function ecranNouvelleLecon(profil) {
@@ -2377,6 +2429,7 @@ async function afficherEcran() {
   if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));
   if (page === 'badges') return await ecranBadges(profil);
   if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
+  if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu: (a) => ouvrirAttendu(profil, a) });
   return await ecranAccueil(profil);
 }
 

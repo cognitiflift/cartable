@@ -21,6 +21,13 @@ COUT=',"total_cost_usd":0.1'
 case "$(basename "$PWD")" in
   20*-W*)
     printf '%s' "$*" > '${dossier}'/consignes-"$(basename "$(dirname "$(dirname "$PWD")")")"
+    # Élève « …-Attendu » (#282) : Sciences reliée à s1-sciences-10 (autre notion la semaine suivante), FHGES sans attendu.
+    case "$(basename "$(dirname "$(dirname "$PWD")")")" in *attendu*)
+      NOTION='Les mélanges et corps purs'; [ "$(basename "$PWD")" = 2026-W49 ] && NOTION='Soluté et solvant'
+      printf '{"matieres":[{"categorie":"Sciences","notion":"%s","attendu":"s1-sciences-10"},{"categorie":"FHGES","notion":"Chapitre 2 intro","attendu":"s1-inconnu-01"}]}' "$NOTION" > reperage.json
+      echo '{"result":"ok","session_id":"s-point","is_error":false'"$COUT"'}'
+      exit 0;;
+    esac
     if [ -e '${dossier}/illisible' ]; then echo '{"illisible":true}' > reperage.json; else
     cat > reperage.json <<'FIN'
 {"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD","creneaux":[{"jour":"mardi","periodes":[3,4]},{"jour":"mercredi","periodes":[3,4]}]},{"categorie":"Autre","notion":"Absent","creneaux":[{"jour":"vendredi","periodes":[1,2]}]}],"doutesMatiere":[{"creneau":{"jour":"mardi","periodes":[1,2]},"contenu":"Film","categories":["Sciences","Astrologie"]}]}
@@ -313,4 +320,64 @@ test('Point de la semaine (#270) : la grille active va au repérage ; la recharg
   const autre = { periodes: [{ numero: 1, cases: { lundi: { type: 'cours', matieres: [{ categorie: 'Sciences', intitule: 'Sciences' }] } } }] };
   assert.equal((await appel(`/api/eleves/${slug}/parent/emploi-du-temps`, 'PUT', { grille: autre })).status, 200);
   assert.deepEqual((await appel(`/api/eleves/${slug}/point`)).data.cetteSemaine, avant);
+});
+
+// Rapprochement notion → attendu (#282).
+const etatLecon = async (slug, id) => JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'etat.json'), 'utf8'));
+const pointJson = async (slug) => JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slug, 'point.json'), 'utf8'));
+async function pointDuJournal(slug, maintenant, matieres) {
+  await appel(`/api/eleves/${slug}/point/journal`, 'POST', { fichiers: photo }, maintenant);
+  for (let i = 0; i < 200; i++) {
+    const { data } = await appel(`/api/eleves/${slug}/point`, 'GET', undefined, maintenant);
+    if (data.reperage && data.reperage.etat !== 'en-cours') {
+      assert.equal(data.reperage.etat, 'pret');
+      return { lu: data, confirme: (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: matieres(data.reperage.matieres) }, maintenant)).data };
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error('Repérage jamais fini');
+}
+const toutVu = (lignes) => lignes.map((m) => ({ categorie: m.categorie, notion: m.notion, etat: 'vu' }));
+
+test('Point (#282) : notion reliée à un attendu, enregistrée avec le Point ; sa Leçon devient Leçon d’attendu, reprise la semaine suivante', async () => {
+  const slug = await eleveS1('Point-Attendu');
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Sciences', soutenir: true });
+  const { lu, confirme } = await pointDuJournal(slug, LUNDI, toutVu);
+  assert.match(await fs.readFile(path.join(dossier, `consignes-${slug}`), 'utf8'), /s1-sciences-10 : Distinguer un mélange/);
+  assert.ok(lu.reperage.matieres.every((m) => !('attendu' in m)), 'l’Élève ne voit pas le rapprochement');
+  assert.ok(confirme.cetteSemaine.matieres.every((m) => !('attendu' in m) || m.attendu), 'réponse lisible comme avant');
+
+  const [point] = (await pointJson(slug)).points;
+  const sciences = point.matieres.find((m) => m.categorie === 'Sciences');
+  const fhges = point.matieres.find((m) => m.categorie === 'FHGES');
+  assert.equal(sciences.attendu, 's1-sciences-10');
+  assert.equal(fhges.attendu, undefined, 'id inconnu ignoré, aucun rapprochement forcé');
+  assert.deepEqual((await etatLecon(slug, sciences.lecon)).attendu,
+    { id: 's1-sciences-10', categorie: 'Sciences', niveau: 'Secondaire 1', texte: "Distinguer un mélange d'un corps pur avec un modèle moléculaire et différencier soluté, solvant et solution" });
+  if (fhges.lecon) assert.equal((await etatLecon(slug, fhges.lecon)).attendu, undefined);
+
+  // Semaine suivante : une autre notion du même attendu, sans mot commun avec la Leçon : ses questions vont dans la Leçon d'attendu.
+  const avant = (await appel(`/api/eleves/${slug}/lecons`)).data.length;
+  await pointDuJournal(slug, LUNDI_SUIVANT, (lignes) => toutVu(lignes.filter((m) => m.categorie === 'Sciences')));
+  const suivant = (await pointJson(slug)).points.find((p) => p.semaine === '2026-W49').matieres[0];
+  assert.deepEqual([suivant.notion, suivant.attendu, suivant.lecon], ['Soluté et solvant', 's1-sciences-10', sciences.lecon]);
+  assert.equal((await appel(`/api/eleves/${slug}/lecons`)).data.length, avant, 'aucune nouvelle Leçon');
+});
+
+test('Point (#282) : Leçon d’attendu ouverte d’abord depuis le Programme, les questions du Point y vont ; notion corrigée, aucun attendu', async () => {
+  const slug = await eleveS1('Attendu-Prog');
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Sciences', soutenir: true });
+  const cree = await appel(`/api/eleves/${slug}/lecons`, 'POST', { attendu: 's1-sciences-10', cadrage: { deja: 'un-peu' } });
+  assert.equal(cree.status, 201);
+  await pointDuJournal(slug, LUNDI, (lignes) => toutVu(lignes.filter((m) => m.categorie === 'Sciences')));
+  const [sciences] = (await pointJson(slug)).points[0].matieres;
+  assert.deepEqual([sciences.attendu, sciences.lecon], ['s1-sciences-10', cree.data.id]);
+
+  // L'Élève corrige la notion : le rapprochement de l'agent ne vaut plus.
+  const autre = await eleveS1('Attendu-Corrige');
+  await appel(`/api/eleves/${autre}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Sciences', soutenir: true });
+  await pointDuJournal(autre, LUNDI, () => [{ categorie: 'Sciences', notion: 'Les volcans', etat: 'vu' }]);
+  const [corrigee] = (await pointJson(autre)).points[0].matieres;
+  assert.equal(corrigee.attendu, undefined);
+  assert.equal((await etatLecon(autre, corrigee.lecon)).attendu, undefined);
 });

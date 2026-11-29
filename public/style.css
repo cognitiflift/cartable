@@ -475,17 +475,17 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .vue-parent a { display:inline-flex; align-items:center; min-height:2.75rem; }
 .vue-parent :is(select, input, summary) { min-height:2.75rem; }
 /* Bulletin et Matières à soutenir (#244) : cases en grille souple, relevé par matière en cartes simples (filet bord). */
-.matieres-soutenir { margin:.6rem 0; padding:.6rem .9rem; border:1px solid var(--bord); border-radius:14px; }
-.matieres-soutenir legend { font-weight:700; padding:0 .3rem; }
+.matieres-soutenir, .prerequis-acquis { margin:.6rem 0; padding:.6rem .9rem; border:1px solid var(--bord); border-radius:14px; }
+.matieres-soutenir legend, .prerequis-acquis legend { font-weight:700; padding:0 .3rem; }
 .cases-matieres { display:grid; grid-template-columns:repeat(auto-fill, minmax(13rem, 1fr)); gap:.2rem 1rem; }
-.cases-matieres label { display:flex; align-items:center; gap:.4rem; min-height:2.75rem; }
+.cases-matieres label, .prerequis-acquis label { display:flex; align-items:center; gap:.4rem; min-height:2.75rem; }
 /* Champs fichier (#242) : le champ natif visuellement caché (toujours au clavier), son étiquette en bouton secondaire. */
 .champ-fichier, .lecteur-seul { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 .bouton-fichier { display:inline-flex; align-items:center; max-width:100%; min-height:2.75rem; margin:.2rem 0; padding:.5rem .8rem; border:1px solid var(--bord); border-radius:10px; background:var(--carte); color:var(--texte); font-weight:600; cursor:pointer; }
 .bouton-fichier:hover { background:color-mix(in srgb, var(--texte) 6%, var(--carte)); }
 .champ-fichier:focus-visible + .bouton-fichier { outline:3px solid var(--accent); outline-offset:2px; }
 .noms-fichiers { display:block; overflow-wrap:anywhere; }
-@media (max-width: 480px) { .cases-matieres { grid-template-columns:1fr 1fr; gap:0 .6rem; } .matieres-soutenir { padding:.5rem .7rem; } }
+@media (max-width: 480px) { .cases-matieres { grid-template-columns:1fr 1fr; gap:0 .6rem; } .matieres-soutenir, .prerequis-acquis { padding:.5rem .7rem; } }
 .releve-matieres { display:grid; gap:.8rem; margin:.6rem 0; padding-left:1.4rem; }
 .matiere-releve { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
 .matiere-releve-tete { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
@@ -841,3 +841,29 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .alerte-veille { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
 .alerte-veille p { margin:0 0 .6rem; }
 .alerte-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+/* Programme (#280) : bouton en retrait sous les Leçons (comme « Apprendre quelque chose de nouveau ») ; une rangée par
+   matière puis par attendu, en carte au filet `bord` et au rayon 14px comme les Leçons archivées (liseré haut de la ligne
+   de la Catégorie pour une matière, comme la tendance) ; la station reste à taille fixe à côté d'un texte entier qui passe à la ligne, jamais tronqué. */
+.bouton-programme { display:inline-flex; align-items:center; min-height:2.75rem; margin-top:1.4rem; padding:.5rem .8rem; border-radius:10px; color:var(--accent); font-weight:700; text-decoration:none; }
+.bouton-programme:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.programme-matieres, .programme-attendus { list-style:none; margin:.6rem 0 0; padding:0; display:flex; flex-direction:column; gap:.6rem; }
+.programme-matiere, .programme-attendu { display:flex; align-items:center; gap:.4rem .8rem; min-height:2.75rem; padding:.55rem .8rem; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:14px; text-decoration:none; }
+.programme-matiere { flex-wrap:wrap; border-top:4px solid var(--ligne); }
+.programme-matiere strong { flex:1 1 100%; overflow-wrap:anywhere; }
+button.programme-attendu { width:100%; text-align:left; font-weight:400; }
+a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
+.programme-resume { font-variant-numeric:tabular-nums; }
+.programme-theme { margin-top:1.4rem; }
+.programme-theme h3 { margin:0; }
+.programme-attendu { align-items:flex-start; }
+.programme-attendu .station { margin-top:.1rem; }
+.programme-attendu-texte { display:flex; flex-direction:column; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.programme-attendu-texte small { color:var(--doux); }
+/* Rubrique Programme de la Vue parent (#284) : une matière par dépliant, filet de sa couleur, rangées du Programme. */
+.programme-parent-matiere { margin-top:.6rem; padding:0 .5rem; background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:14px; }
+.programme-parent-matiere summary { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .8rem; cursor:pointer; padding:.4rem 0; }
+.programme-parent-matiere summary strong { overflow-wrap:anywhere; }
+.programme-parent-matiere[open] { padding-bottom:.8rem; }
+.programme-parent .programme-theme h5 { margin:0; }
+.programme-parent .programme-attendu-texte .actions-parent button { min-height:2.75rem; }
+.programme-parent .programme-attendu { padding:.5rem .6rem; gap:.4rem .6rem; }

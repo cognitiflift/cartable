@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "s1-formation-numerique-01",
+      "theme": "Informations et données",
       "texte": "Distinguer hardware et software, mémoire vive et mémoire morte, stockage interne et externe",
       "source": {
         "id": "ref-fmttn",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-02",
+      "theme": "Informations et données",
       "texte": "Reconnaître un périphérique et dire s'il sert à l'entrée ou à la sortie des données",
       "source": {
         "id": "ref-fmttn",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-03",
+      "theme": "Informations et données",
       "texte": "Associer un type de fichier (extension) au logiciel qui l'ouvre",
       "source": {
         "id": "ref-fmttn",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-04",
+      "theme": "Informations et données",
       "texte": "Expliquer les mots connexion, routeur, réseau et adresse IP",
       "source": {
         "id": "ref-fmttn",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-05",
+      "theme": "Informations et données",
       "texte": "Organiser ses fichiers dans des dossiers pour les retrouver facilement",
       "source": {
         "id": "ref-fmttn",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-06",
+      "theme": "Communication et collaboration",
       "texte": "Utiliser un courriel : destinataire, Cc, Cci, objet, pièce jointe, répondre à tous, transférer",
       "source": {
         "id": "ref-fmttn",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-07",
+      "theme": "Communication et collaboration",
       "texte": "Expliquer le droit à la vie privée, le droit à l'oubli et la nétiquette",
       "source": {
         "id": "ref-fmttn",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-08",
+      "theme": "Création de contenus",
       "texte": "Mettre en page un texte : marges, saut de page, numéros de page, entête et pied de page, note de bas de page",
       "source": {
         "id": "ref-fmttn",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-09",
+      "theme": "Création de contenus",
       "texte": "Expliquer ce qu'est une variable dans un programme",
       "source": {
         "id": "ref-fmttn",
@@ -83,6 +101,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-10",
+      "theme": "Création de contenus",
       "texte": "Lire et écrire un logigramme avec une condition, une boucle et une variable",
       "source": {
         "id": "ref-fmttn",
@@ -91,6 +111,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-11",
+      "theme": "Sécurité",
       "texte": "Distinguer HTTP et HTTPS et décoder une signalétique PEGI",
       "source": {
         "id": "ref-fmttn",
@@ -99,6 +121,8 @@
       }
     },
     {
+      "id": "s1-formation-numerique-12",
+      "theme": "Sécurité",
       "texte": "Gérer son identité numérique et ses données personnelles de façon responsable",
       "source": {
         "id": "ref-fmttn",

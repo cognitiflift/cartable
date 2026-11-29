@@ -1694,7 +1694,7 @@ test('Cadrage : une Leçon libre l\'enregistre et le premier prompt du prof en p
 test('Cadrage : questions et réponses fermées servies par la configuration, avec « Je ne sais pas », et les questions posées selon le mode', async () => {
   const { cadrage, questionsCadrage } = (await appel('/api/config')).data;
   assert.equal(cadrage.pourquoi.question, 'Pourquoi ?');
-  assert.deepEqual(questionsCadrage, { libre: ['pourquoi', 'deja'], revision: ['deja'] });
+  assert.deepEqual(questionsCadrage, { libre: ['pourquoi', 'deja'], revision: ['deja'], attendu: ['deja'] });
   assert.equal((await appel('/api/config')).data.sujetMax, 80);
   assert.equal(cadrage.deja.reponses['je-ne-sais-pas'], 'Je ne sais pas');
   assert.equal(cadrage.pourquoi.reponses.controle, 'Pour un contrôle');

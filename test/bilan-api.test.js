@@ -93,3 +93,27 @@ test('Bilan : créé par l’API, quiz des attendus, attendus ratés devenus Obj
   const revisions = (await appel(`/api/eleves/${slug}/revisions`, 'GET', undefined, LENDEMAIN)).data;
   assert.ok(revisions.questions.some((q) => q.lecon === id && q.id === 'a1'), 'a1 en Révision du jour');
 });
+
+test('Prérequis acquis (#279) : le Bilan suivant n’interroge plus la 6e primaire ; le Bilan déjà créé garde ses attendus', async () => {
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Prerequis-Api', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Mathématiques', soutenir: true });
+  const avant = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).data.id;
+  const lireEtat = async (id) => JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'etat.json'), 'utf8'));
+  assert.ok((await lireEtat(avant)).bilan.attendus.some((a) => a.niveau === 'Primaire 6'), 'décochés : la 6e primaire est interrogée');
+
+  assert.equal((await appel(`/api/eleves/${slug}`)).data.prerequisAcquis, false);
+  assert.equal((await appel(`/api/eleves/${slug}`, 'PUT', { prerequisAcquis: true })).status, 200);
+  assert.equal((await appel(`/api/eleves/${slug}`)).data.prerequisAcquis, true);
+
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Sciences', soutenir: true });
+  const cree = await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Sciences' });
+  assert.equal(cree.status, 201);
+  const { attendus } = (await lireEtat(cree.data.id)).bilan;
+  assert.ok(attendus.length > 0);
+  assert.ok(attendus.every((a) => a.niveau === 'Secondaire 1' && !a.prerequis), 'aucun attendu de 6e primaire');
+  const primaire = JSON.parse(await fs.readFile(path.join(import.meta.dirname, '..', 'attendus', 'primaire-6', 'sciences.json'), 'utf8')).attendus;
+  const prompt = await fs.readFile(path.join(dossier, 'dernier-prompt'), 'utf8');
+  assert.ok(primaire.every((a) => !prompt.includes(a.texte)), 'le quiz ne pose aucun attendu de 6e primaire');
+
+  assert.ok((await lireEtat(avant)).bilan.attendus.some((a) => a.niveau === 'Primaire 6'), 'le Bilan déjà créé garde ses attendus');
+});

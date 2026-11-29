@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "s1-langue-moderne-01",
+      "theme": "Vocabulaire",
       "texte": "Reconnaître et citer des mots des douze champs thématiques (vie quotidienne, relations, école, loisirs, voyages…)",
       "source": {
         "id": "ref-lm",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-02",
+      "theme": "Grammaire",
       "texte": "Accorder l'adjectif épithète et utiliser les pronoms personnels et les déterminants possessifs",
       "source": {
         "id": "ref-lm",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-03",
+      "theme": "Grammaire",
       "texte": "Exprimer une capacité, une permission ou une obligation avec les verbes de modalité (pouvoir, devoir, vouloir)",
       "source": {
         "id": "ref-lm",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-04",
+      "theme": "Grammaire",
       "texte": "Exprimer un souhait poliment (« je voudrais » dans la langue apprise)",
       "source": {
         "id": "ref-lm",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-05",
+      "theme": "Grammaire",
       "texte": "Raconter au passé un évènement simple avec des verbes réguliers et irréguliers",
       "source": {
         "id": "ref-lm",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-06",
+      "theme": "Grammaire",
       "texte": "Relier deux propositions par « et », « mais », « ou », « parce que »",
       "source": {
         "id": "ref-lm",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-07",
+      "theme": "Compréhension",
       "texte": "Comprendre à l'audition la plupart des informations d'un message simple",
       "source": {
         "id": "ref-lm",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-08",
+      "theme": "Compréhension",
       "texte": "Comprendre à la lecture un texte simple et y relever les informations utiles",
       "source": {
         "id": "ref-lm",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-09",
+      "theme": "Expression",
       "texte": "Décrire quelqu'un ou quelque chose et raconter un évènement en phrases simples",
       "source": {
         "id": "ref-lm",
@@ -83,6 +101,8 @@
       }
     },
     {
+      "id": "s1-langue-moderne-10",
+      "theme": "Expression",
       "texte": "Écrire un message court pour informer ou faire agir",
       "source": {
         "id": "ref-lm",

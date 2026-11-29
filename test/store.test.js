@@ -159,6 +159,33 @@ test('Objectif du jour : un Élève existant sans ce réglage s\'ouvre en mode a
   assert.deepEqual([(await store.lireEleve('zoe')).objectifMode, (await store.lireEleve('zoe')).objectifMinutes], ['activite', 15]);
 });
 
+test('Prérequis acquis (#279) : décochés par défaut, Profils anciens compris ; oui ou non, enregistrés sans toucher au reste', async () => {
+  assert.equal((await store.lireEleve('zoe')).prerequisAcquis, false);
+  const fichier = path.join(dossier, 'zoe', 'profil.json');
+  const { prerequisAcquis: _p, ...ancien } = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  await fs.writeFile(fichier, JSON.stringify(ancien));
+  assert.equal((await store.lireEleve('zoe')).prerequisAcquis, false);
+  await assert.rejects(store.modifierProfil('zoe', { prerequisAcquis: 'oui' }), { status: 400, message: /Prérequis acquis/ });
+  assert.equal((await store.modifierProfil('zoe', { prerequisAcquis: true })).prerequisAcquis, true);
+  assert.equal((await store.lireEleve('zoe')).prerequisAcquis, true);
+  assert.equal((await store.modifierProfil('zoe', { age: 11 })).prerequisAcquis, true);
+});
+
+test('Épingles du parent (#284) : vides par défaut, Profils anciens compris ; ids d’attendus par Catégorie, sinon refusées', async () => {
+  const fichier = path.join(dossier, 'zoe', 'profil.json');
+  const { epingles: _e, ...ancien } = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  await fs.writeFile(fichier, JSON.stringify(ancien));
+  assert.deepEqual((await store.lireEleve('zoe')).epingles, {});
+  for (const epingles of [['s1-sciences-14'], { Inconnue: ['s1-sciences-14'] }, { Sciences: 's1-sciences-14' }, { Sciences: ['pas un id'] }, { Sciences: ['s1-sciences-14', 's1-sciences-14'] },
+    { Sciences: ['s1-sciences-01', 's1-sciences-02', 's1-sciences-03', 's1-sciences-04'] }]) { // plus que EPINGLES_MAX
+    await assert.rejects(store.modifierProfil('zoe', { epingles }), { status: 400, message: /Épingles invalides/ });
+  }
+  const epingles = { Sciences: ['s1-sciences-14', 's1-sciences-10'], 'Langue moderne': ['s1-langue-moderne-01'] };
+  assert.deepEqual((await store.modifierProfil('zoe', { epingles })).epingles, epingles);
+  assert.deepEqual((await store.modifierProfil('zoe', { age: 11 })).epingles, epingles);
+  assert.deepEqual((await store.lireEleve('zoe')).epingles, epingles);
+});
+
 test('Propositions : lecture coupée au nombre de l\'Élève, marque « au programme » lue en booléen', async () => {
   const propositions = ['A', 'B', 'C', 'D', 'E'].map((titre, i) => ({ titre, categorie: 'Sciences', accroche: '', type: 'original', auProgramme: [true, 'oui', undefined, false, true][i] }));
   await store.ecrirePropositions('zoe', propositions);

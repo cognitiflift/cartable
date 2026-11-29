@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
-  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts,
+  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts, attenduDeLaNotion,
 } from '../lib/point-semaine.js';
 
 test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
@@ -132,6 +132,17 @@ test('score du Point : le premier quiz de la Leçon liée fait après le Point, 
   assert.deepEqual(scoreDuPoint(entree, '2026-11-25T16:00:00.000Z', lecon), { score: 50, ratees: 2 });
   assert.equal(scoreDuPoint(entree, '2026-11-26T00:00:00.000Z', lecon), null);
   assert.equal(scoreDuPoint({ ...entree, questions: false }, '2026-11-25T16:00:00.000Z', lecon), null);
+});
+
+test('consignes du Point et du sondage (#282) : une Leçon nouvelle d’attendu a l’attendu, tel quel, comme premier Objectif', () => {
+  const attendu = 'Distinguer chaleur et température';
+  for (const consigne of [consignePoint, consigneSondage]) {
+    const c = consigne({ categorie: 'Sciences', notion: 'La chaleur', nouvelle: true, attendu });
+    assert.match(c, /"objectifs": \["Distinguer chaleur et température"\]/);
+    assert.doesNotMatch(c, /"objectifs": \[\]/);
+    assert.match(consigne({ categorie: 'Sciences', notion: 'La chaleur', nouvelle: true }), /"objectifs": \[\]/);
+    assert.doesNotMatch(consigne({ categorie: 'Sciences', notion: 'La chaleur', nouvelle: false, attendu }), /lesson\.json/);
+  }
 });
 
 test('consigne du Point : 3 ou 4 questions sur la notion, et une Leçon nouvelle rangée dans la Catégorie de la matière', () => {
@@ -484,4 +495,97 @@ test('Points déjà enregistrés (#270) : recharger la grille ne les change pas 
   enregistrerGrille(enregistrerGrille(null, { grille: GRILLE_S1, date: 'a' }), { grille: { periodes: [] }, date: 'b' });
   assert.equal(JSON.stringify(point), avant);
   assert.equal(/grille|g1/.test(avant), false);
+});
+
+// Rapprochement notion → attendu (#282). Listes fictives, forme de attendusDuReperage (lib/programme.js).
+const ATTENDUS = {
+  Sciences: [{ id: 's1-sciences-10', texte: 'Distinguer un mélange d’un corps pur' }, { id: 's1-sciences-14', texte: 'Distinguer chaleur et température' }],
+  Mathématiques: [{ id: 's1-mathematiques-01', texte: 'Les fractions' }],
+};
+
+test('repérage (#282) : au plus un attendu par matière, gardé seulement s’il est connu dans la même Catégorie', () => {
+  const r = validerReperage({ matieres: [
+    { categorie: 'Sciences', notion: 'Les mélanges et corps purs', attendu: 's1-sciences-10' },
+    { categorie: 'Mathématiques', notion: 'Les fractions', attendu: 's1-sciences-14' },
+    { categorie: 'Français', notion: 'Le récit', attendu: 's1-francais-99' },
+    { categorie: 'Langue moderne', notion: 'Le présent', attendu: ['s1-sciences-10'] },
+  ] }, CATS, null, ATTENDUS);
+  assert.deepEqual(r.matieres, [
+    { categorie: 'Sciences', notion: 'Les mélanges et corps purs', attendu: 's1-sciences-10' },
+    { categorie: 'Mathématiques', notion: 'Les fractions' },
+    { categorie: 'Français', notion: 'Le récit' },
+    { categorie: 'Langue moderne', notion: 'Le présent' },
+  ]);
+});
+
+test('repérage (#282) : sans liste d’attendus, aucun champ attendu (comportement d’avant)', () => {
+  const r = validerReperage({ matieres: [{ categorie: 'Sciences', notion: 'Les mélanges', attendu: 's1-sciences-10' }] }, CATS);
+  assert.deepEqual(r.matieres, [{ categorie: 'Sciences', notion: 'Les mélanges' }]);
+});
+
+test('consigne du repérage (#282) : attendus numérotés par Catégorie, au plus un, jamais forcé ; sans liste, inchangée', () => {
+  const profil = { niveau: 'Secondaire 1' };
+  const c = consignesReperage(profil, CATS, null, ATTENDUS);
+  assert.match(c, /Attendus du programme de Secondaire 1/);
+  assert.match(c, /s1-sciences-10 : Distinguer un mélange/);
+  assert.match(c, /Mathématiques[^\n]*s1-mathematiques-01 : Les fractions/);
+  assert.match(c, /jamais plus d'un/);
+  assert.match(c, /"attendu"/);
+  assert.equal(consignesReperage(profil, CATS, null, {}), consignesReperage(profil, CATS));
+  assert.doesNotMatch(consignesReperage(profil, CATS), /Attendus du programme|"attendu"/);
+});
+
+const leconsAvecAttendu = [
+  ...lecons,
+  { id: 'melanges', titre: 'Les mélanges', sujet: 'mélanges corps purs', categorie: 'Sciences' },
+  { id: 'attendu-10', titre: 'Corps purs', sujet: 'corps purs', categorie: 'Sciences', attendu: { id: 's1-sciences-10', categorie: 'Sciences' } },
+  { id: 'attendu-14', titre: 'Les mélanges et corps purs', categorie: 'Sciences', attendu: { id: 's1-sciences-14', categorie: 'Sciences' }, archivee: '2026-11-01' },
+];
+
+test('rattachement (#282) : la Leçon d’attendu du même id d’abord, même si une autre Leçon partage plus de mots', () => {
+  assert.deepEqual(rattacher({ categorie: 'Sciences', notion: 'Les mélanges et corps purs', attendu: 's1-sciences-10' }, leconsAvecAttendu),
+    { statut: 'existante', lecon: 'attendu-10' });
+});
+
+test('rattachement (#282) : de deux Leçons d’attendu du même id, la plus récente (celle du Programme)', () => {
+  const deux = [
+    { id: 'ancienne', titre: 'Corps purs', categorie: 'Sciences', attendu: { id: 's1-sciences-10' }, derniereActivite: '2026-11-01T10:00:00.000Z' },
+    { id: 'recente', titre: 'Corps purs', categorie: 'Sciences', attendu: { id: 's1-sciences-10' }, derniereActivite: '2026-11-20T10:00:00.000Z' },
+  ];
+  assert.deepEqual(rattacher({ categorie: 'Sciences', notion: 'Corps purs', attendu: 's1-sciences-10' }, deux), { statut: 'existante', lecon: 'recente' });
+});
+
+test('rattachement (#282) : Leçon d’attendu archivée ou notion sans attendu → règle des mots du titre', () => {
+  assert.deepEqual(rattacher({ categorie: 'Sciences', notion: 'Les mélanges', attendu: 's1-sciences-14' }, leconsAvecAttendu),
+    { statut: 'existante', lecon: 'melanges' });
+  assert.deepEqual(rattacher({ categorie: 'Sciences', notion: 'Les mélanges' }, leconsAvecAttendu), { statut: 'existante', lecon: 'melanges' });
+});
+
+test('Point confirmé (#282) : l’attendu reste sur chaque matière vue, avec ou sans questions ; pas sur « rien vu »', () => {
+  const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', soutenir: ['Sciences'], matieres: [
+    { categorie: 'Sciences', notion: 'Les mélanges', etat: 'vu', lecon: 'attendu-10', attendu: 's1-sciences-10' },
+    { categorie: 'Mathématiques', notion: 'Les fractions', etat: 'vu', attendu: 's1-mathematiques-01' },
+    { categorie: 'Français', notion: '', etat: 'rien', attendu: 's1-francais-01' },
+  ] });
+  assert.deepEqual(f.points[0].matieres, [
+    { categorie: 'Sciences', notion: 'Les mélanges', questions: true, lecon: 'attendu-10', attendu: 's1-sciences-10' },
+    { categorie: 'Mathématiques', notion: 'Les fractions', questions: false, attendu: 's1-mathematiques-01' },
+    { categorie: 'Français', notion: null, questions: false },
+  ]);
+});
+
+test('Point ancien sans attendu (#282) : relu et refait à l’identique', () => {
+  const ancien = { points: [{ semaine: '2026-W47', date: 'd', matieres: [{ categorie: 'Sciences', notion: 'Les volcans', questions: true, lecon: 'v' }] }] };
+  const f = confirmerPoint(ancien, { semaine: '2026-W48', date: 'e', matieres: [{ categorie: 'Sciences', notion: 'Les séismes', etat: 'vu' }] });
+  assert.deepEqual(pointsDe(f)[0], ancien.points[0]);
+  assert.deepEqual(pointsDe(f)[1].matieres, [{ categorie: 'Sciences', notion: 'Les séismes', questions: false }]);
+});
+
+test('attendu de la notion confirmée (#282) : celui du repérage si l’Élève garde la notion ; Réponse proposée → son attendu ; notion corrigée → aucun', () => {
+  const reperage = { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges et corps purs', attendu: 's1-sciences-10' }, { categorie: 'FHGES', notion: 'Chapitre 2 intro' }] };
+  assert.equal(attenduDeLaNotion({ categorie: 'Sciences', notion: ' les mélanges et corps purs ' }, reperage, ATTENDUS), 's1-sciences-10');
+  assert.equal(attenduDeLaNotion({ categorie: 'Sciences', notion: 'Les volcans' }, reperage, ATTENDUS), null);
+  assert.equal(attenduDeLaNotion({ categorie: 'FHGES', notion: 'Chapitre 2 intro' }, reperage, ATTENDUS), null);
+  assert.equal(attenduDeLaNotion({ categorie: 'Sciences', notion: 'Distinguer chaleur et température' }, null, ATTENDUS), 's1-sciences-14');
+  assert.equal(attenduDeLaNotion({ categorie: 'Mathématiques', notion: 'Distinguer chaleur et température' }, null, ATTENDUS), null);
 });

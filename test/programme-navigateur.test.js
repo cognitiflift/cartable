@@ -148,6 +148,18 @@ test('Programme : bouton sous les Leçons, matières avec résumé, Sciences par
   assert.equal(long.large, true, 'pleine largeur');
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal (Sciences)');
   assert.deepEqual(await cdp.evaluer(`[...document.querySelector('.programme').childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent)`), [], 'aucun texte parasite (sections vides)');
+
+  // Toucher un attendu sans Leçon (#281) : une seule question, « Tu en sais déjà… » ; annuler ne crée rien.
+  await cdp.evaluer(`document.querySelector('button.programme-attendu').click(); true`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('dialog.cadrage[open]')`), 'question du Cadrage');
+  assert.match(await cdp.evaluer(`document.querySelector('dialog.cadrage h2').textContent`), /^Sur « .* », tu en sais déjà…$/);
+  assert.equal(await cdp.evaluer(`!!document.querySelector('.cadrage-etape')`), false, 'pas de « Question 1 sur 2 »');
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('button.programme-attendu:disabled').length`), 15, 'rangées désactivées');
+  await cdp.evaluer(`document.querySelector('dialog.cadrage .annuler').click(); true`);
+  await jusqua(() => cdp.evaluer(`!document.querySelector('dialog.cadrage') && !document.querySelector('button.programme-attendu:disabled')`), 'Cadrage annulé');
+  // Un attendu qui a sa Leçon d'attendu l'ouvre directement.
+  await cdp.evaluer(`[...document.querySelectorAll('button.programme-attendu')].find((x) => x.textContent.includes('biocénose')).click(); true`);
+  await jusqua(() => cdp.evaluer(`location.hash.startsWith('#/lecon/')`), 'Leçon d’attendu ouverte');
   assert.deepEqual(cdp.erreursPage, []);
 });
 

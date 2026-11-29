@@ -1911,7 +1911,7 @@ function voileAttente() {
   };
   // L'erreur est une alerte, à la place de la carte d'attente : le message du serveur, puis de quoi repartir.
   // `reessayer` et `revenir` sont appelés une fois la carte levée.
-  const echouer = ({ message, reessayer, revenir }) => {
+  const echouer = ({ message, reessayer, revenir, libelleRetour = 'Retour aux idées' }) => {
     const { titre, message: texte } = carteErreur({ message });
     const bouton = h('button', { onclick: () => { lever(); reessayer(); } }, 'Réessayer');
     poser(h('section', { className: 'carte carte-attente echec', role: 'alert' },
@@ -1919,11 +1919,43 @@ function voileAttente() {
       h('p', {}, texte),
       h('div', { className: 'attente-actions' },
         bouton,
-        h('button', { className: 'secondaire', onclick: () => { lever(); revenir(); } }, 'Retour aux idées'),
+        h('button', { className: 'secondaire', onclick: () => { lever(); revenir(); } }, libelleRetour),
         retourAccueil())));
     bouton.focus();
   };
   return { element, attendre, echouer, lever };
+}
+
+// Toucher un attendu du Programme sans Leçon d'attendu (#281) : la seule question « Tu en sais déjà… », puis le voile
+// d'attente pendant que le serveur crée la Leçon (ou renvoie celle qui existe) et que le prof prépare le Pré-test.
+// Se résout quand l'Élève annule, revient au Programme après une erreur, ou part vers sa Leçon.
+async function ouvrirAttendu(profil, a) {
+  const cadrage = await cadrer('attendu', a.texte);
+  if (!cadrage) return; // annulé : rien n'est envoyé
+  const voile = voileAttente();
+  app.append(voile.element);
+  let actif = true;
+  const precedent = quitterEcran;
+  quitterEcran = () => { actif = false; voile.lever(); precedent(); };
+  await new Promise((fini) => {
+    const envoyer = async () => {
+      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre' });
+      try {
+        const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { attendu: a.id, cadrage } });
+        if (actif) location.hash = `#/lecon/${lecon.id}`;
+        fini();
+      } catch (e) {
+        if (!actif) return fini();
+        voile.echouer({
+          message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+          reessayer: envoyer,
+          revenir: () => { voile.element.remove(); fini(); },
+          libelleRetour: 'Retour au programme',
+        });
+      }
+    };
+    envoyer();
+  });
 }
 
 function ecranNouvelleLecon(profil) {
@@ -2395,7 +2427,7 @@ async function afficherEcran() {
   if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));
   if (page === 'badges') return await ecranBadges(profil);
   if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
-  if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil });
+  if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu: (a) => ouvrirAttendu(profil, a) });
   return await ecranAccueil(profil);
 }
 

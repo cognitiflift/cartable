@@ -2,7 +2,7 @@
 // Listes et Leçons fictives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, epinglesActives, basculerEpingle, EPINGLES_MAX } from '../lib/programme.js';
+import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, epinglesActives, basculerEpingle, EPINGLES_MAX } from '../lib/programme.js';
 
 const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
 const lecon = (id, attenduId, objectifs, o = {}) => ({
@@ -105,4 +105,35 @@ test('programme d’une matière : « Choisi pour toi » dans l’ordre des épi
   const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons, epingles: { Sciences: ['s-04', 's-02', 's-01'], Français: ['f-01'] } });
   assert.deepEqual(p.choisis.map((x) => [x.id, x.etat]), [['s-04', 'pas-commence'], ['s-01', 'pas-commence']]);
   assert.deepEqual(p.themes.flatMap((t) => t.attendus.map((x) => [x.id, x.epingle])), [['s-01', true], ['s-02', false], ['s-03', false], ['s-04', true]]);
+});
+
+const chaleur = {
+  id: 's1-sciences-14', theme: 'Énergie', texte: 'Distinguer chaleur et température', niveau: 'Secondaire 1', categorie: 'Sciences',
+  source: { id: 'ref', titre: 'Référentiel de sciences', url: 'https://example.org/ref.pdf', page: 42, section: 'Énergie thermique' },
+};
+
+test('consignes d’une Leçon d’attendu : l’attendu tel qu’écrit, le niveau, la source, l’Objectif, puis le Pré-test et la première page', () => {
+  const c = consignesAttendu({ attendu: chaleur });
+  assert.match(c, /« Distinguer chaleur et température »/);
+  assert.match(c, /Secondaire 1/);
+  assert.match(c, /Référentiel de sciences/);
+  assert.match(c, /page 42/);
+  assert.match(c, /Énergie thermique/);
+  assert.match(c, /https:\/\/example\.org\/ref\.pdf/);
+  assert.match(c, /Pas de Cadrage du prof : la mission est fixée/);
+  assert.match(c, /"titre" = l'attendu/);
+  assert.match(c, /« Sciences »/);
+  assert.match(c, /premier est l'attendu, tel quel/);
+  assert.match(c, /Pré-test : une courte page « Devine ! » de trois questions, au niveau de son âge/);
+  assert.match(c, /"pretest": true/);
+  assert.match(c, /exemple résolu/);
+  assert.match(c, /exercices gradués/);
+  assert.doesNotMatch(c, /Où as-tu croisé/);
+  assert.doesNotMatch(c, /compétences en échec/);
+});
+
+test('consignes d’une Leçon d’attendu : Pré-test au niveau annoncé ; compétences en échec seulement pour une Matière à soutenir', () => {
+  assert.match(consignesAttendu({ attendu: chaleur, cadrage: { deja: 'un-peu' } }), /trois questions, au niveau annoncé \(Tu en sais déjà… Un peu\)/);
+  const c = consignesAttendu({ attendu: chaleur, competences: ['Expérimenter', 'Communiquer'] });
+  assert.match(c, /Contexte \(pas des Objectifs\) : au dernier bulletin, en Sciences, compétences en échec : Expérimenter ; Communiquer/);
 });

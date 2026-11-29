@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validerCadrage } from '../lib/cadrage.js';
+import { validerCadrage, questionsDuMode } from '../lib/cadrage.js';
 import { HttpError } from '../lib/http-error.js';
 
 const refuse = (brut, mode) => assert.throws(() => validerCadrage(brut, mode), (e) => e instanceof HttpError && e.status === 400);
@@ -32,4 +32,10 @@ test('Cadrage : valeurs inconnues, texte libre, champ inconnu ou forme invalide 
 test('Cadrage : une Leçon de révision ne demande pas « Pourquoi ? »', () => {
   assert.deepEqual(validerCadrage({ deja: 'beaucoup' }, 'revision'), { deja: 'beaucoup' });
   refuse({ pourquoi: 'controle', deja: 'beaucoup' }, 'revision');
+});
+
+test('Cadrage : une Leçon d’attendu ne pose que « Tu en sais déjà… » (mission fixée)', () => {
+  assert.deepEqual(questionsDuMode('attendu'), ['deja']);
+  assert.deepEqual(validerCadrage({ deja: 'un-peu' }, 'attendu'), { deja: 'un-peu' });
+  refuse({ pourquoi: 'ecole' }, 'attendu');
 });

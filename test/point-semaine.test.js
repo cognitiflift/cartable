@@ -134,6 +134,17 @@ test('score du Point : le premier quiz de la Leçon liée fait après le Point, 
   assert.equal(scoreDuPoint({ ...entree, questions: false }, '2026-11-25T16:00:00.000Z', lecon), null);
 });
 
+test('consignes du Point et du sondage (#282) : une Leçon nouvelle d’attendu a l’attendu, tel quel, comme premier Objectif', () => {
+  const attendu = 'Distinguer chaleur et température';
+  for (const consigne of [consignePoint, consigneSondage]) {
+    const c = consigne({ categorie: 'Sciences', notion: 'La chaleur', nouvelle: true, attendu });
+    assert.match(c, /"objectifs": \["Distinguer chaleur et température"\]/);
+    assert.doesNotMatch(c, /"objectifs": \[\]/);
+    assert.match(consigne({ categorie: 'Sciences', notion: 'La chaleur', nouvelle: true }), /"objectifs": \[\]/);
+    assert.doesNotMatch(consigne({ categorie: 'Sciences', notion: 'La chaleur', nouvelle: false, attendu }), /lesson\.json/);
+  }
+});
+
 test('consigne du Point : 3 ou 4 questions sur la notion, et une Leçon nouvelle rangée dans la Catégorie de la matière', () => {
   const nouvelle = consignePoint({ categorie: 'Mathématiques', notion: 'Fractions', nouvelle: true });
   assert.match(nouvelle, /3 ou 4 questions/);
@@ -534,6 +545,14 @@ const leconsAvecAttendu = [
 test('rattachement (#282) : la Leçon d’attendu du même id d’abord, même si une autre Leçon partage plus de mots', () => {
   assert.deepEqual(rattacher({ categorie: 'Sciences', notion: 'Les mélanges et corps purs', attendu: 's1-sciences-10' }, leconsAvecAttendu),
     { statut: 'existante', lecon: 'attendu-10' });
+});
+
+test('rattachement (#282) : de deux Leçons d’attendu du même id, la plus récente (celle du Programme)', () => {
+  const deux = [
+    { id: 'ancienne', titre: 'Corps purs', categorie: 'Sciences', attendu: { id: 's1-sciences-10' }, derniereActivite: '2026-11-01T10:00:00.000Z' },
+    { id: 'recente', titre: 'Corps purs', categorie: 'Sciences', attendu: { id: 's1-sciences-10' }, derniereActivite: '2026-11-20T10:00:00.000Z' },
+  ];
+  assert.deepEqual(rattacher({ categorie: 'Sciences', notion: 'Corps purs', attendu: 's1-sciences-10' }, deux), { statut: 'existante', lecon: 'recente' });
 });
 
 test('rattachement (#282) : Leçon d’attendu archivée ou notion sans attendu → règle des mots du titre', () => {

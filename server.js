@@ -34,12 +34,12 @@ import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, mar
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
-import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, estNonEvalue } from './lib/bulletin.js';
+import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
-import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, leconDAttendu, attendusDuReperage, basculerEpingle } from './lib/programme.js';
+import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -541,33 +541,43 @@ async function bilansDe(slug) {
   });
 }
 
+// Lectures du Programme (#280, #284) : Profil, Matières à soutenir, Leçons et listes d'attendus. Un attendu devenu Retenu
+// perd ici son épingle, dans le Profil aussi (écrit seulement s'il change) : elle ne revient pas si sa Maîtrise baisse.
+// `{ niveau, epingles, soutenir, lecons, listes }`, et de quoi appeler programmeDeMatiere pour une Catégorie.
+async function lireProgramme(slug, maintenant) {
+  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
+  const { niveau } = profil;
+  let epingles = epinglesSansRetenus({ epingles: profil.epingles, listes, niveau, lecons });
+  if (epingles !== profil.epingles) ({ epingles } = await store.modifierProfil(slug, { epingles }));
+  const matiere = (categorie, points) => programmeDeMatiere({ listes, niveau, categorie, lecons, epingles, points, maintenant });
+  return { niveau, epingles, soutenir: fichier?.matieresASoutenir ?? [], lecons, listes, matiere };
+}
+
 // Programme de l'Élève (#280, lib/programme.js) : sans `categorie`, ses matières qui ont une liste d'attendus (Matières à
 // soutenir d'abord) ; avec, les attendus de cette matière par thème et leur état (null si elle n'a pas de liste).
 async function programmeDe(slug, categorie, maintenant) {
-  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
-  if (!categorie) return { matieres: matieresDuProgramme({ listes, niveau: profil.niveau, soutenir: fichier?.matieresASoutenir ?? [], lecons }) };
-  const points = pointsDe(await store.modifierPoint(slug, (f) => [f, f])); // « Vu en classe » (#283)
-  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles: profil.epingles, points, maintenant });
+  const p = await lireProgramme(slug, maintenant);
+  if (!categorie) return { matieres: matieresDuProgramme(p) };
+  return p.matiere(categorie, pointsDe(await store.modifierPoint(slug, (f) => [f, f]))); // « Vu en classe » (#283)
 }
 
 // Rubrique Programme de la Vue parent (#284) : le Programme de chaque matière qui a une liste, en une lecture.
 async function programmeParent(slug, maintenant) {
-  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
-  const matieres = matieresDuProgramme({ listes, niveau: profil.niveau, soutenir: fichier?.matieresASoutenir ?? [], lecons });
-  return { matieres: matieres.map((m) => ({ ...programmeDeMatiere({ listes, niveau: profil.niveau, categorie: m.categorie, lecons, epingles: profil.epingles, maintenant }), soutenir: m.soutenir })) };
+  const p = await lireProgramme(slug, maintenant);
+  return { matieres: matieresDuProgramme(p).map((m) => ({ ...p.matiere(m.categorie), soutenir: m.soutenir })) };
 }
 
 // Épingle du parent posée ou retirée (#284) : l'attendu doit être de cette Catégorie et du niveau de l'Élève ; une
-// épingle de plus que EPINGLES_MAX est refusée. Les épingles devenues Retenues sont retirées du Profil au passage.
+// épingle de plus que EPINGLES_MAX est refusée, comme celle d'un attendu Retenu.
 async function basculerEpingleDe(slug, { categorie, id, epingle }, maintenant) {
-  const [profil, lecons, listes] = await Promise.all([store.lireEleve(slug), store.leconsLues(slug, { maintenant }), ATTENDUS]);
-  const attendu = typeof id === 'string' ? attenduDeLId(listes, id) : null;
-  if (typeof epingle !== 'boolean' || !attendu || attendu.categorie !== categorie || attendu.niveau !== profil.niveau) throw new HttpError(400, 'Attendu ou choix invalide');
-  const avant = programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles: profil.epingles, maintenant });
-  const r = basculerEpingle({ epingles: profil.epingles, categorie, id, epingle, attendus: avant.themes.flatMap((t) => t.attendus) });
+  const p = await lireProgramme(slug, maintenant);
+  const attendu = typeof id === 'string' ? attenduDeLId(p.listes, id) : null;
+  if (typeof epingle !== 'boolean' || !attendu || attendu.categorie !== categorie || attendu.niveau !== p.niveau) throw new HttpError(400, 'Attendu ou choix invalide');
+  const r = basculerEpingle({ epingles: p.epingles, categorie, id, epingle, attendus: attendusDeMatiere({ ...p, categorie }) });
   if (r.refus === 'max') throw new HttpError(409, 'Trois attendus au plus par matière : retire d’abord une épingle.');
+  if (r.refus === 'retenu') throw new HttpError(409, 'Cet attendu est déjà Retenu : pas besoin de l’épingler.');
   const { epingles } = await store.modifierProfil(slug, { epingles: r.epingles });
-  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles, maintenant });
+  return programmeDeMatiere({ ...p, categorie, epingles, maintenant });
 }
 
 // Nouvelle Leçon Bilan d'une Matière à soutenir (#245) : Leçon libre sans document ni Cadrage, dont le premier quiz
@@ -600,9 +610,9 @@ async function leconDAttenduOuNouvelle(slug, idAttendu, brut, maintenant) {
   const creation = (async () => {
     const soutenir = bulletins?.matieresASoutenir?.includes(attendu.categorie);
     const matiere = soutenir ? bulletins.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === attendu.categorie) : null;
-    const competences = (matiere?.competences ?? []).filter((c) => c.intitule && !estNonEvalue(c.appreciation)).map((c) => c.intitule);
-    const { id, categorie, niveau, texte } = attendu;
-    const lecon = await store.creerLecon(slug, { sujet: texte, mode: 'libre', cadrage, attendu: { id, categorie, niveau, texte } });
+    const competences = competencesEvaluees(matiere).map((c) => c.intitule);
+    const { texte } = attendu;
+    const lecon = await store.creerLecon(slug, { sujet: texte, mode: 'libre', cadrage, attendu: attenduDeLaLecon(attendu) });
     const prompt = `${promptCadrage(texte, cadrage)}\n${consignesAttendu({ attendu, cadrage, competences })}`;
     return tourDeParole({ slug, id: lecon.id, prompt, affiche: texte, premier: true, maintenant });
   })();
@@ -703,7 +713,7 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
     // Notion reliée à un attendu : la Leçon nouvelle devient sa Leçon d'attendu, sauf s'il en a déjà une (pas de doublon).
     const a = m.attendu && !leconDAttendu(lecons, m.attendu) && attenduDeLId(listes, m.attendu);
     m.lecon = (await store.creerLecon(slug, { sujet: m.notion, mode: 'libre', point: { categorie: m.categorie, notion: m.notion },
-      ...(a && { attendu: { id: a.id, categorie: a.categorie, niveau: a.niveau, texte: a.texte } }) })).id;
+      ...(a && { attendu: attenduDeLaLecon(a) }) })).id;
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
@@ -743,8 +753,11 @@ async function questionsDuPoint(slug, categorie, maintenant) {
   const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
   const m = point?.matieres.find((x) => x.categorie === categorie && x.questions && x.lecon);
   if (!m) throw new HttpError(400, 'Pas de questions du Point pour cette matière cette semaine');
-  const nouvelle = (await store.lireLecon(slug, m.lecon, { maintenant })).pages.length === 0;
-  const prompt = m.veille ? consigneSondage({ categorie, notion: m.notion, nouvelle, retention: m.retention }) : consignePoint({ categorie, notion: m.notion, nouvelle });
+  const lecon = await store.lireLecon(slug, m.lecon, { maintenant });
+  const nouvelle = lecon.pages.length === 0;
+  // Leçon d'attendu (#282) : son premier Objectif est l'attendu, dont le Programme lit l'état.
+  const attendu = lecon.attendu?.texte ?? null;
+  const prompt = m.veille ? consigneSondage({ categorie, notion: m.notion, nouvelle, retention: m.retention, attendu }) : consignePoint({ categorie, notion: m.notion, nouvelle, attendu });
   return tourDeParole({ slug, id: m.lecon, prompt, affiche: `🗓️ Point de la semaine : ${m.notion}`, premier: nouvelle, maintenant });
 }
 

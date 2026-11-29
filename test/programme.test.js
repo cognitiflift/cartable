@@ -2,7 +2,7 @@
 // Listes et Leçons fictives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, EPINGLES_MAX, vuEnClasse, JOURS_VU_EN_CLASSE } from '../lib/programme.js';
+import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, epinglesSansRetenus, EPINGLES_MAX, vuEnClasse, JOURS_VU_EN_CLASSE } from '../lib/programme.js';
 
 const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
 const lecon = (id, attenduId, objectifs, o = {}) => ({
@@ -23,6 +23,8 @@ test('état d’un attendu : seul son Objectif compte, pas ceux ajoutés ensuite
   const l = lecon('l', 'a', [objectif('Distinguer chaleur et température'), objectif('Lire un thermomètre', { atteint: true })]);
   assert.equal(etatAttendu(l).etat, 'pas-commence');
   assert.equal(etatAttendu(lecon('l', 'a', [])).etat, 'pas-commence');
+  // Aucun Objectif n'a le texte de l'attendu : pas commencé, jamais l'état d'un autre Objectif.
+  assert.deepEqual(etatAttendu(lecon('l', 'a', [objectif('Lire un thermomètre', { atteint: true, retenu: true })])), { etat: 'pas-commence', objectif: {} });
 });
 
 test('Leçon d’attendu : la plus récente non archivée ; une Leçon archivée est ignorée', () => {
@@ -98,6 +100,22 @@ test('basculer une épingle : trois au plus par matière, un Retenu libère sa p
   assert.deepEqual(basculerEpingle({ epingles, categorie: 'Sciences', id: 's-04', epingle: true, attendus: unRetenu }).epingles.Sciences, ['s-01', 's-03', 's-04']);
   assert.deepEqual(basculerEpingle({ epingles, categorie: 'Sciences', id: 's-02', epingle: false, attendus }).epingles.Sciences, ['s-01', 's-03']);
   assert.deepEqual(basculerEpingle({ epingles: { Sciences: ['s-01'] }, categorie: 'Sciences', id: 's-01', epingle: false, attendus }).epingles, {});
+});
+
+test('épingler un attendu Retenu : refusé ; le retirer reste possible', () => {
+  const unRetenu = attendusEtat({ 's-01': 'pas-commence', 's-02': 'retenu' });
+  assert.deepEqual(basculerEpingle({ epingles: {}, categorie: 'Sciences', id: 's-02', epingle: true, attendus: unRetenu }), { refus: 'retenu' });
+  assert.deepEqual(basculerEpingle({ epingles: { Sciences: ['s-02', 's-01'] }, categorie: 'Sciences', id: 's-02', epingle: false, attendus: unRetenu }).epingles, { Sciences: ['s-01'] });
+});
+
+test('épingles sans Retenus : un attendu Retenu perd vraiment son épingle ; rien ne change sinon (même objet)', () => {
+  const lecons = [leconSur('l2', { id: 's-02', texte: 'Décrire un écosystème' }, { atteint: true, retenu: true })];
+  const epingles = { Sciences: ['s-04', 's-02', 's-01'], Français: ['f-01'] };
+  assert.deepEqual(epinglesSansRetenus({ epingles, listes, niveau: 'Secondaire 1', lecons }), { Sciences: ['s-04', 's-01'], Français: ['f-01'] });
+  assert.deepEqual(epinglesSansRetenus({ epingles: { Sciences: ['s-02'] }, listes, niveau: 'Secondaire 1', lecons }), {});
+  const sans = { Sciences: ['s-04', 's-01'] };
+  assert.equal(epinglesSansRetenus({ epingles: sans, listes, niveau: 'Secondaire 1', lecons }), sans);
+  assert.deepEqual(epinglesSansRetenus({ epingles: undefined, listes, niveau: 'Secondaire 1', lecons }), {});
 });
 
 test('programme d’une matière : « Choisi pour toi » dans l’ordre des épingles, sans Retenu ; chaque attendu dit s’il est épinglé', () => {

@@ -91,7 +91,8 @@ export function programmeParent(contexte, { h, api, station, styleLigne, insecab
     return h('li', {}, h('div', { className: 'programme-attendu' },
       station(a.objectif ?? {}, { ariaHidden: 'true' }),
       h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat]),
-        h('span', { className: 'actions-parent' }, bouton, erreur))));
+        // Un attendu Retenu perd son épingle et ne s'épingle plus (le serveur le refuse) : pas de bouton.
+        a.etat !== 'retenu' && h('span', { className: 'actions-parent' }, bouton, erreur))));
   };
 
   const matiere = (m) => {

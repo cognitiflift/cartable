@@ -176,7 +176,8 @@ test('Épingles du parent (#284) : vides par défaut, Profils anciens compris ; 
   const { epingles: _e, ...ancien } = JSON.parse(await fs.readFile(fichier, 'utf8'));
   await fs.writeFile(fichier, JSON.stringify(ancien));
   assert.deepEqual((await store.lireEleve('zoe')).epingles, {});
-  for (const epingles of [['s1-sciences-14'], { Inconnue: ['s1-sciences-14'] }, { Sciences: 's1-sciences-14' }, { Sciences: ['pas un id'] }, { Sciences: ['s1-sciences-14', 's1-sciences-14'] }]) {
+  for (const epingles of [['s1-sciences-14'], { Inconnue: ['s1-sciences-14'] }, { Sciences: 's1-sciences-14' }, { Sciences: ['pas un id'] }, { Sciences: ['s1-sciences-14', 's1-sciences-14'] },
+    { Sciences: ['s1-sciences-01', 's1-sciences-02', 's1-sciences-03', 's1-sciences-04'] }]) { // plus que EPINGLES_MAX
     await assert.rejects(store.modifierProfil('zoe', { epingles }), { status: 400, message: /Épingles invalides/ });
   }
   const epingles = { Sciences: ['s1-sciences-14', 's1-sciences-10'], 'Langue moderne': ['s1-langue-moderne-01'] };

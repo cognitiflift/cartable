@@ -125,18 +125,20 @@ test('Vue parent : rubrique Programme, Épingler redessine la matière ouverte, 
   assert.match(await cdp.evaluer(`${sciencesParent}.querySelector('.programme-resume').textContent`), /^1 sur 15 · 1 Retenu$/);
   await cdp.evaluer(`${sciencesParent}.querySelector('summary').click(); true`);
   await jusqua(() => cdp.evaluer(`${sciencesParent}.open`), 'Sciences ouverte');
-  const libelles = await cdp.evaluer(`${boutons}.map((b) => b.textContent)`);
-  assert.equal(libelles.length, 15);
-  assert.deepEqual([libelles[1], libelles[13]], ['📌 Épingler', 'Retirer l’épingle'], 'le Retenu a perdu son épingle');
+  // L'attendu Retenu (2e) n'a pas de bouton : il a perdu son épingle (Profil compris) et ne s'épingle plus.
+  const parRangee = await cdp.evaluer(`[...${sciencesParent}.querySelectorAll('.programme-attendu')].map((r) => r.querySelector('button')?.textContent ?? null)`);
+  assert.equal(parRangee.length, 15);
+  assert.deepEqual([parRangee[0], parRangee[1], parRangee[13]], ['📌 Épingler', null, 'Retirer l’épingle'], 'le Retenu a perdu son épingle');
+  assert.deepEqual((await (await fetch(`${base}api/eleves/${slug}`)).json()).epingles, { Sciences: ['s1-sciences-14'] });
   assert.equal(await cdp.evaluer(`${boutons}.every((b) => b.getBoundingClientRect().height >= 43.5)`), true, 'boutons ≥ 44 px');
 
-  for (const i of [0, 2]) {
+  for (const i of [0, 1]) {
     await cdp.evaluer(`${boutons}[${i}].click(); true`);
     await jusqua(() => cdp.evaluer(`${sciencesParent}?.open && ${boutons}[${i}].textContent === 'Retirer l’épingle'`), `épingle ${i} posée, matière toujours ouverte`);
   }
-  await cdp.evaluer(`${boutons}[3].click(); true`);
+  await cdp.evaluer(`${boutons}[2].click(); true`);
   await jusqua(() => cdp.evaluer(`/Trois attendus au plus par matière/.test(${sciencesParent}.querySelector('.erreur[role=alert]:not(:empty)')?.textContent ?? '')`), 'refus de la 4e');
-  assert.equal(await cdp.evaluer(`${boutons}[3].textContent`), '📌 Épingler');
+  assert.equal(await cdp.evaluer(`${boutons}[2].textContent`), '📌 Épingler');
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
   assert.deepEqual(cdp.erreursPage, []);
 });

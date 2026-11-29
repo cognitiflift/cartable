@@ -113,3 +113,40 @@ test('Leçon d’attendu refusée : question « Pourquoi ? », attendu inconnu o
   assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { attendu: 'p6-sciences-01' })).status, 400);
   assert.deepEqual(await leconsSurDisque(slug), []);
 });
+
+test('un attendu Retenu perd son épingle, dans le Profil aussi ; l’épingler est refusé', async () => {
+  const slug = await creerEleve('Attendu-Retenu');
+  const epingler = () => appel(`/api/eleves/${slug}/parent/epingles`, 'PUT', { categorie: 'Sciences', id: ID, epingle: true });
+  const profil = async () => (await appel(`/api/eleves/${slug}`)).data.epingles;
+  const { id } = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { attendu: ID })).data;
+  assert.equal((await epingler()).status, 200);
+  assert.deepEqual(await profil(), { Sciences: [ID] });
+  // Deux quiz réussis sur l'Objectif « attendu », à deux jours d'écart : Retenu.
+  const quiz = { score: 100, page: '0002-melanges.html', objectifs: [1] };
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', quiz)).status, 201);
+  const plusTard = '2026-11-25T10:00:00.000Z';
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', quiz, plusTard)).status, 201);
+
+  const parent = (await appel(`/api/eleves/${slug}/parent/programme`, 'GET', undefined, plusTard)).data;
+  const sciences = parent.matieres.find((m) => m.categorie === 'Sciences');
+  assert.equal(sciences.themes.flatMap((t) => t.attendus).find((a) => a.id === ID).etat, 'retenu');
+  assert.deepEqual(sciences.choisis, []);
+  assert.deepEqual(await profil(), {}, 'retirée du Profil, pas seulement cachée');
+
+  const refus = await epingler();
+  assert.equal(refus.status, 409);
+  assert.match(refus.data.erreur, /déjà Retenu/);
+  assert.deepEqual(await profil(), {});
+});
+
+test('l’Élève qui ouvre son Programme retire aussi l’épingle d’un attendu Retenu', async () => {
+  const slug = await creerEleve('Attendu-Retenu-Eleve');
+  const { id } = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { attendu: ID })).data;
+  await appel(`/api/eleves/${slug}/parent/epingles`, 'PUT', { categorie: 'Sciences', id: ID, epingle: true });
+  const quiz = { score: 100, page: '0002-melanges.html', objectifs: [1] };
+  await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', quiz);
+  await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', quiz, '2026-11-25T10:00:00.000Z');
+  const p = (await appel(`/api/eleves/${slug}/programme/Sciences`, 'GET', undefined, '2026-11-25T11:00:00.000Z')).data;
+  assert.deepEqual(p.choisis, []);
+  assert.deepEqual((await appel(`/api/eleves/${slug}`)).data.epingles, {});
+});

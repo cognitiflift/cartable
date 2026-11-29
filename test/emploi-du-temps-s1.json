@@ -1,0 +1,60 @@
+{
+  "periodes": [
+    { "numero": 1, "heures": "8:30-9:15", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"Français","intitule":"Français"}]},
+      "mardi": {"type":"cours","matieres":[{"categorie":"Sciences","intitule":"Sciences"}]},
+      "mercredi": {"type":"cours","matieres":[{"categorie":"Cours philosophiques","intitule":"Morale"}]},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Formation numérique","intitule":"Numérique"}]},
+      "vendredi": {"type":"cours","matieres":[{"categorie":"Éducation physique et à la santé","intitule":"EPS"}]}
+    } },
+    { "numero": 2, "heures": "9:15-10:00", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"Français","intitule":"Français"}]},
+      "mardi": {"type":"cours","matieres":[{"categorie":"Sciences","intitule":"Sciences"}]},
+      "mercredi": {"type":"cours","matieres":[{"categorie":"Cours philosophiques","intitule":"Morale"}]},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Formation numérique","intitule":"Numérique"}]},
+      "vendredi": {"type":"cours","matieres":[{"categorie":"Éducation physique et à la santé","intitule":"EPS"}]}
+    } },
+    { "numero": 3, "heures": "10:20-11:05", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"Sciences","intitule":"Sciences"}]},
+      "mardi": {"type":"cours","matieres":[{"categorie":"Français","intitule":"Français"}]},
+      "mercredi": {"type":"cours","matieres":[{"categorie":"Français","intitule":"Français"}]},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Mathématiques","intitule":"Maths"}]},
+      "vendredi": {"type":"cours","matieres":[{"categorie":"FHGES","intitule":"FRges (HG)"}]}
+    } },
+    { "numero": 4, "heures": "11:05-11:50", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"Éducation physique et à la santé","intitule":"EPS"}]},
+      "mardi": {"type":"cours","matieres":[{"categorie":"Français","intitule":"Français"}]},
+      "mercredi": {"type":"cours","matieres":[{"categorie":"Français","intitule":"Français"}]},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Mathématiques","intitule":"Maths"}]},
+      "vendredi": {"type":"cours","matieres":[{"categorie":"FHGES","intitule":"FRges (HG)"}]}
+    } },
+    { "numero": 5, "heures": "12:50-13:35", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"FHGES","intitule":"FRges"}]},
+      "mardi": {"type":"cours","matieres":[{"categorie":"Formation manuelle, technique et technologique","intitule":"FMTT"},{"categorie":"Mathématiques","intitule":"Maths G2"}]},
+      "mercredi": {"type":"vide"},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Éducation culturelle et artistique","intitule":"ÉCA"}]},
+      "vendredi": {"type":"cours","matieres":[{"categorie":"Langue moderne","intitule":"NDLS"}]}
+    } },
+    { "numero": 6, "heures": "13:35-14:20", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"FHGES","intitule":"FRges"}]},
+      "mardi": {"type":"cours","matieres":[{"categorie":"Formation manuelle, technique et technologique","intitule":"FMTT"},{"categorie":"Mathématiques","intitule":"Maths G2"}]},
+      "mercredi": {"type":"vide"},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Éducation culturelle et artistique","intitule":"ÉCA"}]},
+      "vendredi": {"type":"cours","matieres":[{"categorie":"Langue moderne","intitule":"NDLS"}]}
+    } },
+    { "numero": 7, "heures": "14:40-15:25", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"Mathématiques","intitule":"Maths"}]},
+      "mardi": {"type":"vide"},
+      "mercredi": {"type":"vide"},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Langue moderne","intitule":"NDLS"}]},
+      "vendredi": {"type":"pasUnCours","intitule":"gestion de classe"}
+    } },
+    { "numero": 8, "heures": "15:25-16:10", "cases": {
+      "lundi": {"type":"cours","matieres":[{"categorie":"Mathématiques","intitule":"Maths"}]},
+      "mardi": {"type":"vide"},
+      "mercredi": {"type":"vide"},
+      "jeudi": {"type":"cours","matieres":[{"categorie":"Langue moderne","intitule":"NDLS"}]},
+      "vendredi": {"type":"pasUnCours","intitule":"gestion de classe"}
+    } }
+  ]
+}

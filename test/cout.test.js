@@ -4,7 +4,7 @@ import { coutDuTour, cumulerCouts } from '../lib/cout.js';
 import { TACHES, validerTache } from '../lib/tache.js';
 
 test('Types de tâche : un ensemble fermé (première Séance, page, Rebond, Propositions, Variantes, carte), tout autre refusé', () => {
-  assert.deepEqual(TACHES, ['premiereSeance', 'page', 'rebond', 'propositions', 'variantes', 'carte', 'carteBadge', 'bulletin', 'point']);
+  assert.deepEqual(TACHES, ['premiereSeance', 'page', 'rebond', 'propositions', 'variantes', 'carte', 'carteBadge', 'bulletin', 'emploiDuTemps', 'point']);
   assert.equal(validerTache('rebond'), 'rebond');
   assert.throws(() => validerTache('retourQuiz'), /Type de tâche inconnu/);
 });
@@ -50,6 +50,7 @@ test('Cumul : total des tours et détail par type de tâche, chaque type présen
       carte: vide,
       carteBadge: vide,
       bulletin: vide,
+      emploiDuTemps: vide,
       point: vide,
     },
   });
@@ -62,5 +63,5 @@ test('Cumul : un tour d\'un type inconnu ou mal formé compte dans le total sans
   assert.equal(total.coutUsd, 0.5);
   assert.equal(total.tours, 1);
   assert.equal(total.entree, 0);
-  assert.deepEqual(Object.keys(parTache), ['premiereSeance', 'page', 'rebond', 'propositions', 'variantes', 'carte', 'carteBadge', 'bulletin', 'point']);
+  assert.deepEqual(Object.keys(parTache), ['premiereSeance', 'page', 'rebond', 'propositions', 'variantes', 'carte', 'carteBadge', 'bulletin', 'emploiDuTemps', 'point']);
 });

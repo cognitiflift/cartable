@@ -459,7 +459,8 @@ La signature du système. Le trait est à la couleur de la Catégorie jusqu'à l
 - **Atteinte :** cercle `station-atteinte` (1.5rem) à anneau épais d'encre `texte` (`station-atteinte` en sombre).
 - **Retenue :** cercle plein `retenu`.
 - **Vous êtes ici :** la prochaine station est entourée d'un anneau à la couleur de ligne, détouré de la carte.
-- **Terminus :** cartouche « ACQUIS » en label signalétique, filet `station-vide`, texte `doux` ; allumé, il devient un aplat `retenu` « ACQUIS ✓ ».
+- **Terminus :** cartouche « ACQUIS » en label signalétique, filet `station-vide`, texte `doux` ; allumé, il devient un aplat `retenu` « ACQUIS ✓ ». Éteint, sur la carte de l'accueil, c'est un bouton (« Comment allumer Acquis ? ») au même dessin, dont la zone de toucher déborde jusqu'à 44px ; au survol et au focus, son filet prend la couleur de ligne et ouvre le dépliant.
+- **Pour allumer Acquis :** en tête du dépliant « Voir les Objectifs », un encart 10px teinté à 7 % de la couleur de ligne, filet de 1px tout autour (jamais d'un seul côté) : titre Title, la règle en une phrase, l'étape du jour en gras, puis « Rejouer les questions » en bouton de ligne quand des Questions sont prêtes. Ni décompte d'Objectifs ni pourcentage.
 - La ligne entière porte un texte alternatif (« 3 sur 5 Objectifs atteints, 1 Retenu… »). Le dépliant « Voir les Objectifs » reprend chaque station en légende de sa ligne de texte, avec son état en mots ; il s'ouvre en hauteur (0.22s, ease-out), chevron tournant.
 
 ### La Séance

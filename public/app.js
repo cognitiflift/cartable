@@ -27,6 +27,7 @@ import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES
 import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
+import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -847,10 +848,13 @@ function resumeObjectifs(objectifs) {
 
 // Le trait est à la couleur de la Catégorie jusqu'à la dernière station atteinte, gris ensuite. La prochaine station
 // (la première pas encore atteinte) est marquée sur la ligne quand l'Élève a une page à faire.
-function ligneLecon(l, { ici = false } = {}) {
+// `expliquer` : sur la carte de l'accueil, le terminus pas encore allumé devient un bouton qui ouvre « Pour allumer Acquis ».
+function ligneLecon(l, { ici = false, expliquer = null } = {}) {
   const objectifs = l.objectifs ?? [];
   const acquis = l.maitrise?.palier === 'acquis';
-  const terminus = h('span', { className: `terminus${acquis ? ' allume' : ''}`, title: acquis ? `Maîtrise : ${l.maitrise.pourcentage} %` : undefined }, acquis ? 'Acquis ✓' : 'Acquis');
+  const terminus = !acquis && expliquer
+    ? h('button', { type: 'button', className: 'terminus', ariaLabel: VERS_ACQUIS.terminus, title: VERS_ACQUIS.terminus, onclick: expliquer }, 'Acquis')
+    : h('span', { className: `terminus${acquis ? ' allume' : ''}`, title: acquis ? `Maîtrise : ${l.maitrise.pourcentage} %` : undefined }, acquis ? 'Acquis ✓' : 'Acquis');
   if (!objectifs.length) return h('div', { className: 'ligne en-travaux' }, h('span', { className: 'travaux' }, 'Objectifs à venir'), terminus);
   const dernier = objectifs.findLastIndex((o) => o.atteint);
   const prochaine = ici ? objectifs.findIndex((o) => !o.atteint) : -1;
@@ -886,24 +890,60 @@ const controleAVenir = (l) => Number.isInteger(l.joursAvantControle) && l.joursA
 function carteLecon(l, { enTete = false, cartes, archiver } = {}) {
   const objectifs = l.objectifs ?? [];
   const adresse = `#/lecon/${l.id}`;
+  const details = objectifs.length > 0 ? h('details', { className: 'objectifs' },
+    h('summary', {}, h('span', { className: 'voir' }, 'Voir les Objectifs'), h('span', { className: 'cacher' }, 'Cacher les Objectifs')),
+    encartVersAcquis(l),
+    h('ul', {}, objectifs.map((o) => h('li', {}, station(o), h('span', {}, o.texte, h('small', {}, etatStation(o).libelle)))))) : null;
   const corps = h('div', { className: 'lecon-corps' },
     h('div', { className: 'lecon-tete' },
       l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`),
       h('h4', {}, h('a', { href: adresse }, insecables(l.titre))),
       l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise), // Acquis : dit par le terminus allumé, pas deux fois
       archiver && menuLecon(l, archiver)),
-    ligneLecon(l, { ici: !!prochaineStation(l) }),
+    ligneLecon(l, { ici: !!prochaineStation(l), expliquer: l.versAcquis && (() => montrerCheminVersAcquis(details)) }),
     h('div', { className: 'lecon-bas' },
       prochaineStation(l) ?? h('span', { className: 'prochaine' }),
       controleAVenir(l) && h('span', { className: 'controle' }, `📅 Contrôle ${texteControle(l.joursAvantControle)}`),
       l.terminee && h('span', { className: 'terminee' }, '🏁 Terminée'),
       recompensesLecon(l),
       h('a', { className: `bouton${enTete ? ' plein' : ''}`, href: adresse }, 'Continuer')),
-    objectifs.length > 0 && h('details', { className: 'objectifs' },
-      h('summary', {}, h('span', { className: 'voir' }, 'Voir les Objectifs'), h('span', { className: 'cacher' }, 'Cacher les Objectifs')),
-      h('ul', {}, objectifs.map((o) => h('li', {}, station(o), h('span', {}, o.texte, h('small', {}, etatStation(o).libelle)))))));
+    details);
   return h('article', { className: `lecon${enTete ? ' en-tete' : ''}${cartes ? ' avec-carte' : ''}`, style: styleLigne(l.categorie) },
     corps, cartes && emplacementCarteLecon(l, cartes));
+}
+
+// Le terminus ouvre « Pour allumer Acquis ». Le contenu du panneau n'est focalisable qu'après son dépliage animé : le
+// focus va à son résumé, juste au-dessus ; l'encart est ensuite amené dans la vue (sur mobile, il commence sous la carte
+// de ligne), sans animation si l'Élève a demandé moins de mouvement.
+function montrerCheminVersAcquis(details) {
+  details.open = true;
+  details.querySelector('summary').focus({ preventScroll: true });
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let attente;
+  const amener = () => {
+    details.removeEventListener('transitionend', finDepliage);
+    clearTimeout(attente);
+    details.querySelector('.vers-acquis')?.scrollIntoView({ block: 'nearest', behavior: calme ? 'auto' : 'smooth' });
+  };
+  // À la fin du dépliage (transition de hauteur de ::details-content), ou au plus tard après 0,7 s s'il n'y en a pas.
+  const finDepliage = (e) => { if (e.propertyName === 'height') amener(); };
+  details.addEventListener('transitionend', finDepliage);
+  attente = setTimeout(amener, 700);
+}
+
+// Pour allumer Acquis : la règle en mots de l'Élève, puis ce qu'il peut faire aujourd'hui (lib/vers-acquis.js) ;
+// à l'étape « rejouer », de quoi rejouer tout de suite les Questions prêtes (une seule consigne à la fois : à l'étape
+// « quiz », le quiz passe d'abord, le menu ⋯ garde l'entrée). Rien pour une Leçon déjà Acquise ou sans Objectifs.
+function encartVersAcquis(l) {
+  const chemin = l.versAcquis;
+  if (!chemin) return null;
+  const etape = chemin.etape === 'rejouer' ? VERS_ACQUIS.etapes.rejouer(chemin.pretes) : VERS_ACQUIS.etapes[chemin.etape];
+  // La règle montre la station pleine qu'elle décrit, dessinée comme sur la ligne (station Retenue).
+  return h('div', { className: 'vers-acquis' },
+    h('p', { className: 'vers-acquis-titre' }, VERS_ACQUIS.titre),
+    h('p', {}, `${VERS_ACQUIS.regle.avant}\u00a0`, station({ atteint: true, retenu: true }, { ariaHidden: 'true' }), ` ${VERS_ACQUIS.regle.apres}`),
+    h('p', { className: 'vers-acquis-etape' }, etape),
+    chemin.etape === 'rejouer' && h('a', { className: 'bouton', href: `#/revisions/${encodeURIComponent(l.id)}` }, REJOUER.bouton));
 }
 
 // Menu ⋯ de la carte (#203) : un bouton de 44 px, nommé pour les lecteurs d'écran, qui ouvre un petit menu (« Archiver »).
@@ -912,8 +952,14 @@ function menuLecon(l, archiver) {
   const bouton = h('button', { type: 'button', className: 'secondaire menu-lecon-bouton', ariaLabel: plusDActions(l.titre), title: 'Plus d’actions', onclick: () => (liste.hidden ? ouvrir() : fermer()) }, '⋯');
   bouton.setAttribute('aria-haspopup', 'menu');
   bouton.setAttribute('aria-expanded', 'false');
-  const archive = h('button', { type: 'button', role: 'menuitem', className: 'secondaire', onclick: () => { fermer(); archiver(l); } }, ARCHIVER.menu);
-  const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, archive);
+  const archive = h('button', { type: 'button', role: 'menuitem', className: 'secondaire archiver-lecon', onclick: () => { fermer(); archiver(l); } }, ARCHIVER.menu);
+  // Rejouer les questions : celles qui peuvent faire avancer la Leçon aujourd'hui ; sans Question prête, l'entrée dit
+  // pourquoi elle attend, selon l'étape (un quiz à réussir d'abord, demain, ou plus tard).
+  const pretes = l.versAcquis?.pretes ?? 0;
+  const rejouer = l.versAcquis && h('button', { type: 'button', role: 'menuitem', className: 'secondaire', ariaDisabled: pretes ? undefined : 'true',
+    onclick: () => { if (!pretes) return; fermer(); location.hash = `#/revisions/${encodeURIComponent(l.id)}`; } },
+  REJOUER.menu, !pretes && h('small', {}, REJOUER.attente[l.versAcquis.etape] ?? REJOUER.attente.bientot));
+  const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, rejouer, archive);
   const boite = h('div', { className: 'menu-lecon' }, bouton, liste);
   const dehors = (e) => { if (!boite.isConnected) return retirer(); if (!boite.contains(e.target)) fermer(); };
   const touche = (e) => { if (e.key === 'Escape') { fermer(); bouton.focus(); } };
@@ -925,7 +971,7 @@ function menuLecon(l, archiver) {
     document.addEventListener('pointerdown', dehors);
     boite.addEventListener('keydown', touche);
     boite.addEventListener('focusout', sorti);
-    archive.focus();
+    (rejouer || archive).focus();
   }
   function fermer() {
     liste.hidden = true;
@@ -1683,16 +1729,19 @@ function recapitulatifSemaine(profil, recap) {
 // Révisions du jour (#66) : des séries courtes de Questions dues, toutes Leçons mélangées, affichées tout de suite avec
 // le rendu du quiz du Kit, sans le prof. Chaque réponse part au serveur, qui la corrige lui-même et la journalise.
 // À la fin des Questions dues, un message le dit, et l'Élève peut continuer avec des Questions pas encore dues.
-async function ecranRevisions(profil) {
+// `lecon` (id) : Rejouer les questions, depuis sa carte : seulement ses Questions qui peuvent la faire avancer aujourd'hui.
+async function ecranRevisions(profil, lecon = null) {
   const suivi = suivreTempsActif(profil);
   quitterEcran = () => suivi.arreter();
-  montrer(h('p', {}, retourAccueil()), h('h2', {}, '🧠 Mes révisions du jour'),
-    revisionsDuJour(profil, { fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
+  const titre = lecon ? insecables(REJOUER.titre((await api(`eleves/${profil.slug}/lecons/${encodeURIComponent(lecon)}`)).titre)) : '🧠 Mes révisions du jour';
+  montrer(h('p', {}, retourAccueil()), h('h2', {}, titre),
+    revisionsDuJour(profil, { lecon, fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
 }
 
 // Zone des Révisions du jour, sur leur écran ou pendant que le prof prépare une page (#49, US4). `fin` : bouton
-// ajouté au message de fin.
-function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
+// ajouté au message de fin. `lecon` (id) : Révision de la Leçon (« Rejouer les questions ») : ses séries s'enchaînent
+// jusqu'à épuisement des Questions prêtes, sans Étoile ni « Encore des questions », puis sa ligne à jour.
+function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
   const url = `eleves/${profil.slug}/revisions`;
   const zone = h('section', { className: 'kit-quiz revisions' });
   const erreur = h('p', { className: 'erreur' });
@@ -1709,7 +1758,9 @@ function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
       ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne }) : null,
   ].filter(Boolean);
-  const fin = (suite, recompenses) => [
+  const fin = (suite, recompenses, l = null) => lecon ? [
+    l && h('div', { className: 'revision-ligne', style: styleLigne(l.categorie) }, ligneLecon(l)),
+    h('p', { className: 'bulle-prof' }, l?.maitrise?.palier === 'acquis' ? REJOUER.acquise : REJOUER.fin), h('p', {}, boutonFin)] : [
     ...annonces(recompenses),
     h('p', { className: 'bulle-prof' }, suite ? '🎉 Tu as tout revu, même en plus. Bravo !' : '🎉 Tu as fini tes révisions du jour ! Tu es libre.'),
     h('p', {}, !suite && h('button', { onclick: () => serie(true) }, '💪 Encore des questions'), ' ', boutonFin),
@@ -1719,7 +1770,11 @@ function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
   const serie = async (suite = false, recompenses = null) => {
     erreur.textContent = '';
     let questions;
-    try { ({ questions } = await api(`${url}${suite ? '?suite=1' : ''}`)); } catch (e) { return (erreur.textContent = e.message); }
+    try { ({ questions } = await api(`${url}${lecon ? `?lecon=${encodeURIComponent(lecon)}` : suite ? '?suite=1' : ''}`)); } catch (e) { return (erreur.textContent = e.message); }
+    if (!questions.length && lecon) { // Révision de la Leçon finie : la ligne relue montre où l'Élève en est.
+      const l = await api(`eleves/${profil.slug}/lecons/${encodeURIComponent(lecon)}`).catch(() => null);
+      return zone.replaceChildren(...garder(fin(suite, null, l)));
+    }
     if (!questions.length) return zone.replaceChildren(...fin(suite, recompenses));
     let i = 0;
     let repondues = 0; // réponses bien reçues par le serveur
@@ -1728,6 +1783,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
       if (i >= questions.length) {
         // Chaque Question de la série a sa réponse : la Révision du jour est menée jusqu'au bout.
         let nouvelles = null;
+        if (lecon) return serie(); // Révision de la Leçon : la série suivante, sans Étoile
         if (repondues === questions.length) {
           try { ({ recompenses: nouvelles } = await api(`${url}/terminee`, { method: 'POST', body: { questions: questions.length } })); } catch (e) { erreur.textContent = e.message; }
         }
@@ -1738,7 +1794,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null } = {}) {
       const ensuite = h('p', { hidden: true }, h('button', { onclick: suivante }, i < questions.length ? 'Question suivante ▶️' : 'Continuer ▶️'));
       zone.replaceChildren(
         ...(i === 1 ? annonces(recompenses) : []),
-        h('p', { className: 'revision-origine' }, h('small', {}, `${q.titreLecon} · question ${i} sur ${questions.length} · `, lien)),
+        h('p', { className: 'revision-origine' }, h('small', {}, lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length} · `, lien)),
         rendreQuestion(q, {
           lecture: profil.lectureVoixHaute,
           // Copie de la figure de sa page (#126), dépliée d'office : reconstruite élément par élément, sans balisage.
@@ -2317,7 +2373,7 @@ async function afficherEcran() {
   if (page === 'nouvelle-lecon') return ecranNouvelleLecon(profil);
   if (page === 'lecon') return await ecranSession(profil, id, sousPage && decodeURIComponent(sousPage));
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
-  if (page === 'revisions') return await ecranRevisions(profil);
+  if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));
   if (page === 'badges') return await ecranBadges(profil);
   if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
   return await ecranAccueil(profil);

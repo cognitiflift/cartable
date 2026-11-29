@@ -194,6 +194,11 @@ p .maitrise { display:inline-flex; }
 @media (prefers-color-scheme: dark) { .station.atteinte { border-color:var(--station-atteinte); } }
 .terminus { position:relative; z-index:1; flex:none; padding:.42rem .6rem .32rem; border-radius:8px; border:.18rem solid var(--station-vide); background:var(--carte); color:var(--doux); font:800 .74rem/1 var(--police-titre); text-transform:uppercase; letter-spacing:.07em; box-shadow:0 0 0 .2rem var(--carte); }
 .terminus.allume { border-color:var(--retenu); background:var(--retenu); color:var(--sur-retenu); }
+/* Terminus pas encore allumé, sur la carte de l'accueil : un bouton qui ouvre « Pour allumer Acquis ». Même dessin ; sa zone de toucher déborde pour atteindre 44 px. */
+button.terminus { cursor:pointer; transition:border-color .15s, color .15s; }
+button.terminus::after { content:""; position:absolute; inset:-.6rem -.3rem; }
+button.terminus:focus-visible { background:var(--carte); border-color:var(--ligne); color:var(--texte); }
+@media (hover: hover) { button.terminus:hover { border-color:var(--ligne); color:var(--texte); } } /* pas de survol collé après un toucher */
 .lecon.avec-carte { display:grid; grid-template-columns:minmax(0,1fr) 7.5rem; align-items:start; gap:0 1.1rem; }
 .lecon-corps { display:flex; flex-direction:column; gap:.85rem; min-width:0; }
 .lecon-carte { padding-bottom:.6rem; }
@@ -221,6 +226,14 @@ details.objectifs ul { list-style:none; margin:0; padding:.2rem .25rem .9rem; di
 details.objectifs li { display:grid; grid-template-columns:1.5rem 1fr; gap:.7rem; align-items:start; line-height:1.35; }
 details.objectifs li .station { margin-top:-.05rem; }
 details.objectifs li small { display:block; color:var(--doux); font-size:.92rem; }
+/* Pour allumer Acquis : la règle, puis ce que l'Élève peut faire aujourd'hui, au-dessus de la liste des Objectifs. */
+.vers-acquis { margin:.1rem .25rem .8rem; padding:.7rem .85rem .8rem; border:1px solid color-mix(in srgb, var(--ligne) 30%, var(--bord)); border-radius:10px; background:color-mix(in srgb, var(--ligne) 7%, var(--carte)); line-height:1.4; }
+.vers-acquis p { margin:0 0 .35rem; }
+.vers-acquis-titre { font:800 1.15rem/1.2 var(--police-titre); }
+.vers-acquis-etape { font-weight:700; }
+.vers-acquis .bouton { margin-top:.3rem; gap:.4rem; }
+.vers-acquis p .station { display:inline-block; vertical-align:-.2rem; }
+.revision-ligne { margin:0 0 1rem; padding:1rem 1.1rem; border-radius:14px; background:var(--carte); border:1px solid var(--bord); }
 .reseau-vide { margin-top:1rem; padding:1.5rem; background:var(--carte); border:1px dashed var(--bord); border-radius:18px; --ligne:var(--ligne-autre); }
 .reseau-vide p { margin:.8rem 0 0; color:var(--doux); }
 header h1 { white-space:nowrap; } #nav { flex-wrap:nowrap; }
@@ -319,9 +332,11 @@ body:has(.seance) main { flex:1; min-height:0; width:100%; display:flex; flex-di
 .menu-lecon { position:absolute; top:-.45rem; right:-.55rem; }
 .menu-lecon-bouton { width:2.75rem; height:2.75rem; padding:0; border-radius:12px; font-size:1.3rem; line-height:1; font-weight:800; color:var(--doux); }
 .menu-lecon-bouton:hover, .menu-lecon-bouton[aria-expanded="true"] { color:var(--texte); }
-.menu-lecon-liste { position:absolute; top:calc(100% + .2rem); right:0; z-index:5; min-width:11rem; padding:.35rem; background:var(--carte); border:1px solid var(--bord); border-radius:14px; box-shadow:var(--ombre-carte); }
+.menu-lecon-liste { position:absolute; top:calc(100% + .2rem); right:0; z-index:5; min-width:14rem; padding:.35rem; background:var(--carte); border:1px solid var(--bord); border-radius:14px; box-shadow:var(--ombre-carte); }
 .menu-lecon-liste[hidden] { display:none; }
 .menu-lecon-liste button { width:100%; min-height:2.75rem; padding:.5rem .9rem; border-radius:10px; text-align:left; }
+.menu-lecon-liste button small { display:block; font-weight:400; font-size:.92rem; color:var(--doux); }
+.menu-lecon-liste button[aria-disabled="true"] { cursor:default; color:var(--doux); }
 .confirmation-texte { margin:0 0 1.1rem; line-height:1.45; }
 button.danger { color:var(--rouge); border-color:color-mix(in srgb, var(--rouge) 45%, var(--bord)); }
 .message-lecon { position:fixed; left:50%; bottom:1rem; z-index:20; transform:translateX(-50%); display:flex; align-items:center; gap:.5rem; width:min(30rem, calc(100% - 2rem)); padding:.4rem .5rem .4rem 1rem; background:var(--carte); border:1px solid var(--bord); border-radius:14px; box-shadow:var(--ombre-carte); }

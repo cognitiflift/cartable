@@ -139,7 +139,7 @@ test('Archivage à 390 px : menu ⋯ de 44 px, nommé, fermé par Échap ; range
   // Archiver : confirmation courte, puis la carte part et « Leçon rangée · Annuler » reste.
   const avant = await titres();
   await clic('.menu-lecon-bouton');
-  await clic('.menu-lecon-liste button');
+  await clic('.menu-lecon-liste .archiver-lecon');
   await jusqua(() => existe('dialog.confirmation[open]'), 'confirmation ouverte');
   assert.equal(await texte('.confirmation-texte'), 'Cette leçon sera rangée. Tu pourras la retrouver.');
   await clic('dialog.confirmation .cadrage-choix button:last-child'); // « Ranger »
@@ -154,7 +154,7 @@ test('Archivage à 390 px : menu ⋯ de 44 px, nommé, fermé par Échap ; range
 
   // Ranger de nouveau, puis la section « Archivées » : Restaurer, puis supprimer pour toujours avec « Garder » par défaut.
   await clic('.menu-lecon-bouton');
-  await clic('.menu-lecon-liste button');
+  await clic('.menu-lecon-liste .archiver-lecon');
   await clic('dialog.confirmation .cadrage-choix button:last-child');
   await jusqua(() => existe('details.archivees'), 'section Archivées affichée');
   assert.equal(await cdp.evaluer(`document.querySelector('details.archivees').open`), false, 'section repliée');
@@ -178,7 +178,7 @@ test('Archivage à 390 px : menu ⋯ de 44 px, nommé, fermé par Échap ; range
 
   // Archiver puis supprimer pour toujours.
   await clic('.menu-lecon-bouton');
-  await clic('.menu-lecon-liste button');
+  await clic('.menu-lecon-liste .archiver-lecon');
   await clic('dialog.confirmation .cadrage-choix button:last-child');
   await jusqua(() => existe('details.archivees'), 'section Archivées affichée');
   const id = await cdp.evaluer(`document.querySelector('.archivees-liste a').getAttribute('href').split('/').pop()`);

@@ -2305,6 +2305,26 @@ test('Révisions du jour : une série de 10 Questions au plus, les plus en retar
   assert.ok(data.questions.every((q) => q.page === '0003-serie.html'));
 });
 
+// Rejouer les questions (Révision de la Leçon, menu ⋯ de la carte) : seulement ses Questions qui peuvent faire avancer une station aujourd'hui.
+test('Révision de la Leçon : ses Questions prêtes seulement, pas celles des autres Leçons, ni celles répondues aujourd\'hui, ni d\'une Leçon rangée', async () => {
+  const { slug, lecons: [a, b] } = await eleveRevisions('Revis-Lecon');
+  const url = `/api/eleves/${slug}/revisions`;
+  // Le jour du quiz : rien n'avance avant demain ; un Objectif n'est pas encore atteint, la Leçon dit de réussir un quiz.
+  assert.deepEqual((await appel(`${url}?lecon=${a.id}`, 'GET', undefined, le(BANQUE_DATE))).data.questions, []);
+  assert.deepEqual((await appel(`/api/eleves/${slug}/lecons/${a.id}`, 'GET', undefined, le(BANQUE_DATE))).data.versAcquis, { etape: 'quiz', restantes: 3, pretes: 0 });
+  // Le lendemain : les deux Questions de A, aucune de B.
+  const { data } = await appel(`${url}?lecon=${a.id}`, 'GET', undefined, le(LENDEMAIN));
+  assert.deepEqual(data.questions.map((q) => q.lecon), [a.id, a.id]);
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${a.id}`, 'GET', undefined, le(LENDEMAIN))).data.versAcquis.pretes, 2);
+  // Une réponse donnée : cette Question attend demain, l'autre reste prête ; B n'a pas bougé.
+  await appel(url, 'POST', { lecon: a.id, page: '0002-volcans.html', id: 'q1', choisie: 0, sur: true }, le(LENDEMAIN));
+  assert.deepEqual((await appel(`${url}?lecon=${a.id}`, 'GET', undefined, le(LENDEMAIN))).data.questions.map((q) => q.id), ['q2']);
+  assert.equal((await appel(`${url}?lecon=${b.id}`, 'GET', undefined, le(LENDEMAIN))).data.questions.length, 2);
+  // Une Leçon rangée (#203) n'est pas servie, même demandée par son adresse.
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${b.id}/archivage`, 'POST', undefined, le(LENDEMAIN))).status, 200);
+  assert.deepEqual((await appel(`${url}?lecon=${b.id}`, 'GET', undefined, le(LENDEMAIN))).data.questions, []);
+});
+
 test('Révisions du jour : une réponse est corrigée par le serveur et journalisée ; ratée, la Question revient bientôt, sue, elle s\'éloigne', async () => {
   const { slug, lecons } = await eleveRevisions('Revis-Reponse', 1);
   const [lecon] = lecons;

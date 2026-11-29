@@ -504,7 +504,8 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .point-doute p { margin:.3rem 0; }
 .point-doute.tranche { border:1px solid var(--bord); background:transparent; padding:.35rem .9rem; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.2rem .6rem; }
 .point-doute.tranche .point-gestes { margin:0; }
-.point-doute button[style]::before { content:""; display:inline-block; width:.7rem; height:.7rem; margin-right:.4rem; border-radius:50%; background:var(--ligne); }
+.point-doute button[style]::before, .point-doute-matiere::before { content:""; display:inline-block; width:.7rem; height:.7rem; margin-right:.4rem; border-radius:50%; background:var(--ligne); }
+.point-autres-matieres > p { margin:.5rem 0 .1rem; }
 .point-doutes-bloc > .point-doutes { margin-bottom:1.4rem; }
 /* Rubrique « Cartes » de la Vue parent (#236) : une grille de cartes (version active), la galerie des versions sous chacune. */
 .bloc-parent .cartes-parent, .bloc-parent .versions-carte { display:grid; gap:1.2rem 1rem; margin:.6rem 0; padding:0; list-style:none; }

@@ -130,40 +130,42 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
   const tranches = [];
   const autresOuvertes = new Set();
   let confirmation = null;
-  let focusApres = null;
+  const DOUTE_OUVERT = 'Dis-moi d’abord';
+  // Redessine la confirmation (les lignes changent avec les doutes) et rend le focus au geste suivant de ce doute.
   const rafraichir = (focus) => {
-    focusApres = focus;
     const ancienne = confirmation;
     const nouvelle = lignes();
     ancienne.replaceWith(nouvelle);
-    const cible = focusApres && nouvelle.querySelector(focusApres);
-    focusApres = null;
-    cible?.focus();
+    if (erreur.textContent.startsWith(DOUTE_OUVERT)) erreur.textContent = '';
+    nouvelle.querySelector(focus)?.focus();
   };
-  const enMots = (d) => (d.creneau ? texteCreneau(d.creneau) : '');
   const ligneDoute = (d, i) => {
     const t = tranches[i];
-    const quand = d.creneau && [h('span', { ariaHidden: 'true' }, `${enMots(d)} : `), h('span', { className: 'lecteur-seul' }, `${creneauxLus([d.creneau])} : `)];
+    const quand = d.creneau && [h('span', { ariaHidden: 'true' }, `${texteCreneau(d.creneau)} : `), h('span', { className: 'lecteur-seul' }, `${creneauxLus([d.creneau])} : `)];
     const choisir = (categorie) => () => { tranches[i] = categorie; autresOuvertes.delete(i); rafraichir(`#point-doute-${i} .point-doute-changer`); };
     if (t !== undefined) {
       return h('li', { className: 'point-doute tranche', id: `point-doute-${i}`, ...(t && { style: styleLigne(t) }) },
-        h('p', {}, quand, h('em', {}, d.contenu), t ? ` → en ${t}` : ' → pas un cours'),
+        h('p', {}, quand, h('em', {}, d.contenu), t ? [' → en ', h('strong', { className: 'point-doute-matiere' }, t)] : ' → pas un cours'),
         h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire point-doute-changer', ariaLabel: `Changer la matière de ${d.contenu}`,
           onclick: () => { tranches[i] = undefined; rafraichir(`#point-doute-${i} button`); } }, '↩️ Changer')));
     }
-    const ouverte = autresOuvertes.has(i);
-    const autres = etat.categories.filter((c) => !d.categories.includes(c));
+    // Aucune Catégorie en jeu (toutes écartées) : la liste entière d'emblée, sans bouton pour la déplier.
+    const enJeu = d.categories ?? [];
+    const ouverte = autresOuvertes.has(i) || !enJeu.length;
+    const autres = etat.categories.filter((c) => !enJeu.includes(c));
     return h('li', { className: 'point-doute', id: `point-doute-${i}` },
       h('p', {}, quand, h('em', {}, d.contenu), ', c’était en … ?'),
       h('div', { className: 'point-gestes' },
-        d.categories.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)),
-        h('button', { className: 'secondaire', ariaExpanded: String(ouverte), onclick: () => {
+        enJeu.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)),
+        enJeu.length > 0 && h('button', { className: 'secondaire', ariaExpanded: String(ouverte), onclick: () => {
           if (ouverte) autresOuvertes.delete(i); else autresOuvertes.add(i);
           rafraichir(`#point-doute-${i} [aria-expanded]`);
         } }, 'Une autre matière…'),
         h('button', { className: 'secondaire', onclick: choisir(null) }, '✖️ Pas un cours')),
-      ouverte && h('div', { className: 'point-proposees point-autres-matieres', role: 'group', ariaLabel: `Autres matières pour ${d.contenu}` },
-        autres.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c))));
+      ouverte && h('div', { className: 'point-autres-matieres' },
+        h('p', { className: 'doux' }, enJeu.length ? 'Toutes les matières :' : 'Choisis la matière :'),
+        h('div', { className: 'point-proposees', role: 'group', ariaLabel: `Matières pour ${d.contenu}` },
+          autres.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)))));
   };
 
   const lignes = () => {
@@ -190,7 +192,9 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
     // Pas de Point tant qu'un doute sur la matière reste ouvert : l'appli ne range jamais un cours à la place de l'Élève.
     if (ouverts.length) {
       const lesquels = ouverts.map((d) => (d.creneau ? texteCreneau(d.creneau) : `« ${d.contenu} »`)).join(', ');
-      erreur.textContent = `Dis-moi d’abord dans quelle matière ranger ${lesquels} (ou « Pas un cours »).`;
+      erreur.textContent = `${DOUTE_OUVERT} dans quelle matière ranger ${lesquels} (ou « Pas un cours »).`;
+      // Le message est en bas, le doute en haut : le focus va au premier doute ouvert.
+      confirmation.querySelector('.point-doute:not(.tranche) button')?.focus();
       return;
     }
     const matieres = corpsDe(liste);

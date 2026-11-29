@@ -34,12 +34,12 @@ import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, mar
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
-import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
+import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, estNonEvalue } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
-import { matieresDuProgramme, programmeDeMatiere } from './lib/programme.js';
+import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, leconDAttendu } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +55,7 @@ const SUJET_MAX = 80; // sujet libre, après trim
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.md': 'text/markdown; charset=utf-8', '.woff2': 'font/woff2' };
 const EXTENSIONS_IMAGE = ['.jpg', '.jpeg', '.png', '.webp']; // Documents source qui sont des photos (le reste : PDF)
 const enCours = new Set(); // Leçons (cleLecon) dont l'agent travaille : un seul agent par Leçon à la fois
+const attendusEnCreation = new Map(); // `${slug}/${idAttendu}` → création en cours d'une Leçon d'attendu (double toucher)
 const propositionsEnCours = new Map(); // élève → Propositions précédentes, pendant que les nouvelles se préparent : un seul tour à la fois
 const propositionsARelancer = new Set(); // élèves dont une séance a avancé pendant la génération : une relance à la fin
 const variantesEnCours = new Set(); // élèves dont un tour de Variantes travaille : un seul à la fois par Élève
@@ -559,6 +560,36 @@ async function nouveauBilan(slug, categorie, maintenant) {
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli } });
   const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
+}
+
+// Toucher un attendu du Programme (#281) : rouvre sa Leçon d'attendu non archivée (200) ou en crée une (201), Leçon
+// libre dont la mission est l'attendu et dont le seul Cadrage est « Tu en sais déjà… ». Un 2e toucher pendant la création
+// attend la même création et reçoit la même Leçon : jamais deux Leçons pour un attendu.
+async function leconDAttenduOuNouvelle(slug, idAttendu, brut, maintenant) {
+  const cadrage = validerCadrage(brut, 'attendu');
+  const cle = `${slug}/${idAttendu}`;
+  const [profil, bulletins, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
+  const attendu = attenduDeLId(listes, idAttendu);
+  if (!attendu || attendu.niveau !== profil.niveau) throw new HttpError(400, "Cet attendu n'est pas dans ton programme");
+  const existante = leconDAttendu(lecons, idAttendu);
+  if (existante) return { statut: 200, lecon: await store.lireLecon(slug, existante.id, { maintenant }) };
+  // Vérifié après les lectures et sans `await` jusqu'au `set` : un toucher arrivé pendant ces lectures voit la création.
+  if (attendusEnCreation.has(cle)) return { statut: 200, lecon: await attendusEnCreation.get(cle) };
+  const creation = (async () => {
+    const soutenir = bulletins?.matieresASoutenir?.includes(attendu.categorie);
+    const matiere = soutenir ? bulletins.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === attendu.categorie) : null;
+    const competences = (matiere?.competences ?? []).filter((c) => c.intitule && !estNonEvalue(c.appreciation)).map((c) => c.intitule);
+    const { id, categorie, niveau, texte } = attendu;
+    const lecon = await store.creerLecon(slug, { sujet: texte, mode: 'libre', cadrage, attendu: { id, categorie, niveau, texte } });
+    const prompt = `${promptCadrage(texte, cadrage)}\n${consignesAttendu({ attendu, cadrage, competences })}`;
+    return tourDeParole({ slug, id: lecon.id, prompt, affiche: texte, premier: true, maintenant });
+  })();
+  attendusEnCreation.set(cle, creation);
+  try {
+    return { statut: 201, lecon: await creation };
+  } finally {
+    attendusEnCreation.delete(cle);
+  }
 }
 
 // Point de la semaine (#246, lib/point-semaine.js) : ce que l'Élève voit cette semaine. Un repérage « en cours » sans tour
@@ -1090,7 +1121,7 @@ async function api(req, res, segments) {
   const [r1, slug, r2, id, r3] = segments;
   const m = req.method;
   const maintenant = maintenantDe(req.headers); // lu une fois par requête (lib/horloge.js)
-  if (r1 === 'config' && m === 'GET') return json(res, 200, { niveaux: NIVEAUX, categories: CATEGORIES, nombrePropositionsDefaut: NOMBRE_PROPOSITIONS_DEFAUT, modeles: MODELES, modeleDefaut: MODELE_DEFAUT, cadrage: QUESTIONS_CADRAGE, cadrageAvecSujet: QUESTIONS_AVEC_SUJET, questionsCadrage: { libre: questionsDuMode('libre'), revision: questionsDuMode('revision') }, sujetMax: SUJET_MAX });
+  if (r1 === 'config' && m === 'GET') return json(res, 200, { niveaux: NIVEAUX, categories: CATEGORIES, nombrePropositionsDefaut: NOMBRE_PROPOSITIONS_DEFAUT, modeles: MODELES, modeleDefaut: MODELE_DEFAUT, cadrage: QUESTIONS_CADRAGE, cadrageAvecSujet: QUESTIONS_AVEC_SUJET, questionsCadrage: { libre: questionsDuMode('libre'), revision: questionsDuMode('revision'), attendu: questionsDuMode('attendu') }, sujetMax: SUJET_MAX });
   if (r1 !== 'eleves') throw new HttpError(404, 'Introuvable');
 
   if (!slug) {
@@ -1476,6 +1507,10 @@ async function api(req, res, segments) {
       if (m === 'POST') {
         const corps = await lireCorps(req, 40_000_000);
         if (corps.fichiers) return json(res, 201, await nouvelleRevision(slug, corps, maintenant));
+        if (typeof corps.attendu === 'string') {
+          const { statut, lecon } = await leconDAttenduOuNouvelle(slug, corps.attendu, corps.cadrage, maintenant);
+          return json(res, statut, lecon);
+        }
         if (typeof corps.bilan === 'string' && typeof corps.epreuve === 'string') return json(res, 201, await nouveauBilanEpreuve(slug, corps.bilan, corps.epreuve, maintenant));
         if (typeof corps.bilan === 'string') return json(res, 201, await nouveauBilan(slug, corps.bilan, maintenant));
         if (corps.proposition !== undefined) return json(res, 201, await nouvelleDepuisProposition(slug, corps.proposition, corps.cadrage, maintenant));

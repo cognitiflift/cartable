@@ -94,7 +94,7 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 
 **Solidité.** Méta-analyse ou consensus (revue de Pan & Carpenter 2023) pour l'information pré-testée ; plus fragile pour l'information non pré-testée. Heuristique tirée d'un cadre pour l'âge (revue de Brod 2021, sans méta-analyse). Pour un test qui fait mieux apprendre la suite, la réanalyse de Boustani & Shanks (2022), plus récente et corrigée du biais de publication, remplace l'effet robuste annoncé par Chan et al. (2018, g = 0,44) : petit mais fiable pour le pré-test, faible pour un test intercalé.
 
-**Où dans Cartable.** **Pré-test** « Devine ! » et l'état **À confirmer** (`lib/pretest.js`, `consignePremierTour` dans `lib/agent.js`) ; ADR 0002 (Cadrage) et ADR 0003. **Prédiction** du Kit avant une partie de la page, hors score, hors Banque de Questions, Maîtrise et Étoiles, déclarée en données et comptée seulement dans les indicateurs (`public/kit/v1/prediction.js`, consigne « Prédiction » de `lib/agent.js`, ticket #157) : prédire dès le primaire (Brod 2021, heuristique tirée d'un cadre) ; comme l'effet d'un test intercalé est faible (Boustani & Shanks 2022), elle reste rare et hors score ; valeurs dans « Décisions sans fondement écrit ».
+**Où dans Cartable.** **Pré-test** « Devine ! » et l'état **À confirmer** (`lib/pretest.js`, `consignePremierTour` dans `lib/agent.js`, et pour une Leçon d'attendu `consignesAttendu` dans `lib/programme.js`, #281) ; ADR 0002 (Cadrage) et ADR 0003. **Prédiction** du Kit avant une partie de la page, hors score, hors Banque de Questions, Maîtrise et Étoiles, déclarée en données et comptée seulement dans les indicateurs (`public/kit/v1/prediction.js`, consigne « Prédiction » de `lib/agent.js`, ticket #157) : prédire dès le primaire (Brod 2021, heuristique tirée d'un cadre) ; comme l'effet d'un test intercalé est faible (Boustani & Shanks 2022), elle reste rare et hors score ; valeurs dans « Décisions sans fondement écrit ».
 
 ### FSRS
 
@@ -245,6 +245,17 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 **Où aussi (#221).** Badges surprise 🚀 Trois d'un coup et 🌍 Curieux de tout (`lib/badges.js`) : saluer des Fusées gagnées en nombre ou dans plusieurs Catégories. Même solidité : heuristique. Les seuils (3 Fusées, 3 Catégories) n'ont aucun cadre : hypothèse à mesurer.
 
 **Où aussi (#262).** Fin de Leçon libre : quand le prof a prévu une suite (`ensuite`), l'Élève voit « Continuer : <titre> » et « J'ai fini pour aujourd'hui » (`choixElargir`, `lib/agent.js`, imposé par `server.js`) : nommer la suite ouvre un manque d'information précis plutôt qu'un « Oui / Non » abstrait. Solidité : heuristique tirée d'un cadre. Sans suite prévue, pas de bouton : on n'invente pas de titre.
+
+### Choix et motivation intrinsèque
+
+**Ce qu'il dit.** Laisser l'apprenant choisir ce qu'il travaille favorise sa motivation intrinsèque, son effort et sa persévérance. L'effet faiblit quand les options sont trop nombreuses.
+
+**Référence.**
+- Patall, E. A., Cooper, H., & Robinson, J. C. (2008). The effects of choice on intrinsic motivation and related outcomes: A meta-analysis of research findings. *Psychological Bulletin*, 134(2), 270–300. doi:[10.1037/0033-2909.134.2.270](https://doi.org/10.1037/0033-2909.134.2.270)
+
+**Solidité.** Méta-analyse ou consensus.
+
+**Où dans Cartable.** **Programme** : l'Élève choisit l'attendu qu'il travaille, et le toucher crée ou rouvre sa Leçon d'attendu (`public/programme-ecran.js`, `lib/programme.js`, #281). Comme l'effet faiblit avec trop d'options, des repères viennent en tête de la liste (« Vu en classe », « Choisi pour toi »).
 
 ### Zone proximale de développement
 

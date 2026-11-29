@@ -2,7 +2,8 @@
 // d'abord, chacune avec son résumé), puis, pour une matière, tous ses attendus par thème dans l'ordre du référentiel.
 // Chaque attendu est une rangée pleine largeur : sa station (dessinée par `station`, sans nouveau dessin), son texte
 // entier, son état en mots. Ni note, ni pourcentage, ni comparaison.
-// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil } de public/app.js (pas d'import circulaire).
+// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu } de public/app.js (pas
+// d'import circulaire).
 
 import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, texteResume } from './programme-texte.js';
 
@@ -28,22 +29,33 @@ async function vueMatieres(profil, { h, api, montrer, styleLigne, retourAccueil 
   scrollTo(0, 0); // l'écran s'ouvre en haut, pas à la hauteur où était l'accueil
 }
 
-// Une rangée d'attendu. Tant qu'il n'a pas de Leçon d'attendu, la rangée n'ouvre rien (« Toucher un attendu », #281).
-function rangeeAttendu(a, { h, station, insecables }) {
-  const contenu = [
+// Une rangée d'attendu, un bouton : toucher l'attendu ouvre sa Leçon d'attendu, ou la crée (#281).
+function rangeeAttendu(a, { h, station, insecables, toucher }) {
+  return h('button', { type: 'button', className: 'programme-attendu', onclick: () => toucher(a) },
     station(a.objectif ?? {}, { ariaHidden: 'true' }),
-    h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat])),
-  ];
-  return a.lecon
-    ? h('a', { className: 'programme-attendu', href: `#/lecon/${a.lecon}` }, contenu)
-    : h('div', { className: 'programme-attendu' }, contenu);
+    h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat])));
 }
+
+// Toucher un attendu (#281) : sa Leçon d'attendu s'ouvre directement ; sans elle, `ouvrirAttendu` (public/app.js) pose
+// « Tu en sais déjà… » puis la crée. Pendant ce temps, aucune autre rangée ne répond : jamais deux Leçons d'un toucher.
+const toucherAttendu = (ouvrirAttendu) => async (a) => {
+  if (a.lecon) { location.hash = `#/lecon/${a.lecon}`; return; }
+  const rangees = [...document.querySelectorAll('button.programme-attendu')];
+  rangees.forEach((b) => (b.disabled = true));
+  try {
+    await ouvrirAttendu(a);
+  } finally {
+    rangees.forEach((b) => (b.disabled = false));
+  }
+};
 
 // Sections « Vu en classe » (#283) et « Choisi pour toi » (#284) : rendues seulement si elles ont des attendus.
 const sectionAttendus = (titre, attendus, outils) => attendus?.length > 0 && outils.h('section', { className: 'programme-theme' },
   outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((a) => outils.h('li', {}, rangeeAttendu(a, outils)))));
 
-async function vueMatiere(profil, categorie, outils) {
+async function vueMatiere(profil, categorie, avecOuvrir) {
+  const toucher = toucherAttendu(avecOuvrir.ouvrirAttendu);
+  const outils = { ...avecOuvrir, toucher: (a) => toucher({ ...a, categorie }) }; // la carte d'attente prend sa couleur
   const { h, api, montrer, styleLigne } = outils;
   const p = await api(`eleves/${profil.slug}/programme/${encodeURIComponent(categorie)}`);
   montrer(

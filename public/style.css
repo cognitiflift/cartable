@@ -850,7 +850,8 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .programme-matiere, .programme-attendu { display:flex; align-items:center; gap:.4rem .8rem; min-height:2.75rem; padding:.55rem .8rem; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:14px; text-decoration:none; }
 .programme-matiere { flex-wrap:wrap; border-top:4px solid var(--ligne); }
 .programme-matiere strong { flex:1 1 100%; overflow-wrap:anywhere; }
-a.programme-matiere:hover, a.programme-attendu:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
+button.programme-attendu { width:100%; text-align:left; font-weight:400; }
+a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .programme-resume { font-variant-numeric:tabular-nums; }
 .programme-theme { margin-top:1.4rem; }
 .programme-theme h3 { margin:0; }

@@ -60,7 +60,7 @@ const FAUX = `#!/bin/sh
 case "$(basename "$PWD")" in
   20*-W*)
     cat > reperage.json <<'FIN'
-{"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD"}]}
+{"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD","creneaux":[{"jour":"mardi","periodes":[3,4]},{"jour":"mercredi","periodes":[3,4]},{"jour":"jeudi","periodes":[1]},{"jour":"vendredi","periodes":[5,6]}]}],"absences":[{"jour":"vendredi","periodes":[1,2]}]}
 FIN
     echo '{"result":"ok","session_id":"s","is_error":false,"total_cost_usd":0.1}'
     exit 0;;
@@ -125,6 +125,13 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   const textes = await cdp.evaluer(`[...document.querySelectorAll('.point-matiere')].map((l) => l.textContent)`);
   assert.match(textes[0], /Les fractions \?/);
   assert.match(textes[1], /Écriture illisible\. Qu’as-tu vu \?/, 'illisible : l’appli demande');
+  // Créneaux d'origine (#268), en petit sous la matière : les 3 premiers puis « +n » ; rien sans créneau lisible.
+  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-matiere')].map((l) => l.querySelector('.point-creneaux [aria-hidden=true]')?.textContent ?? null)`),
+    [null, null, 'Mardi 3-4, Mercredi 3-4, Jeudi 1 +1 autre']);
+  assert.equal(await cdp.evaluer(`document.querySelector('.point-creneaux .lecteur-seul').textContent`),
+    'En classe : mardi, périodes 3 et 4 ; mercredi, périodes 3 et 4 ; jeudi, période 1 ; vendredi, périodes 5 et 6');
+  assert.equal(await cdp.evaluer(`document.querySelector('.point-confirmation').textContent.includes('bsen')`), false, 'l’absence ne demande aucun geste à l’Élève');
+  assert.doesNotMatch(await cdp.evaluer(`document.querySelector('.point-matieres').textContent`), /undefined|false/, 'aucun enfant absent écrit en texte');
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
 
   // Sans réponse pour la Matière à soutenir, rien n'est envoyé.
@@ -140,6 +147,8 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   const enregistre = await (await fetch(`${base}api/eleves/${slug}/point`)).json();
   assert.deepEqual(enregistre.cetteSemaine.matieres.map((m) => [m.categorie, m.notion, m.questions]),
     [['Mathématiques', 'Les fractions', true], ['Langue moderne', null, false], ['Français', null, false]]);
+  assert.equal(enregistre.cetteSemaine.matieres[2].creneaux.length, 4, 'les créneaux d’origine sont enregistrés avec le Point');
+  assert.deepEqual(enregistre.cetteSemaine.absences, [{ jour: 'vendredi', periodes: [1, 2] }]);
 
   assert.ok(await cliquer('.point-recap button', 'Mes 3 ou 4 questions en Mathématiques'));
   await jusqua(() => cdp.evaluer(`location.hash.startsWith('#/lecon/')`), 'Leçon du chapitre ouverte', 20_000);

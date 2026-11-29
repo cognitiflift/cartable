@@ -539,12 +539,13 @@ async function bilansDe(slug) {
 }
 
 // Nouvelle Leçon Bilan d'une Matière à soutenir (#245) : Leçon libre sans document ni Cadrage, dont le premier quiz
-// porte sur les attendus du niveau d'avant puis du sien, et sur les compétences en échec du dernier bulletin.
+// porte sur les attendus du niveau d'avant (sauf Prérequis acquis, #279) puis du sien, et sur les compétences en échec du
+// dernier bulletin.
 async function nouveauBilan(slug, categorie, maintenant) {
   const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug), ATTENDUS]);
   if (!bilansAProposer(fichier?.matieresASoutenir ?? [], lecons).includes(categorie)) throw new HttpError(400, "Ce Bilan n'est pas proposé");
   const matiere = fichier.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === categorie) ?? null;
-  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, matiere);
+  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, matiere, { prerequisAcquis: profil.prerequisAcquis });
   const sujet = `Bilan de ${categorie}`;
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli } });
   const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
@@ -722,13 +723,13 @@ async function epreuvesDe(slug, maintenant) {
 }
 
 // Leçon Bilan d'une discipline d'une Épreuve externe (#248) : comme un Bilan de Matière à soutenir (attendus du niveau
-// d'avant puis du sien), avec la date de l'épreuve de cette discipline comme date de contrôle.
+// d'avant, sauf Prérequis acquis, puis du sien), avec la date de l'épreuve de cette discipline comme date de contrôle.
 async function nouveauBilanEpreuve(slug, categorie, idEpreuve, maintenant) {
   const [profil, lecons, sessions, listes] = await Promise.all([store.lireEleve(slug), store.leconsLues(slug), EPREUVES, ATTENDUS]);
   const epreuve = epreuvesAVenir(sessions, profil, maintenant).find((e) => e.id === idEpreuve);
   const discipline = epreuve && bilansEpreuveAProposer(epreuve, lecons).find((d) => d.categorie === categorie);
   if (!discipline) throw new HttpError(400, "Ce Bilan n'est pas proposé");
-  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie);
+  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, null, { prerequisAcquis: profil.prerequisAcquis });
   const dateControle = controleDiscipline(epreuve, categorie);
   const sujet = `Bilan ${epreuve.nom} : ${discipline.nom}`;
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', dateControle, bilan: { categorie, niveau: profil.niveau, attendus, repli, epreuve: epreuve.id } });

@@ -124,3 +124,16 @@ test('Vue parent : déposer un bulletin, relire et corriger le relevé, l’enre
   assert.deepEqual(enregistre.matieresASoutenir, ['FHGES']);
   assert.equal(enregistre.bulletins.length, 1);
 });
+
+test('Vue parent : Prérequis acquis décochés par défaut, cochés puis toujours cochés après rechargement (#279)', { skip: raison, timeout: 40_000 }, async () => {
+  await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await cdp.evaluer(`localStorage.setItem('pseudo', ${JSON.stringify(slug)}); true`);
+  await cdp.envoyer('Page.navigate', { url: `${base}?parent=${Date.now()}#/parent` });
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.prerequis-acquis input')`), 'case Prérequis acquis affichée');
+  assert.equal(await cdp.evaluer(`document.querySelector('.prerequis-acquis input').checked`), false);
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
+  await cdp.evaluer(`document.querySelector('.prerequis-acquis input').click(); true`);
+  await jusqua(async () => (await (await fetch(`${base}api/eleves/${slug}`)).json()).prerequisAcquis === true, 'Prérequis acquis enregistrés');
+  await cdp.envoyer('Page.navigate', { url: `${base}?parent=${Date.now()}#/parent` });
+  await jusqua(() => cdp.evaluer(`document.querySelector('.prerequis-acquis input')?.checked === true`), 'toujours cochés après rechargement');
+});

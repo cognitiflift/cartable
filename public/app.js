@@ -672,6 +672,18 @@ function bulletinParent(contexte) {
         catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
       } }), ` ${c}`))));
 
+  // Prérequis acquis (#279) : cochés, les Bilans à venir sautent le niveau d'avant ; les Bilans déjà faits ne changent pas.
+  const prerequis = () => h('fieldset', { className: 'prerequis-acquis' },
+    h('legend', {}, 'Prérequis acquis'),
+    h('p', { className: 'doux' }, insecables('Coché, les prochains Bilans n’interrogent plus le niveau d’avant (par exemple après un CEB réussi). Les Bilans déjà faits ne changent pas.')),
+    h('label', {},
+      h('input', { type: 'checkbox', checked: Boolean(contexte.profil.prerequisAcquis), onchange: async (e) => {
+        try {
+          const profil = await api(`eleves/${contexte.slug}`, { method: 'PUT', body: { prerequisAcquis: e.target.checked } });
+          contexte.profil.prerequisAcquis = profil.prerequisAcquis;
+        } catch (err) { e.target.checked = !e.target.checked; zone.querySelector('.erreur')?.replaceChildren(err.message); }
+      } }), ' Le niveau d’avant est acquis'));
+
   const depot = () => {
     const fichiers = h('input', { id: 'bulletin-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
     const erreur = h('p', { className: 'erreur', role: 'alert' });
@@ -759,6 +771,7 @@ function bulletinParent(contexte) {
     const r = etat.releve?.etat;
     zone.replaceChildren(...garder([
       soutien(),
+      prerequis(),
       h('p', { className: 'erreur', role: 'alert' }),
       brouillon ? relecture()
         : r === 'en-cours' ? h('p', { role: 'status' }, 'Lecture du bulletin en cours, en général moins d’une minute. Tu peux quitter cet écran : le relevé t’attendra ici.')

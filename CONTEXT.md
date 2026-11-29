@@ -35,6 +35,18 @@ Dossier propre à un Élève, qui contient son Profil, toutes ses Leçons et ses
 Photo ou PDF du bulletin scolaire d'un Élève, déposé par le parent dans la Vue parent (primaire comme secondaire). Un tour de l'agent, en arrière-plan, en tire un relevé par matière : intitulé tel qu'écrit, Catégorie, résultat sous sa forme d'origine (points, appréciation comme « Acquis », « En cours d'acquisition », « Non acquis », « Non évalué », lettre ou couleur, jamais converti), compétences en échec et remarques des professeurs. Le parent relit et corrige ce relevé avant de l'enregistrer ; s'il est illisible, il le saisit à la main. Chaque Bulletin enregistré est gardé, daté ; un nouveau ne l'efface pas.
 _Avoid_: notes, carnet
 
+**Emploi du temps**:
+Grille de cours d'un Élève pour l'année, du lundi au vendredi : pour chaque jour et chaque Période, une Catégorie avec l'intitulé tel qu'écrit à l'école (« FRges », « NDLS »), deux matières en alternance au plus (« FMTT/Maths »), ou rien (pas cours, ou un moment qui n'est pas un cours, comme « gestion de classe »). Tirée d'une photo ou d'un PDF de l'horaire, relue et corrigée par le parent, qui peut réduire une alternance à une matière ; tout Niveau de scolarité. Une seule est active ; la recharger garde l'ancienne, datée. Sert au Point de la semaine à lire un journal qui ne note que les numéros de Période.
+_Avoid_: horaire, grille horaire
+
+**Période**:
+Cours numéroté d'une journée de l'Emploi du temps (1 à 12), avec ses heures quand l'horaire les donne. Récréations et temps de midi n'en sont pas.
+_Avoid_: heure, plage
+
+**Créneau**:
+Un jour et une ou plusieurs Périodes qui se suivent (« Mardi 5-6 ») : là où une ligne du journal de classe a été écrite.
+_Avoid_: case, plage
+
 **Matière à soutenir**:
 Catégorie marquée par le parent pour un soutien en plus. Un Bulletin enregistré les met à jour : l'appli propose celles dont le résultat est sous le seuil de réussite du bulletin, ou dont une compétence est « Non acquis » (jamais « Non évalué ») ; le parent décide, et peut aussi les cocher ou décocher à la main dans la Vue parent.
 

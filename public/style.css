@@ -495,7 +495,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .point-creneaux { display:block; margin-top:.1rem; font-size:.92rem; font-weight:700; line-height:1.3; font-variant-numeric:tabular-nums; }
 .point-gestes, .point-proposees, .point-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0; }
 .point-gestes button, .point-proposees button, .point-actions button { min-height:2.75rem; }
-.point-gestes button[aria-pressed=true], .point-proposees button[aria-pressed=true] { border:2px solid var(--accent); }
+.point-gestes button[aria-pressed=true], .point-proposees button[aria-pressed=true], .point-gestes button[aria-expanded=true] { border:2px solid var(--accent); }
 .champ-point { display:flex; flex-direction:column; gap:.2rem; margin:.4rem 0; }
 .point-choix fieldset { margin:.6rem 0; }
 /* Doute sur la matière (#269) : une ligne à part, en tirets tant qu'elle attend l'Élève (comme une station à confirmer) ;

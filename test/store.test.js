@@ -436,3 +436,10 @@ test('Leçon supprimée : efface son dossier et ses pages préparées, disparaî
   await store.rattacherVariantes('zoe', a.id, []);
   await assert.rejects(fs.access(path.join(eleve, 'lecons', a.id)));
 });
+
+test('Emploi du temps (revue #265) : lu sans passer par une modification ; null avant tout relevé, 404 pour un Élève inconnu', async () => {
+  assert.equal(await store.lireEmploiDuTemps('zoe'), null);
+  await store.modifierEmploiDuTemps('zoe', () => [{ grilles: [{ id: 'g1', date: 'd', grille: { periodes: [] } }] }, null]);
+  assert.deepEqual(await store.lireEmploiDuTemps('zoe'), { grilles: [{ id: 'g1', date: 'd', grille: { periodes: [] } }] });
+  await assert.rejects(store.lireEmploiDuTemps('personne'), { status: 404 });
+});

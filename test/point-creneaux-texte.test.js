@@ -1,7 +1,7 @@
-// Créneaux d'origine du Point de la semaine (#268), en mots : « Mardi 5-6 », les 3 premiers puis « +n autre(s) ».
+// Créneaux d'origine du Point de la semaine (#268), en mots : « Mardi 5-6 », les 3 premiers puis « +n » (spec #265).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { texteCreneau, creneauxCourts, creneauxLus } from '../public/point-semaine-ecran.js';
+import { texteCreneau, creneauxCourts, creneauxLus } from '../public/creneaux.js';
 
 test('un créneau en mots : le jour avec une majuscule, les Périodes qui se suivent en accolade', () => {
   assert.equal(texteCreneau({ jour: 'mardi', periodes: [5, 6] }), 'Mardi 5-6');
@@ -10,11 +10,11 @@ test('un créneau en mots : le jour avec une majuscule, les Périodes qui se sui
   assert.equal(texteCreneau({ jour: 'jeudi', periodes: [] }), 'Jeudi (sans période notée)', 'une absence sans Période ne se lit pas comme une journée entière');
 });
 
-test('les créneaux d’une ligne : les 3 premiers dans l’ordre de la semaine, puis « +n autre(s) » ; aucun créneau, rien', () => {
+test('les créneaux d’une ligne : les 3 premiers dans l’ordre de la semaine, puis « +n » (spec #265) ; aucun créneau, rien', () => {
   const c = [
     { jour: 'vendredi', periodes: [7, 8] }, { jour: 'mardi', periodes: [5, 6] }, { jour: 'jeudi', periodes: [1, 2] }, { jour: 'vendredi', periodes: [3] }];
-  assert.equal(creneauxCourts(c), 'Mardi 5-6, Jeudi 1-2, Vendredi 3 +1 autre');
-  assert.equal(creneauxCourts([...c, { jour: 'lundi', periodes: [1] }]), 'Lundi 1, Mardi 5-6, Jeudi 1-2 +2 autres');
+  assert.equal(creneauxCourts(c), 'Mardi 5-6, Jeudi 1-2, Vendredi 3 +1');
+  assert.equal(creneauxCourts([...c, { jour: 'lundi', periodes: [1] }]), 'Lundi 1, Mardi 5-6, Jeudi 1-2 +2');
   assert.equal(creneauxCourts(c.slice(1, 4)), 'Mardi 5-6, Jeudi 1-2, Vendredi 3');
   assert.equal(creneauxCourts([]), '');
   assert.equal(creneauxCourts(undefined), '');

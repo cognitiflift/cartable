@@ -4,6 +4,7 @@
 // `outils` : { h, api, montrer, styleLigne, ligneLecon } de public/app.js (pas d'import circulaire).
 
 import { lignesDuPoint } from './doute-matiere.js';
+import { texteCreneau, creneauxLus, creneauxCourts } from './creneaux.js';
 
 export const TITRE_POINT = '🗓️ Point de la semaine';
 export const C_ETAIT_DUR = 'C’était dur 😓';
@@ -16,32 +17,8 @@ const lireFichier = (f) => new Promise((resolve, reject) => {
   r.readAsDataURL(f);
 });
 
-// Créneau d'origine en mots (#268, CONTEXT.md « Créneau ») : « Mardi 5-6 » ; des Périodes qui ne se suivent pas,
-// « Lundi 1-3 et 7-8 » ; sans Période notée (une absence), « Lundi (sans période notée) ».
-const SANS_PERIODE = ' (sans période notée)';
-export function texteCreneau({ jour, periodes = [] }) {
-  const suites = [];
-  for (const p of periodes) {
-    const derniere = suites.at(-1);
-    if (derniere && p === derniere[1] + 1) derniere[1] = p; else suites.push([p, p]);
-  }
-  const jourEnMots = jour.charAt(0).toUpperCase() + jour.slice(1);
-  return suites.length ? `${jourEnMots} ${suites.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(' et ')}` : `${jourEnMots}${SANS_PERIODE}`;
-}
-// Dans l'ordre de la semaine, même pour un Point enregistré dans le désordre : la ligne se lit comme le journal.
-const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
-export const dansLOrdre = (creneaux = []) => [...(creneaux ?? [])]
-  .sort((a, b) => JOURS.indexOf(a.jour) - JOURS.indexOf(b.jour) || (a.periodes?.[0] ?? 0) - (b.periodes?.[0] ?? 0));
-// Les mêmes, pour un lecteur d'écran : en toutes lettres et tous (« 3-4 » se lirait « 3 tiret 4 »).
-export const creneauxLus = (creneaux = []) => dansLOrdre(creneaux).map(({ jour, periodes = [] }) => (periodes.length
-  ? `${jour}, période${periodes.length > 1 ? 's' : ''} ${periodes.length > 1 ? `${periodes.slice(0, -1).join(', ')} et ${periodes.at(-1)}` : periodes[0]}`
-  : `${jour}${SANS_PERIODE}`)).join(' ; ');
-// Créneaux d'une ligne du Point : les 3 premiers puis « +n autre(s) » ; aucun créneau, rien.
-export function creneauxCourts(creneaux = [], max = 3) {
-  const tries = dansLOrdre(creneaux);
-  const reste = tries.length - max;
-  return tries.length ? `${tries.slice(0, max).map(texteCreneau).join(', ')}${reste > 0 ? ` +${reste} autre${reste > 1 ? 's' : ''}` : ''}` : '';
-}
+// Créneaux en mots (#268) : public/creneaux.js, partagé avec le serveur ; repris ici pour public/app.js.
+export { texteCreneau, dansLOrdre, creneauxLus, creneauxCourts } from './creneaux.js';
 
 // Ce qui reste à faire cette semaine : le Point lui-même, ou les questions d'une Matière à soutenir pas encore faites.
 export const questionsAFaire = (etat) => (etat?.cetteSemaine?.matieres ?? []).filter((m) => m.questions && m.lecon && !m.resultat);
@@ -150,7 +127,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       rafraichir('.point-doute:not(.tranche) button', `#point-doute-${i} .point-doute-changer`);
     };
     if (t !== undefined) {
-      return h('li', { className: 'point-doute tranche', id: `point-doute-${i}`, ...(t && { style: styleLigne(t) }) },
+      return h('li', { className: `point-doute tranche${t ? '' : ' pas-un-cours'}`, id: `point-doute-${i}`, ...(t && { style: styleLigne(t) }) },
         h('p', {}, quand, h('em', {}, d.contenu), t ? [' → en ', h('strong', { className: 'point-doute-matiere' }, t)] : ' → pas un cours'),
         h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire point-doute-changer', ariaLabel: `Changer la matière de ${d.contenu}`,
           onclick: () => { tranches[i] = undefined; rafraichir(`#point-doute-${i} button`); } }, '↩️ Changer')));
@@ -164,7 +141,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       h('p', {}, quand, h('em', {}, d.contenu), ', c’était en … ?'),
       bloque && h('p', { className: 'erreur' }, 'Choisis d’abord la matière de ce cours.'),
       enJeu.length > 0 && h('div', { className: 'point-gestes' },
-        enJeu.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)),
+        enJeu.map((c) => h('button', { className: 'secondaire point-doute-categorie', style: styleLigne(c), onclick: choisir(c) }, c)),
         h('button', { className: 'secondaire', ariaExpanded: String(ouverte), onclick: () => {
           if (ouverte) autresOuvertes.delete(i); else autresOuvertes.add(i);
           rafraichir(`#point-doute-${i} [aria-expanded]`);
@@ -172,7 +149,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       ouverte && h('div', { className: 'point-autres-matieres' },
         h('p', { className: 'doux' }, enJeu.length ? 'Toutes les matières :' : 'Choisis la matière :'),
         h('div', { className: 'point-proposees', role: 'group', ariaLabel: `Matières pour ${d.contenu}` },
-          autres.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)))),
+          autres.map((c) => h('button', { className: 'secondaire point-doute-categorie', style: styleLigne(c), onclick: choisir(c) }, c)))),
       h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire', onclick: choisir(null) }, '✖️ Pas un cours')));
   };
 
@@ -183,7 +160,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       ? lignesDuPoint(etat.reperage.matieres, doutes, tranches) : null;
     // Sans photo : les Matières à soutenir d'abord, puis les autres matières de la grille (« Autre » écarté).
     const liste = lues?.matieres ?? [...etat.soutenir, ...etat.categories.filter((c) => c !== 'Autre' && !etat.soutenir.includes(c))].map((categorie) => ({ categorie }));
-    const valider = h('button', { onclick: () => confirmer(liste, lues ? lues.ouverts.map((i) => doutes[i]) : []) }, 'C’est bon');
+    const valider = h('button', { onclick: () => confirmer(liste, lues ? lues.ouverts.map((i) => doutes[i]) : [], doutes) }, 'C’est bon');
     confirmation = h('div', { className: 'point-confirmation' },
       doutes.length > 0 && h('div', { className: 'point-doutes-bloc' },
         h('p', {}, doutes.length > 1 ? 'Ces cours, je ne sais pas dans quelle matière les ranger. Dis-le-moi :' : 'Ce cours, je ne sais pas dans quelle matière le ranger. Dis-le-moi :'),
@@ -196,7 +173,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
   };
 
   const corpsDe = (liste) => liste.map(({ categorie, creneaux }) => ({ categorie, ...choix.get(categorie), ...(creneaux && { creneaux }) })).filter((m) => m.etat);
-  const confirmer = async (liste, ouverts = []) => {
+  const confirmer = async (liste, ouverts = [], doutes = []) => {
     // Pas de Point tant qu'un doute sur la matière reste ouvert : l'appli ne range jamais un cours à la place de l'Élève.
     if (ouverts.length) {
       const lesquels = ouverts.map((d) => (d.creneau ? texteCreneau(d.creneau) : `« ${d.contenu} »`)).join(', ');
@@ -207,25 +184,31 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       return;
     }
     const matieres = corpsDe(liste);
-    const manque = liste.filter(({ categorie }) => etat.soutenir.includes(categorie) && !choix.get(categorie)?.etat);
+    // Une matière qui a reçu un doute tranché se confirme aussi : le serveur vérifie que le cours y est rangé.
+    const recues = new Set(tranches.filter(Boolean));
+    const manque = liste.filter(({ categorie }) => (etat.soutenir.includes(categorie) || recues.has(categorie)) && !choix.get(categorie)?.etat);
     if (!matieres.length || manque.length) {
       erreur.textContent = manque.length ? `Dis-moi encore ce que tu as vu en ${manque.map((m) => m.categorie).join(', ')} (ou « Rien vu »).` : 'Confirme au moins une matière.';
       return;
     }
-    const r = await envoyer({ matieres });
+    // Les doutes tranchés vont avec : « Pas un cours » ne laisse sinon aucune trace que le serveur puisse vérifier.
+    const tranchesEnvoyees = doutes.flatMap((d, i) => (tranches[i] === undefined ? [] : [{ ...(d.creneau && { creneau: d.creneau }), contenu: d.contenu, categorie: tranches[i] }]));
+    const corps = { matieres, ...(tranchesEnvoyees.length && { doutes: tranchesEnvoyees }) };
+    const r = await envoyer(corps);
     if (!r) return;
     etat = r;
-    if (r.aChoisir) return afficherChoix(r.aChoisir, matieres);
+    if (r.aChoisir) return afficherChoix(r.aChoisir, corps);
     afficher();
   };
   const conge = async () => {
     const categories = etat.soutenir.length ? etat.soutenir : etat.categories.slice(0, 1);
-    const r = await envoyer({ matieres: categories.map((categorie) => ({ categorie, etat: 'rien' })) });
+    // Semaine sans école (revue #265) : ses doutes n'ont plus d'objet, ses absences lues ne sont pas gardées.
+    const r = await envoyer({ conge: true, matieres: categories.map((categorie) => ({ categorie, etat: 'rien' })) });
     if (r) { etat = r; afficher(); }
   };
 
   // Notion qui hésite entre deux Leçons : l'Élève choisit le chapitre, ou en ouvre un nouveau.
-  const afficherChoix = (aChoisir, matieres) => {
+  const afficherChoix = (aChoisir, { matieres, ...reste }) => {
     const faits = new Map();
     const bloc = h('div', { className: 'point-choix' }, h('p', {}, 'Ça continue quel chapitre ?'),
       aChoisir.map(({ categorie, notion, lecons }) => h('fieldset', { className: 'carte', style: styleLigne(categorie) },
@@ -235,7 +218,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
             faits.set(categorie, l.id);
             e.target.parentElement.querySelectorAll('button').forEach((b) => (b.ariaPressed = String(b === e.target)));
             if (faits.size < aChoisir.length) return;
-            const r = await envoyer({ matieres: matieres.map((m) => (faits.has(m.categorie) ? { ...m, lecon: faits.get(m.categorie) } : m)) });
+            const r = await envoyer({ ...reste, matieres: matieres.map((m) => (faits.has(m.categorie) ? { ...m, lecon: faits.get(m.categorie) } : m)) });
             if (r) { etat = r; afficher(); }
           } }, l.titre))))));
     montrer(entete(), bloc, erreur);

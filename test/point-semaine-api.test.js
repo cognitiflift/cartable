@@ -85,7 +85,7 @@ test('Point de la semaine : photo du journal, confirmation, questions seulement 
     { categorie: 'Mathématiques', notion: 'Les fractions', etat: 'vu' },
     { categorie: 'Langue moderne', notion: 'Le présent', etat: 'vu' },
     { categorie: 'Français', etat: 'rien' },
-  ] })).data;
+  ], doutes: [{ creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categorie: null }] })).data;
   assert.equal(confirme.aProposer, false);
   const [maths, langue, francais] = confirme.cetteSemaine.matieres;
   assert.equal(maths.questions, true);
@@ -124,12 +124,33 @@ test('Point de la semaine (#268) : créneaux d’origine par matière et absence
   // Doute sur la matière (#269) : transmis à l'écran, sa Catégorie hors liste écartée.
   assert.deepEqual(lu.reperage.doutesMatiere, [{ creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categories: ['Sciences'] }]);
 
-  const confirme = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: lu.reperage.matieres.map((m) => ({ ...m, notion: m.notion || 'Le présent', etat: 'vu' })) })).data;
+  const lignes = lu.reperage.matieres.map((m) => ({ ...m, notion: m.notion || 'Le présent', etat: 'vu' }));
+  // Revue #265 : un doute sur la matière laissé ouvert, le Point est refusé ; l'appli ne range jamais un cours seule.
+  const ouvert = await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: lignes });
+  assert.equal(ouvert.status, 400);
+  assert.match(ouvert.data.erreur, /Mardi 1-2/);
+  assert.equal((await appel(`/api/eleves/${slug}/point`)).data.aProposer, true, 'rien n’est enregistré');
+  // Tranché en Sciences : son créneau est dans la ligne ; c'est accepté (« Pas un cours » : premier test).
+  const confirme = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [...lignes,
+    { categorie: 'Sciences', notion: 'Les circuits', etat: 'vu', creneaux: [{ jour: 'mardi', periodes: [1, 2] }] }] })).data;
+  assert.deepEqual(confirme.cetteSemaine.matieres.find((m) => m.categorie === 'Sciences').creneaux, [{ jour: 'mardi', periodes: [1, 2] }]);
   assert.deepEqual(confirme.cetteSemaine.matieres.find((m) => m.categorie === 'Français').creneaux, [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }]);
   assert.deepEqual(confirme.cetteSemaine.absences, [{ jour: 'vendredi', periodes: [1, 2] }], 'l’absence est enregistrée sans geste de l’Élève');
 
   const parent = (await appel(`/api/eleves/${slug}/parent`)).data;
   assert.deepEqual(parent.absences, [{ semaine: '2026-W48', absences: [{ jour: 'vendredi', periodes: [1, 2] }] }]);
+});
+
+test('Point de la semaine (revue #265) : « Pas d’école cette semaine » passe malgré les doutes, sans les absences lues', async () => {
+  const slug = await eleveS1('Point-Conge');
+  await appel(`/api/eleves/${slug}/point/journal`, 'POST', { fichiers: photo });
+  const lu = await reperageFini(slug);
+  assert.equal(lu.reperage.doutesMatiere.length, 1);
+  assert.equal(lu.reperage.absences.length, 1);
+  const r = await appel(`/api/eleves/${slug}/point`, 'PUT', { conge: true, matieres: [{ categorie: 'Mathématiques', etat: 'rien' }] });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cetteSemaine.absences, undefined, 'une semaine sans école n’a pas d’absence');
+  assert.deepEqual((await appel(`/api/eleves/${slug}/parent`)).data.absences, []);
 });
 
 const question = (juste, i) => ({ id: `q${i}`, enonce: `Question ${i}`, choisie: 'a', bonne: juste ? 'a' : 'b', juste });

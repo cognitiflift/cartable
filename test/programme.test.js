@@ -2,7 +2,7 @@
 // Listes et Leçons fictives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage } from '../lib/programme.js';
+import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, EPINGLES_MAX } from '../lib/programme.js';
 
 const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
 const lecon = (id, attenduId, objectifs, o = {}) => ({
@@ -75,6 +75,36 @@ test('matières du Programme : Matières à soutenir d’abord, puis l’ordre d
 test('index des attendus : chaque id renvoie son attendu, son niveau, sa Catégorie et sa source complète', () => {
   assert.deepEqual(attenduDeLId(listes, 'f-01'), { id: 'f-01', theme: 'Lire', texte: 'Lire un texte', niveau: 'Secondaire 1', categorie: 'Français', source: { id: 'ref', page: 7, titre: 'Référentiel', url: 'https://example.org/ref.pdf' } });
   assert.equal(attenduDeLId(listes, 'inconnu'), null);
+});
+
+// Épingles du parent (#284) : « Choisi pour toi ».
+const attendusEtat = (etats) => Object.entries(etats).map(([id, etat]) => ({ id, etat }));
+
+test('épingles actives : dans l’ordre d’épinglage, sans attendu inconnu ni Retenu', () => {
+  const attendus = attendusEtat({ 's-01': 'pas-commence', 's-02': 'retenu', 's-03': 'atteint', 's-04': 'a-confirmer' });
+  assert.deepEqual(epinglesActives(['s-04', 'inconnu', 's-02', 's-01'], attendus), ['s-04', 's-01']);
+  assert.deepEqual(epinglesActives(undefined, attendus), []);
+});
+
+test('basculer une épingle : trois au plus par matière, un Retenu libère sa place, Catégorie vide supprimée', () => {
+  assert.equal(EPINGLES_MAX, 3);
+  const attendus = attendusEtat({ 's-01': 'pas-commence', 's-02': 'pas-commence', 's-03': 'atteint', 's-04': 'pas-commence' });
+  let epingles = { Français: ['f-01'] };
+  for (const id of ['s-01', 's-02', 's-03']) ({ epingles } = basculerEpingle({ epingles, categorie: 'Sciences', id, epingle: true, attendus }));
+  assert.deepEqual(epingles, { Français: ['f-01'], Sciences: ['s-01', 's-02', 's-03'] });
+  assert.deepEqual(basculerEpingle({ epingles, categorie: 'Sciences', id: 's-04', epingle: true, attendus }), { refus: 'max' });
+  assert.deepEqual(basculerEpingle({ epingles, categorie: 'Sciences', id: 's-02', epingle: true, attendus }).epingles, epingles);
+  const unRetenu = attendusEtat({ 's-01': 'pas-commence', 's-02': 'retenu', 's-03': 'atteint', 's-04': 'pas-commence' });
+  assert.deepEqual(basculerEpingle({ epingles, categorie: 'Sciences', id: 's-04', epingle: true, attendus: unRetenu }).epingles.Sciences, ['s-01', 's-03', 's-04']);
+  assert.deepEqual(basculerEpingle({ epingles, categorie: 'Sciences', id: 's-02', epingle: false, attendus }).epingles.Sciences, ['s-01', 's-03']);
+  assert.deepEqual(basculerEpingle({ epingles: { Sciences: ['s-01'] }, categorie: 'Sciences', id: 's-01', epingle: false, attendus }).epingles, {});
+});
+
+test('programme d’une matière : « Choisi pour toi » dans l’ordre des épingles, sans Retenu ; chaque attendu dit s’il est épinglé', () => {
+  const lecons = [leconSur('l2', { id: 's-02', texte: 'Décrire un écosystème' }, { atteint: true, retenu: true })];
+  const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons, epingles: { Sciences: ['s-04', 's-02', 's-01'], Français: ['f-01'] } });
+  assert.deepEqual(p.choisis.map((x) => [x.id, x.etat]), [['s-04', 'pas-commence'], ['s-01', 'pas-commence']]);
+  assert.deepEqual(p.themes.flatMap((t) => t.attendus.map((x) => [x.id, x.epingle])), [['s-01', true], ['s-02', false], ['s-03', false], ['s-04', true]]);
 });
 
 const chaleur = {

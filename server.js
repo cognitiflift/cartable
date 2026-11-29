@@ -39,7 +39,7 @@ import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDu
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
-import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, leconDAttendu, attendusDuReperage } from './lib/programme.js';
+import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, leconDAttendu, attendusDuReperage, basculerEpingle } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -545,7 +545,27 @@ async function bilansDe(slug) {
 async function programmeDe(slug, categorie, maintenant) {
   const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
   if (!categorie) return { matieres: matieresDuProgramme({ listes, niveau: profil.niveau, soutenir: fichier?.matieresASoutenir ?? [], lecons }) };
-  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, maintenant });
+  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles: profil.epingles, maintenant });
+}
+
+// Rubrique Programme de la Vue parent (#284) : le Programme de chaque matière qui a une liste, en une lecture.
+async function programmeParent(slug, maintenant) {
+  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
+  const matieres = matieresDuProgramme({ listes, niveau: profil.niveau, soutenir: fichier?.matieresASoutenir ?? [], lecons });
+  return { matieres: matieres.map((m) => ({ ...programmeDeMatiere({ listes, niveau: profil.niveau, categorie: m.categorie, lecons, epingles: profil.epingles, maintenant }), soutenir: m.soutenir })) };
+}
+
+// Épingle du parent posée ou retirée (#284) : l'attendu doit être de cette Catégorie et du niveau de l'Élève ; une
+// épingle de plus que EPINGLES_MAX est refusée. Les épingles devenues Retenues sont retirées du Profil au passage.
+async function basculerEpingleDe(slug, { categorie, id, epingle }, maintenant) {
+  const [profil, lecons, listes] = await Promise.all([store.lireEleve(slug), store.leconsLues(slug, { maintenant }), ATTENDUS]);
+  const attendu = typeof id === 'string' ? attenduDeLId(listes, id) : null;
+  if (typeof epingle !== 'boolean' || !attendu || attendu.categorie !== categorie || attendu.niveau !== profil.niveau) throw new HttpError(400, 'Attendu ou choix invalide');
+  const avant = programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles: profil.epingles, maintenant });
+  const r = basculerEpingle({ epingles: profil.epingles, categorie, id, epingle, attendus: avant.themes.flatMap((t) => t.attendus) });
+  if (r.refus === 'max') throw new HttpError(409, 'Trois attendus au plus par matière : retire d’abord une épingle.');
+  const { epingles } = await store.modifierProfil(slug, { epingles: r.epingles });
+  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, epingles, maintenant });
 }
 
 // Nouvelle Leçon Bilan d'une Matière à soutenir (#245) : Leçon libre sans document ni Cadrage, dont le premier quiz
@@ -1342,6 +1362,11 @@ async function api(req, res, segments) {
       await store.modifierBulletins(slug, (f) => [basculerMatiere(f, categorie, soutenir), null]);
       return json(res, 200, await etatBulletins(slug));
     }
+  } else if (r2 === 'parent' && id === 'programme' && !r3 && m === 'GET') {
+    return json(res, 200, await programmeParent(slug, maintenant));
+  } else if (r2 === 'parent' && id === 'epingles' && !r3 && m === 'PUT') {
+    // Épingle « Choisi pour toi » posée ou retirée : { categorie, id, epingle } → la matière à jour.
+    return json(res, 200, await basculerEpingleDe(slug, await lireCorps(req), maintenant));
   } else if (r2 === 'parent' && id === 'alertes' && !r3) {
     // « Ignorer » une alerte de veille (#250) : { cle } ; elle revient à la prochaine erreur dans la matière ou la Leçon.
     if (m === 'POST') {

@@ -27,7 +27,7 @@ import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES
 import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
-import { ecranProgramme, lienProgramme } from '/programme-ecran.js';
+import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
@@ -239,6 +239,8 @@ const SECTIONS_PARENT = [
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences }) => [tendanceParent(tendance ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
+  // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
+  { titre: '🗺️ Programme', bloc: 'aide', rendu: (_agregats, contexte) => programmeParent(contexte, { h, api, station, styleLigne, insecables }) },
   { titre: '🕘 Emploi du temps', bloc: 'aide', rendu: (_agregats, contexte) => emploiDuTempsParent(contexte, { h, api, garder, choixFichiers, enBase64, styleLigne }) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),

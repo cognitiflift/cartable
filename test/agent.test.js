@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, consigneQuestionsFragiles } from '../lib/agent.js';
 import path from 'node:path';
 
 const profil = { pseudo: 'Zoé', age: 11, niveau: 'Primaire 6' };
@@ -435,14 +435,48 @@ test('Préambule de relais : plus de traces fantômes (learning-records, NOTES.m
   assert.match(texte, /« RAM ou SSD \? » \(0001-p\.html\) : réponse fausse « SSD » choisie 2 fois/);
 });
 
-// #262 : en fin de Leçon libre, la suite prévue (`ensuite`) devient un bouton ; sans suite prévue, rien ne change.
-test('élargir une Leçon libre : avec une suite prévue, « Continuer : <suite> » et « J\'ai fini pour aujourd\'hui »', () => {
-  const lecon = { mode: 'libre', objectifs: [{ texte: 'a', atteint: true }], ensuite: 'Deviner où part le ballon' };
+// #262 : en fin de Leçon libre, la suite prévue (`ensuite`) devient le premier bouton ; les autres pistes du prof suivent.
+test('élargir une Leçon libre : « Continuer : <suite> », les autres pistes du prof, puis « J\'ai fini pour aujourd\'hui »', () => {
+  const lecon = { mode: 'libre', objectifs: [{ texte: 'a', atteint: true }], ensuite: 'Deviner où part le ballon', scores: [{ score: 90, page: 'p' }] };
   assert.deepEqual(choixElargir(lecon), ['Continuer : Deviner où part le ballon', "J'ai fini pour aujourd'hui"]);
-  assert.match(consigneRebond('suivante', lecon), /CHOIX: Continuer : Deviner où part le ballon \| J'ai fini pour aujourd'hui/);
+  // Le prof répète la suite prévue ou la fin : l'appli ne les garde qu'une fois, à leur place.
+  assert.deepEqual(choixElargir(lecon, ['Continuer : Deviner où part le ballon', 'Les gardiens célèbres', 'Le football féminin', "Non, j'ai fini"]),
+    ['Continuer : Deviner où part le ballon', 'Les gardiens célèbres', 'Le football féminin', "J'ai fini pour aujourd'hui"]);
+  assert.equal(choixElargir(lecon, ['a', 'b', 'c', 'd']).length, 4);
+  // Sans suite prévue : les pistes du prof, puis la fin ; sans piste non plus, rien d'imposé.
+  assert.deepEqual(choixElargir({ ...lecon, ensuite: null }, ['Les gardiens célèbres', 'Le football féminin']), ['Les gardiens célèbres', 'Le football féminin', "J'ai fini pour aujourd'hui"]);
   assert.equal(choixElargir({ ...lecon, ensuite: null }), null);
-  assert.match(consigneRebond('suivante', { ...lecon, ensuite: null }), /Non, j'ai fini/);
   assert.equal(choixElargir({ ...lecon, objectifs: [{ texte: 'a', atteint: false }] }), null);
+});
+
+// Leçon « Désiré Doué » (milo, novembre 2026) : chaque élargissement reformulait l'Objectif atteint, cinq pages de suite.
+test('élargir une Leçon libre : des pistes au choix, chacune sur un aspect que les Objectifs ne couvrent pas', () => {
+  const lecon = { mode: 'libre', objectifs: [{ texte: 'Raconter son parcours', atteint: true }, { texte: 'Donner des faits pour dire s\'il est le meilleur', atteint: true }], scores: [{ score: 100, page: 'p' }] };
+  const consigne = consigneRebond('suivante', lecon);
+  assert.match(consigne, /1\. Raconter son parcours ; 2\. Donner des faits/);
+  assert.match(consigne, /3 pistes au plus/);
+  assert.match(consigne, /jamais une reformulation, une variante/);
+  assert.match(consigne, /L'appli ajoute « J'ai fini pour aujourd'hui »/);
+  assert.match(consigneRebond('suivante', { ...lecon, ensuite: 'Doué en équipe de France' }), /l'appli le met en première piste \(« Continuer : Doué en équipe de France »\)/);
+});
+
+test('mission à élargir : tous les Objectifs atteints et dernier vrai quiz réussi ; un quiz raté mène à l\'Étape suivante', () => {
+  const lecon = { mode: 'libre', objectifs: [{ texte: 'a', atteint: true }], ensuite: 'Suite', scores: [{ score: 100, page: 'p1' }] };
+  assert.equal(missionAElargir(lecon), true);
+  const ratee = { ...lecon, scores: [...lecon.scores, { score: 71, page: 'p1' }] };
+  assert.equal(missionAElargir(ratee), false);
+  assert.equal(choixElargir(ratee, ['Autre piste']), null);
+  assert.doesNotMatch(consigneRebond('suivante', ratee), /il a atteint tous ses Objectifs/);
+  assert.match(consigneRebond('suivante', ratee), /retravaille ce qu'il a raté/);
+  // Un Pré-test ne compte pas ; une Leçon de révision n'a pas de mission à élargir.
+  assert.equal(missionAElargir({ ...lecon, scores: [...lecon.scores, { score: 0, page: 'p0', pretest: true }] }), true);
+  assert.equal(missionAElargir({ ...lecon, mode: 'revision' }), false);
+});
+
+test('Questions fragiles : à reposer dans le quiz, sans leur consacrer la page', () => {
+  const texte = consigneQuestionsFragiles([{ id: 'a', page: 'p', rappel: 0.3, contenu: { enonce: 'Fait ou opinion ?' } }]).join('\n');
+  assert.match(texte, /une ou deux dans le quiz de la page/);
+  assert.match(texte, /sans leur consacrer la page ni en faire un nouvel Objectif/);
 });
 
 test('consigne Nombres (#260) : Mathématiques ou Sciences, ou une Question avec un calcul ; absente sinon', async () => {

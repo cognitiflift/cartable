@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "s1-formation-manuelle-01",
+      "theme": "Matières et matériaux",
       "texte": "Nommer des métaux d'usage courant (aluminium, acier, cuivre, étain) et des propriétés des matériaux (conducteur, isolant, inoxydable, malléable)",
       "source": {
         "id": "ref-fmttn",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-02",
+      "theme": "Matières et matériaux",
       "texte": "Reconnaître les outils de mesure et de contrôle (pied à coulisse, multimètre) et de traçage (pointe à tracer, équerre, poinçon)",
       "source": {
         "id": "ref-fmttn",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-03",
+      "theme": "Matières et matériaux",
       "texte": "Reconnaître les outils d'assemblage et de transformation du métal (pince à riveter, fer à souder, pince à dénuder, scie à métaux, cisaille, perceuse à colonne)",
       "source": {
         "id": "ref-fmttn",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-04",
+      "theme": "Matières et matériaux",
       "texte": "Associer une technique à son usage : marteler, riveter, braser, dénuder, cisailler, percer, ébavurer",
       "source": {
         "id": "ref-fmttn",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-05",
+      "theme": "Objets technologiques",
       "texte": "Lire les symboles d'un schéma électrique : générateur, interrupteur, conducteur, récepteur",
       "source": {
         "id": "ref-fmttn",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-06",
+      "theme": "Objets technologiques",
       "texte": "Caractériser un capteur par la grandeur qu'il observe (mécanique, optique, thermique, sonore, chimique, temporelle)",
       "source": {
         "id": "ref-fmttn",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-07",
+      "theme": "Objets technologiques",
       "texte": "Diagnostiquer la panne d'un objet à circuit électrique simple",
       "source": {
         "id": "ref-fmttn",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "s1-formation-manuelle-08",
+      "theme": "Sécurité",
       "texte": "Associer un danger à un outil ou une technique et l'équipement de protection qui convient",
       "source": {
         "id": "ref-fmttn",

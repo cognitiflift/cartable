@@ -5,17 +5,17 @@
     { "id": "ref-maths", "titre": "Référentiel de Mathématiques, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 6e primaire", "url": "https://enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Mathematiques.pdf", "consulte": "2026-11-28" }
   ],
   "attendus": [
-    { "texte": "Associer le nom d'un nombre naturel jusqu'aux milliards", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 3, 3.1 Des nombres naturels aux nombres réels" } },
-    { "texte": "Comparer, ordonner et encadrer des nombres décimaux au centième, au millième près", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 3, 3.1" } },
-    { "texte": "Utiliser des procédures de calcul mental (décomposition, distributivité, compensation)", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 3, opérations" } },
-    { "texte": "Énoncer les rôles du numérateur et du dénominateur d'une fraction", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, fractions et grandeurs" } },
-    { "texte": "Écrire une grandeur fractionnée sous forme de pourcentage et de nombre décimal", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, fractions et grandeurs" } },
-    { "texte": "Reconnaitre des grandeurs directement proportionnelles (tableaux, graphiques, situations)", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, 2.5 Mettre en relation des grandeurs" } },
-    { "texte": "Calculer le périmètre d'un polygone à partir de la longueur de ses côtés", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, périmètres, aires, volumes" } },
-    { "texte": "Énoncer et utiliser les formules d'aire des quadrilatères et des triangles", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, périmètres, aires, volumes" } },
-    { "texte": "Énoncer la formule du volume du cube et du parallélépipède rectangle", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, périmètres, aires, volumes" } },
-    { "texte": "Utiliser les unités conventionnelles de longueur, masse, capacité, aire et volume", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, usage des unités conventionnelles" } },
-    { "texte": "Situer et placer des objets dans un quadrillage codé", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 1, 1.1 (Se) repérer" } },
-    { "texte": "Énoncer les caractéristiques des quadrilatères et des polygones réguliers", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 1, figures et solides" } }
+    { "id": "p6-mathematiques-01", "theme": "Nombres et calcul", "texte": "Associer le nom d'un nombre naturel jusqu'aux milliards", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 3, 3.1 Des nombres naturels aux nombres réels" } },
+    { "id": "p6-mathematiques-02", "theme": "Nombres et calcul", "texte": "Comparer, ordonner et encadrer des nombres décimaux au centième, au millième près", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 3, 3.1" } },
+    { "id": "p6-mathematiques-03", "theme": "Nombres et calcul", "texte": "Utiliser des procédures de calcul mental (décomposition, distributivité, compensation)", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 3, opérations" } },
+    { "id": "p6-mathematiques-04", "theme": "Grandeurs", "texte": "Énoncer les rôles du numérateur et du dénominateur d'une fraction", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, fractions et grandeurs" } },
+    { "id": "p6-mathematiques-05", "theme": "Grandeurs", "texte": "Écrire une grandeur fractionnée sous forme de pourcentage et de nombre décimal", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, fractions et grandeurs" } },
+    { "id": "p6-mathematiques-06", "theme": "Grandeurs", "texte": "Reconnaitre des grandeurs directement proportionnelles (tableaux, graphiques, situations)", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, 2.5 Mettre en relation des grandeurs" } },
+    { "id": "p6-mathematiques-07", "theme": "Grandeurs", "texte": "Calculer le périmètre d'un polygone à partir de la longueur de ses côtés", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, périmètres, aires, volumes" } },
+    { "id": "p6-mathematiques-08", "theme": "Grandeurs", "texte": "Énoncer et utiliser les formules d'aire des quadrilatères et des triangles", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, périmètres, aires, volumes" } },
+    { "id": "p6-mathematiques-09", "theme": "Grandeurs", "texte": "Énoncer la formule du volume du cube et du parallélépipède rectangle", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, périmètres, aires, volumes" } },
+    { "id": "p6-mathematiques-10", "theme": "Grandeurs", "texte": "Utiliser les unités conventionnelles de longueur, masse, capacité, aire et volume", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 2, usage des unités conventionnelles" } },
+    { "id": "p6-mathematiques-11", "theme": "Espace et géométrie", "texte": "Situer et placer des objets dans un quadrillage codé", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 1, 1.1 (Se) repérer" } },
+    { "id": "p6-mathematiques-12", "theme": "Espace et géométrie", "texte": "Énoncer les caractéristiques des quadrilatères et des polygones réguliers", "source": { "id": "ref-maths", "page": "93-107", "section": "Champ 1, figures et solides" } }
   ]
 }

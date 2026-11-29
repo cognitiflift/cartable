@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "p6-education-culturelle-artistique-01",
+      "theme": "Musique",
       "texte": "Expliquer la différence entre la pulsation et le rythme",
       "source": {
         "id": "ref-eca",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-02",
+      "theme": "Musique",
       "texte": "Lire des symboles musicaux : portée, clé de sol, notes et silences",
       "source": {
         "id": "ref-eca",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-03",
+      "theme": "Musique",
       "texte": "Reconnaître à l'écoute des instruments des cinq familles et des ensembles (orchestre symphonique, chorale, groupe rock…)",
       "source": {
         "id": "ref-eca",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-04",
+      "theme": "Arts plastiques",
       "texte": "Expliquer l'équilibre dans une mise en page",
       "source": {
         "id": "ref-eca",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-05",
+      "theme": "Arts plastiques",
       "texte": "Identifier des points de vue (haut, profil, face) et des plans (gros plan, plan moyen) dans une image",
       "source": {
         "id": "ref-eca",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-06",
+      "theme": "Arts plastiques",
       "texte": "Identifier dans une œuvre nuance, valeur, monochromie, polychromie et harmonie",
       "source": {
         "id": "ref-eca",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-07",
+      "theme": "Expression corporelle",
       "texte": "Décrire une mise en scène : musique, bruitages, lumière, costumes, décors",
       "source": {
         "id": "ref-eca",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "p6-education-culturelle-artistique-08",
+      "theme": "Culture et sens",
       "texte": "Expliquer l'origine d'une œuvre, d'un lieu ou d'un objet culturel",
       "source": {
         "id": "ref-eca",

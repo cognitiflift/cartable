@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "p6-education-physique-01",
+      "theme": "Habiletés motrices",
       "texte": "Nommer les parties du corps (segments, articulations, muscles) et décrire une position ou un mouvement",
       "source": {
         "id": "ref-eps",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "p6-education-physique-02",
+      "theme": "Habiletés motrices",
       "texte": "Expliquer les principes de l'équilibre : appuis et centre de gravité",
       "source": {
         "id": "ref-eps",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "p6-education-physique-03",
+      "theme": "Coopération et règles",
       "texte": "Énoncer les règles d'un jeu, son but et les rôles (attaquant, défenseur, gardien, arbitre…)",
       "source": {
         "id": "ref-eps",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "p6-education-physique-04",
+      "theme": "Coopération et règles",
       "texte": "Expliquer une stratégie de jeu collectif : se démarquer, exploiter l'espace, aider ses coéquipiers",
       "source": {
         "id": "ref-eps",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "p6-education-physique-05",
+      "theme": "Coopération et règles",
       "texte": "Nommer les attitudes fair-play",
       "source": {
         "id": "ref-eps",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "p6-education-physique-06",
+      "theme": "Santé et sécurité",
       "texte": "Énoncer ce que l'effort change dans le corps : rythme cardiaque et respiratoire, transpiration",
       "source": {
         "id": "ref-eps",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "p6-education-physique-07",
+      "theme": "Santé et sécurité",
       "texte": "Énoncer des conditions pour que le sport soit bon pour la santé : hygiène, alimentation, hydratation, sommeil",
       "source": {
         "id": "ref-eps",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "p6-education-physique-08",
+      "theme": "Santé et sécurité",
       "texte": "Reconnaître si un incident est urgent ou prioritaire et appliquer les règles de sécurité",
       "source": {
         "id": "ref-eps",

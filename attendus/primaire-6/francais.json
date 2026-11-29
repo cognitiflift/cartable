@@ -5,17 +5,17 @@
     { "id": "ref-frala", "titre": "Référentiel de Français et langues anciennes, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 6e primaire", "url": "https://enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Francais-FRALA.pdf", "consulte": "2026-11-28" }
   ],
   "attendus": [
-    { "texte": "Repérer et reformuler les informations essentielles d'un écrit", "source": { "id": "ref-frala", "page": "132-153", "section": "Construire un message signifiant" } },
-    { "texte": "Élaborer des inférences en lisant", "source": { "id": "ref-frala", "page": "132-153", "section": "Construire un message signifiant" } },
-    { "texte": "Identifier le narrateur et l'intention de l'auteur", "source": { "id": "ref-frala", "page": "132-153", "section": "Construire un message signifiant" } },
-    { "texte": "Utiliser les connecteurs d'opposition, de cause et de conséquence", "source": { "id": "ref-frala", "page": "132-153", "section": "Dégager et assurer la cohérence du texte" } },
-    { "texte": "Distinguer des homophones grâce au contexte", "source": { "id": "ref-frala", "page": "132-153", "section": "Traiter/utiliser les unités lexicales" } },
-    { "texte": "Utiliser préfixe, racine et suffixe pour trouver le sens d'un mot", "source": { "id": "ref-frala", "page": "132-153", "section": "Traiter/utiliser les unités lexicales" } },
-    { "texte": "Reconnaitre groupe sujet, groupe prédicat et complément circonstanciel de phrase", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser les critères qui permettent d'identifier la fonction" } },
-    { "texte": "Conjuguer les verbes aux temps de l'indicatif étudiés (présent, imparfait, passé composé, passé simple, futur…)", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
-    { "texte": "Accorder le verbe avec le sujet", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
-    { "texte": "Accorder déterminants et adjectifs en genre et en nombre", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
-    { "texte": "Appliquer les règles générales d'accord du participe", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
-    { "texte": "Utiliser toutes les marques de ponctuation apprises dans un écrit", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser le code" } }
+    { "id": "p6-francais-01", "theme": "Lire et écrire des textes", "texte": "Repérer et reformuler les informations essentielles d'un écrit", "source": { "id": "ref-frala", "page": "132-153", "section": "Construire un message signifiant" } },
+    { "id": "p6-francais-02", "theme": "Lire et écrire des textes", "texte": "Élaborer des inférences en lisant", "source": { "id": "ref-frala", "page": "132-153", "section": "Construire un message signifiant" } },
+    { "id": "p6-francais-03", "theme": "Lire et écrire des textes", "texte": "Identifier le narrateur et l'intention de l'auteur", "source": { "id": "ref-frala", "page": "132-153", "section": "Construire un message signifiant" } },
+    { "id": "p6-francais-04", "theme": "Lire et écrire des textes", "texte": "Utiliser les connecteurs d'opposition, de cause et de conséquence", "source": { "id": "ref-frala", "page": "132-153", "section": "Dégager et assurer la cohérence du texte" } },
+    { "id": "p6-francais-05", "theme": "Vocabulaire", "texte": "Distinguer des homophones grâce au contexte", "source": { "id": "ref-frala", "page": "132-153", "section": "Traiter/utiliser les unités lexicales" } },
+    { "id": "p6-francais-06", "theme": "Vocabulaire", "texte": "Utiliser préfixe, racine et suffixe pour trouver le sens d'un mot", "source": { "id": "ref-frala", "page": "132-153", "section": "Traiter/utiliser les unités lexicales" } },
+    { "id": "p6-francais-07", "theme": "Grammaire", "texte": "Reconnaitre groupe sujet, groupe prédicat et complément circonstanciel de phrase", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser les critères qui permettent d'identifier la fonction" } },
+    { "id": "p6-francais-08", "theme": "Grammaire", "texte": "Conjuguer les verbes aux temps de l'indicatif étudiés (présent, imparfait, passé composé, passé simple, futur…)", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
+    { "id": "p6-francais-09", "theme": "Grammaire", "texte": "Accorder le verbe avec le sujet", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
+    { "id": "p6-francais-10", "theme": "Grammaire", "texte": "Accorder déterminants et adjectifs en genre et en nombre", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
+    { "id": "p6-francais-11", "theme": "Grammaire", "texte": "Appliquer les règles générales d'accord du participe", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser la notion de classe de mots" } },
+    { "id": "p6-francais-12", "theme": "Orthographe et ponctuation", "texte": "Utiliser toutes les marques de ponctuation apprises dans un écrit", "source": { "id": "ref-frala", "page": "132-153", "section": "Utiliser le code" } }
   ]
 }

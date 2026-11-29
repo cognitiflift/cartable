@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "p6-formation-manuelle-01",
+      "theme": "Alimentation",
       "texte": "Classer les aliments d'un plat par famille : féculents, sucres rapides, matières grasses",
       "source": {
         "id": "ref-fmttn",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-02",
+      "theme": "Alimentation",
       "texte": "Lire sur une étiquette les labels, les allergènes et les informations nutritionnelles pour choisir un aliment",
       "source": {
         "id": "ref-fmttn",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-03",
+      "theme": "Alimentation",
       "texte": "Adapter les quantités d'une recette au nombre de personnes",
       "source": {
         "id": "ref-fmttn",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-04",
+      "theme": "Alimentation",
       "texte": "Citer les précautions pour la sécurité sanitaire des aliments et leur conservation",
       "source": {
         "id": "ref-fmttn",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-05",
+      "theme": "Matières et matériaux",
       "texte": "Reconnaître les outils de traçage (compas, pointe à tracer, équerre) et d'assemblage (serre-joint, visseuse, boulon, foreuse)",
       "source": {
         "id": "ref-fmttn",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-06",
+      "theme": "Matières et matériaux",
       "texte": "Distinguer un dessin de vues d'un dessin en perspective",
       "source": {
         "id": "ref-fmttn",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-07",
+      "theme": "Matières et matériaux",
       "texte": "Expliquer les informations d'un document technique et suivre un mode opératoire écrit",
       "source": {
         "id": "ref-fmttn",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-08",
+      "theme": "Objets technologiques",
       "texte": "Reconnaître les machines simples (roue, levier, poulie et courroie, engrenage) et leur effet sur le mouvement",
       "source": {
         "id": "ref-fmttn",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "p6-formation-manuelle-09",
+      "theme": "Sécurité",
       "texte": "Associer un danger à un outil ou une technique et l'équipement de protection qui convient",
       "source": {
         "id": "ref-fmttn",

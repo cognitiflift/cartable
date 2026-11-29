@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "s1-fhges-01",
+      "theme": "Histoire",
       "texte": "Nommer et dater quatre ruptures de l'histoire du fait religieux (monothéismes, Réforme, Lumières, Révolution belge)",
       "source": {
         "id": "ref-fhges",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "s1-fhges-02",
+      "theme": "Histoire",
       "texte": "Différencier polythéisme et monothéisme et comparer des religions de l'Antiquité",
       "source": {
         "id": "ref-fhges",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "s1-fhges-03",
+      "theme": "Histoire",
       "texte": "Donner des exemples d'apports, de cohabitations et de conflits entre chrétiens, juifs et musulmans au Moyen Âge",
       "source": {
         "id": "ref-fhges",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "s1-fhges-04",
+      "theme": "Histoire",
       "texte": "Expliquer une controverse entre l'Église catholique et Luther (la Réforme)",
       "source": {
         "id": "ref-fhges",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "s1-fhges-05",
+      "theme": "Histoire",
       "texte": "Expliquer ce que la Constitution belge de 1831 a changé pour la liberté de culte et d'opinion",
       "source": {
         "id": "ref-fhges",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "s1-fhges-06",
+      "theme": "Histoire",
       "texte": "Dater les repères (622, 1789, 1831…) et expliquer pourquoi l'ère chrétienne et l'ère musulmane découpent le temps autrement",
       "source": {
         "id": "ref-fhges",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "s1-fhges-07",
+      "theme": "Histoire",
       "texte": "Distinguer la date de production d'un document de la période qu'il évoque et y repérer une cause et une conséquence",
       "source": {
         "id": "ref-fhges",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "s1-fhges-08",
+      "theme": "Géographie",
       "texte": "Nommer les grands espaces de croissance démographique, les grandes agglomérations d'Europe et les zones forestières du monde",
       "source": {
         "id": "ref-fhges",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "s1-fhges-09",
+      "theme": "Géographie",
       "texte": "Dire ce qu'est la croissance démographique (naissances, décès, migrations)",
       "source": {
         "id": "ref-fhges",
@@ -83,6 +101,8 @@
       }
     },
     {
+      "id": "s1-fhges-10",
+      "theme": "Géographie",
       "texte": "Citer des occupations du sol propres à l'urbanisation, à la déforestation et aux mutations du secteur agricole",
       "source": {
         "id": "ref-fhges",
@@ -91,6 +111,8 @@
       }
     },
     {
+      "id": "s1-fhges-11",
+      "theme": "Géographie",
       "texte": "Distinguer centre-ville, banlieue, périphérie et aire urbaine",
       "source": {
         "id": "ref-fhges",
@@ -99,6 +121,8 @@
       }
     },
     {
+      "id": "s1-fhges-12",
+      "theme": "Géographie",
       "texte": "Expliquer un facteur de localisation humain ou naturel d'une activité ou de l'habitat",
       "source": {
         "id": "ref-fhges",
@@ -107,6 +131,8 @@
       }
     },
     {
+      "id": "s1-fhges-13",
+      "theme": "Géographie",
       "texte": "Lire une carte avec sa légende (deux variables, données qualitatives ou quantitatives) et relever une distance",
       "source": {
         "id": "ref-fhges",
@@ -115,6 +141,8 @@
       }
     },
     {
+      "id": "s1-fhges-14",
+      "theme": "Géographie",
       "texte": "Comparer deux vues verticales d'un même lieu pour montrer l'évolution de l'occupation du sol",
       "source": {
         "id": "ref-fhges",
@@ -123,6 +151,8 @@
       }
     },
     {
+      "id": "s1-fhges-15",
+      "theme": "Économie et société",
       "texte": "Expliquer le lien entre offre, demande et prix d'équilibre",
       "source": {
         "id": "ref-fhges",
@@ -131,6 +161,8 @@
       }
     },
     {
+      "id": "s1-fhges-16",
+      "theme": "Économie et société",
       "texte": "Distinguer commerce traditionnel, e-commerce et consommation collaborative",
       "source": {
         "id": "ref-fhges",
@@ -139,6 +171,8 @@
       }
     },
     {
+      "id": "s1-fhges-17",
+      "theme": "Économie et société",
       "texte": "Expliquer comment les réseaux sociaux et les algorithmes influencent les liens sociaux et l'information",
       "source": {
         "id": "ref-fhges",

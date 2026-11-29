@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "s1-education-physique-01",
+      "theme": "Habiletés motrices",
       "texte": "Expliquer le maintien postural et les notions d'appuis et de base de sustentation",
       "source": {
         "id": "ref-eps",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "s1-education-physique-02",
+      "theme": "Coopération et règles",
       "texte": "Énoncer les règles d'une activité et distinguer les rôles à assumer",
       "source": {
         "id": "ref-eps",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "s1-education-physique-03",
+      "theme": "Coopération et règles",
       "texte": "Expliquer une stratégie de jeu et ses choix d'action",
       "source": {
         "id": "ref-eps",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "s1-education-physique-04",
+      "theme": "Coopération et règles",
       "texte": "Expliquer le fair-play : respect de l'adversaire, des règles, de l'arbitre, maîtrise de soi dans la victoire et la défaite",
       "source": {
         "id": "ref-eps",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "s1-education-physique-05",
+      "theme": "Santé et sécurité",
       "texte": "Énoncer les grands principes d'une bonne hygiène de vie (alimentation, hydratation, sommeil, assuétudes)",
       "source": {
         "id": "ref-eps",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "s1-education-physique-06",
+      "theme": "Santé et sécurité",
       "texte": "Définir activité physique, activité sportive et sédentarité et énoncer les recommandations pour son âge",
       "source": {
         "id": "ref-eps",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "s1-education-physique-07",
+      "theme": "Santé et sécurité",
       "texte": "Prendre son pouls et s'en servir pour situer et adapter son effort",
       "source": {
         "id": "ref-eps",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "s1-education-physique-08",
+      "theme": "Santé et sécurité",
       "texte": "Expliquer ce qu'est un effort de longue durée à intensité moyenne (endurance) et ses bienfaits",
       "source": {
         "id": "ref-eps",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "s1-education-physique-09",
+      "theme": "Santé et sécurité",
       "texte": "Énoncer la procédure d'appel d'urgence et le rôle d'un défibrillateur (DEA)",
       "source": {
         "id": "ref-eps",
@@ -83,6 +101,8 @@
       }
     },
     {
+      "id": "s1-education-physique-10",
+      "theme": "Santé et sécurité",
       "texte": "Décrire l'effet du stress sur la santé",
       "source": {
         "id": "ref-eps",
@@ -91,6 +111,8 @@
       }
     },
     {
+      "id": "s1-education-physique-11",
+      "theme": "Santé et sécurité",
       "texte": "Identifier des effets négatifs de la sédentarité sur la santé",
       "source": {
         "id": "ref-eps",

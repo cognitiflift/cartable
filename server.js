@@ -35,7 +35,7 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
-import { validerGrille, grilleVide, enregistrerGrille, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
+import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
@@ -674,16 +674,18 @@ function lireJournal(slug, semaine) {
     try {
       const profil = await store.lireEleve(slug);
       const categories = categoriesDuNiveau(profil.niveau);
+      // Emploi du temps (#270) : la grille active, s'il y en a une, sert à lire un journal qui ne note que les Périodes.
+      const grille = grilleActive(await store.modifierEmploiDuTemps(slug, (f) => [f, f]));
       const { cout } = await lancerAgent({
         cwd: store.journalDir(slug, semaine),
         prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
-        consignes: consignesReperage(profil, categories),
+        consignes: consignesReperage(profil, categories, grille),
         modele: profil.modele,
         tache: 'point',
         teach: false,
       }).catch(async (e) => { if (e.cout) await store.enregistrerCoutPoint(slug, e.cout); throw e; });
       await store.enregistrerCoutPoint(slug, cout);
-      reperage = validerReperage(await store.lireReperage(slug, semaine), categories);
+      reperage = validerReperage(await store.lireReperage(slug, semaine), categories, grille);
     } catch (e) {
       console.error(`Journal de ${slug} : ${e.message}`);
     }

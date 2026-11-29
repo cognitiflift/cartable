@@ -20,6 +20,7 @@ before(async () => {
 COUT=',"total_cost_usd":0.1'
 case "$(basename "$PWD")" in
   20*-W*)
+    printf '%s' "$*" > '${dossier}'/consignes-"$(basename "$(dirname "$(dirname "$PWD")")")"
     if [ -e '${dossier}/illisible' ]; then echo '{"illisible":true}' > reperage.json; else
     cat > reperage.json <<'FIN'
 {"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD","creneaux":[{"jour":"mardi","periodes":[3,4]},{"jour":"mercredi","periodes":[3,4]}]},{"categorie":"Autre","notion":"Absent","creneaux":[{"jour":"vendredi","periodes":[1,2]}]}],"doutesMatiere":[{"creneau":{"jour":"mardi","periodes":[1,2]},"contenu":"Film","categories":["Sciences","Astrologie"]}]}
@@ -267,4 +268,28 @@ test('Veille (#250) : l’appli impose la relance du sondage, 2 questions après
   // La question de rétention, posée après celle de la notion, ne compte pas : la notion réussie suffit.
   const reussi = await sonder('Veille-Reussi');
   assert.equal((await finir(reussi, '0001-point.html', quiz(1, 1))).sondage, 'fini');
+});
+
+// Point lu par l'Emploi du temps (#270) : la grille active va dans la consigne du repérage ; un Point enregistré ne
+// change pas quand la grille est rechargée.
+test('Point de la semaine (#270) : la grille active va au repérage ; la recharger ne change pas le Point enregistré', async () => {
+  const grille = JSON.parse(await fs.readFile(new URL('./emploi-du-temps-s1.json', import.meta.url), 'utf8'));
+  const sans = await eleveS1('Point-Sans-Grille');
+  await appel(`/api/eleves/${sans}/point/journal`, 'POST', { fichiers: photo });
+  await reperageFini(sans);
+  assert.doesNotMatch(await fs.readFile(path.join(dossier, `consignes-${sans}`), 'utf8'), /Période 1 \(/, 'sans grille, consigne inchangée');
+
+  const slug = await eleveS1('Point-Grille');
+  assert.equal((await appel(`/api/eleves/${slug}/parent/emploi-du-temps`, 'PUT', { grille })).status, 200);
+  await appel(`/api/eleves/${slug}/point/journal`, 'POST', { fichiers: photo });
+  const lu = await reperageFini(slug);
+  const consignes = await fs.readFile(path.join(dossier, `consignes-${slug}`), 'utf8');
+  assert.match(consignes, /Période 1 \(8:30-9:15\) : lundi Français/);
+  assert.match(consignes, /jour \+ numéro de Période/);
+
+  await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: lu.reperage.matieres.map((m) => ({ ...m, notion: m.notion || 'Le présent', etat: 'vu' })) });
+  const avant = (await appel(`/api/eleves/${slug}/point`)).data.cetteSemaine;
+  const autre = { periodes: [{ numero: 1, cases: { lundi: { type: 'cours', matieres: [{ categorie: 'Sciences', intitule: 'Sciences' }] } } }] };
+  assert.equal((await appel(`/api/eleves/${slug}/parent/emploi-du-temps`, 'PUT', { grille: autre })).status, 200);
+  assert.deepEqual((await appel(`/api/eleves/${slug}/point`)).data.cetteSemaine, avant);
 });

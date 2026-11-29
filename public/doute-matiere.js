@@ -3,8 +3,8 @@
 
 const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
 const cle = (c) => `${c.jour}|${c.periodes}`;
-const reunir = (creneaux) => [...new Map(creneaux.map((c) => [cle(c), c])).values()]
-  .sort((a, b) => JOURS.indexOf(a.jour) - JOURS.indexOf(b.jour) || (a.periodes?.[0] ?? 0) - (b.periodes?.[0] ?? 0));
+const rang = (c) => JOURS.indexOf(c.jour) * 100 + (c.periodes?.[0] ?? 0);
+const reunir = (creneaux) => [...new Map(creneaux.map((c) => [cle(c), c])).values()].sort((a, b) => rang(a) - rang(b));
 
 // Le doute tranché en `categorie` : son créneau rejoint la ligne de la Catégorie, qui garde sa notion (une ligne sans
 // notion lue prend le contenu du créneau, à confirmer par l'Élève) ; sans ligne, la Catégorie en reçoit une avec le
@@ -13,7 +13,13 @@ export function trancherDoute(matieres, { creneau, contenu }, categorie) {
   if (!categorie) return matieres;
   const ajout = creneau ? [creneau] : [];
   const deja = matieres.find((m) => m.categorie === categorie);
-  if (!deja) return [...matieres, { categorie, notion: contenu, ...(ajout.length && { creneaux: ajout }) }];
+  if (!deja) {
+    // Ligne créée (#270) : rangée dans l'ordre de la semaine, avant la première ligne dont le premier créneau vient
+    // après ; sans créneau, en dernier.
+    const ligne = { categorie, notion: contenu, ...(ajout.length && { creneaux: ajout }) };
+    const i = creneau ? matieres.findIndex((m) => m.creneaux?.[0] && rang(m.creneaux[0]) > rang(creneau)) : -1;
+    return i < 0 ? [...matieres, ligne] : [...matieres.slice(0, i), ligne, ...matieres.slice(i)];
+  }
   return matieres.map((m) => {
     if (m !== deja) return m;
     const { doute: _lu, ...reste } = m;

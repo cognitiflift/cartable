@@ -558,6 +558,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .point-doute p { margin:.3rem 0; }
 .point-doute.tranche { border:1px solid var(--bord); background:transparent; padding:.35rem .9rem; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.2rem .6rem; }
 .point-doute.tranche .point-gestes { margin:0; }
+.point-doute button[style] { text-align:start; }
 .point-doute.tranche:not([style]) p { color:var(--doux); }
 .point-doute button[style]::before, .point-doute-matiere::before { content:""; display:inline-block; width:.7rem; height:.7rem; margin-right:.4rem; border-radius:50%; background:var(--ligne); }
 .point-autres-matieres > p { margin:.5rem 0 .1rem; }

@@ -209,6 +209,17 @@ Ajouter un cadre : une nouvelle entrée, au même format, avec une référence v
 
 **Où dans Cartable.** Formats de rappel actif choisis selon le contenu, sans obligation de les couvrir tous (`FORMATS_RAPPEL_ACTIF` et consigne « Nombre de questions », `lib/agent.js`, ticket #128). Une question ratée reposée à l'identique reteste la mémoire de la question, pas la notion : la répétition est signalée au prof (heuristique tirée d'un cadre ; `lib/repetees.js`, ticket #258). Consigne de **Défi** : au moins la moitié des questions comptées appliquent la notion à une situation nouvelle ou combinent deux Objectifs, et aucune ne reprend une question de la page précédente (`REBONDS.defi`, `lib/agent.js`, ticket #260) : un Défi qui atteste la maîtrise doit solliciter le transfert, pas la mémoire de la question (heuristique tirée d'un cadre) ; la proportion « la moitié » est dans « Décisions sans fondement écrit ».
 
+### Spécificité de l'encodage
+
+**Ce qu'il dit.** Un indice aide à retrouver un souvenir dans la mesure où il a été encodé avec lui : le contexte du moment où l'on a appris (le lieu, l'heure, ce qui l'entourait) sert ensuite d'indice pour s'en souvenir.
+
+**Référence.**
+- Tulving, E., & Thomson, D. M. (1973). Encoding specificity and retrieval processes in episodic memory. *Psychological Review*, 80(5), 352–373. doi:[10.1037/h0020071](https://doi.org/10.1037/h0020071)
+
+**Solidité.** Heuristique tirée d'un cadre : le principe est établi en laboratoire sur des listes de mots ; son usage ici (le créneau comme indice du cours vécu) est une transposition, non mesurée telle quelle, et aide à se souvenir du cours, pas à apprendre.
+
+**Où dans Cartable.** **Point de la semaine** lu par l'**Emploi du temps** : sous chaque matière, ses **Créneaux** d'origine (« Mardi 5-6 », les 3 premiers puis « +n ») rappellent à l'Élève le cours où il a vu la notion, avant qu'il la confirme ; un **doute sur la matière** est posé avec son créneau et son contenu (« Mardi 5-6 : *Madame Doubtfire*, c'était en … ? ») (`lib/point-semaine.js`, `public/point-semaine-ecran.js`, tickets #268, #269 et #270, spec #265).
+
 ### Une seule bonne réponse par question
 
 **Ce qu'il dit.** Une question de quiz n'a qu'une seule bonne réponse, que l'enseignement permet de reconnaître sans ambiguïté : une deuxième réponse défendable fait compter faux un élève qui sait, et le score ne mesure plus ce qu'il a appris.
@@ -582,6 +593,8 @@ Décisions actuelles pour lesquelles aucun cadre solide n'a été trouvé. Ce so
 | **Bulletin : relecture obligatoire du relevé par le parent** avant tout enregistrement | `public/app.js` (`bulletinParent`), `server.js`, ticket #244 | Aucun cadre, hypothèse à mesurer (l'agent peut mal lire un bulletin ; à mesurer : part des relevés corrigés par le parent). |
 | **Bulletin : Matière à soutenir proposée sous le seuil du bulletin ou pour une compétence « Non acquis », jamais pour « Non évalué »** ; le parent décide | `lib/bulletin.js` (`enDifficulte`), ticket #244 | Aucun cadre : règle reprise du bulletin lui-même, hypothèse à mesurer. |
 | **Grille chargée une fois, relue par le parent** : l'Emploi du temps tiré de la photo de l'horaire, chaque case relue et corrigée (alternance réduite à une matière par le parent) avant tout enregistrement, puis gardé pour l'année ; le recharger remplace l'actif et garde l'ancien, daté | `lib/emploi-du-temps.js`, `public/emploi-du-temps-ecran.js`, `server.js`, ticket #267, spec #265 | Aucun cadre (réduire la saisie répétée) ; hypothèse à mesurer : part des cases corrigées par le parent, nombre de rechargements par année. |
+| **Le nom écrit l'emporte sur la grille** : au Point, un nom de matière écrit dans le journal (« Maths : fractions » sur un créneau de Sciences) vaut pour toute l'accolade, sans doute, même si la grille y met deux matières ; la matière écartée n'est ni listée ni comptée « rien vu ». La grille ne sert qu'à combler un manque | `consignesReperage`, `validerReperage`, `lib/point-semaine.js`, ticket #270, spec #265 | Aucun cadre, hypothèse à mesurer (part des lignes corrigées par l'Élève quand le nom écrit contredit la grille). |
+| **Chapitre principal d'une Catégorie** au Point : celui qui occupe le plus de Périodes de la semaine, le plus récent à égalité ; une activité sans notion ou un créneau illisible rejoint la ligne sans doute quand une notion est lue ailleurs dans la semaine | `validerReperage` (`ligneDeCategorie`), `lib/point-semaine.js`, ticket #270, spec #265 | Aucun cadre, hypothèse à mesurer (part des notions corrigées par l'Élève avec ✏️). |
 
 ## Écarts relevés
 

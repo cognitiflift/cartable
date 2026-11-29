@@ -19,6 +19,18 @@ test('niveaux du Bilan : le niveau d’avant (prérequis) puis le sien ; la S1 c
   assert.deepEqual(niveauxDuBilan('Autre'), []);
 });
 
+test('Prérequis acquis : seul le niveau de l’Élève, le niveau d’avant sort du Bilan', () => {
+  assert.deepEqual(niveauxDuBilan('Secondaire 1', { prerequisAcquis: true }), ['Secondaire 1']);
+  assert.deepEqual(niveauxDuBilan('Primaire 1', { prerequisAcquis: true }), ['Primaire 1']);
+  assert.deepEqual(niveauxDuBilan('Autre', { prerequisAcquis: true }), []);
+  assert.deepEqual(niveauxDuBilan('Secondaire 1', { prerequisAcquis: false }), ['Primaire 6', 'Secondaire 1']);
+  const { attendus } = attendusDuBilan(listes, 'Secondaire 1', 'Mathématiques', null, { prerequisAcquis: true });
+  assert.deepEqual(attendus.map((a) => [a.niveau, a.prerequis, a.texte]), [
+    ['Secondaire 1', false, 'Calculer avec des nombres relatifs'],
+    ['Secondaire 1', false, 'Résoudre une équation du premier degré'],
+  ]);
+});
+
 test('attendus d’un Élève de S1 : prérequis de 6e primaire d’abord, puis ceux de S1, chacun avec sa source', () => {
   const { attendus, repli } = attendusDuBilan(listes, 'Secondaire 1', 'Mathématiques');
   assert.equal(repli, false);

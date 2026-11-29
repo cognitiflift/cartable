@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
-  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint,
+  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts,
 } from '../lib/point-semaine.js';
 
 test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
@@ -317,6 +317,18 @@ test('lignes du Point : doutes tranchés dans l’ordre, les ouverts comptés ; 
   const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', matieres: autreAvis.matieres.map((m) => ({ ...m, etat: 'vu', notion: m.notion || 'X' })) });
   assert.equal(JSON.stringify(f).includes('Retour éval'), false);
   assert.deepEqual(f.points[0].matieres[1].creneaux, [{ jour: 'lundi', periodes: [7, 8] }]);
+});
+
+test('doutes ouverts à la confirmation (revue #265) : tranché si son créneau est dans une ligne ou s’il est marqué « Pas un cours »', () => {
+  const sansCreneau = { contenu: 'Sortie', categories: [] };
+  const doutes = [FILM, LED, RETOUR, sansCreneau];
+  assert.deepEqual(doutesOuverts(doutes, LUES, []), doutes, 'rien de tranché');
+  const lignes = lignesDuPoint(LUES, [FILM, LED], ['Sciences', 'Formation manuelle']).matieres;
+  const tranches = [{ creneau: RETOUR.creneau, contenu: 'Retour éval', categorie: null }, { contenu: 'Sortie', categorie: 'Sciences' }];
+  assert.deepEqual(doutesOuverts(doutes, lignes, tranches), []);
+  // Une Catégorie annoncée sans que le créneau soit dans sa ligne ne suffit pas.
+  assert.deepEqual(doutesOuverts([RETOUR], LUES.slice(0, 1), [{ creneau: RETOUR.creneau, contenu: 'Retour éval', categorie: 'Mathématiques' }]), [RETOUR]);
+  assert.deepEqual(doutesOuverts(undefined, LUES, undefined), []);
 });
 
 // Point lu par l'Emploi du temps (#270) : la grille de l'exemple de référence de #265.

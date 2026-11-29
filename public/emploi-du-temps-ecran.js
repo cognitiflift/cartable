@@ -4,10 +4,10 @@
 // relevé raté laisse remplir la grille à la main. Seule la dernière grille enregistrée est montrée.
 // `outils` : { h, api, garder, choixFichiers, enBase64, styleLigne } de public/app.js (pas d'import circulaire).
 
-export const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
+import { JOURS, PERIODES_MAX, grilleVide, caseEnMots } from './creneaux.js';
+
 const NOMS_JOURS = { lundi: 'Lundi', mardi: 'Mardi', mercredi: 'Mercredi', jeudi: 'Jeudi', vendredi: 'Vendredi' };
 const JOURS_COURTS = { lundi: 'Lun', mardi: 'Mar', mercredi: 'Mer', jeudi: 'Jeu', vendredi: 'Ven' };
-export const PERIODES_MAX = 12;
 const PERIODES_A_LA_MAIN = 8;
 
 export const TEXTES_EDT = {
@@ -40,18 +40,9 @@ const TITRES = { lue: [TEXTES_EDT.relire, TEXTES_EDT.relireAide], main: [TEXTES_
 const dateCourte = (iso) => new Date(iso).toLocaleDateString('fr-BE', { day: 'numeric', month: 'long', year: 'numeric' });
 const nomMatiere = (m) => m.intitule || m.categorie;
 
-// Ce qu'une case dit en mots, pour son nom accessible.
-export function caseEnMots(c) {
-  if (c.type === 'pasUnCours') return `pas un cours${c.intitule ? ` (${c.intitule})` : ''}`;
-  if (c.type !== 'cours') return 'pas cours';
-  const [a, b] = c.matieres.map((m) => (m.intitule && m.intitule !== m.categorie ? `${m.intitule} (${m.categorie})` : m.categorie));
-  return b ? `${a} ou ${b}, en alternance` : a;
-}
-
 // Grille vierge pour la saisie à la main : 8 Périodes sans heures, toutes vides.
 const grilleVierge = () => ({ periodes: Array.from({ length: PERIODES_A_LA_MAIN }, (_, i) => periodeVide(i + 1)) });
 const periodeVide = (numero) => ({ numero, cases: Object.fromEntries(JOURS.map((j) => [j, { type: 'vide' }])) });
-const grilleVide = (grille) => !grille.periodes.some((p) => JOURS.some((j) => p.cases[j].type !== 'vide'));
 
 export function emploiDuTempsParent(contexte, { h, api, garder, choixFichiers, enBase64, styleLigne }) {
   // « 8:30-9:15 » : le début, puis la fin, masquée au téléphone où la colonne n'a la place que du début (l'éditeur

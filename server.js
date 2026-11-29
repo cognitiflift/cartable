@@ -36,7 +36,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -585,11 +585,21 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   const soutenir = bulletins?.matieresASoutenir ?? [];
   const matieres = (Array.isArray(corps?.matieres) ? corps.matieres : []).filter((m) => m && categories.includes(m.categorie)).slice(0, 30);
   if (!matieres.length) throw new HttpError(400, 'Confirme au moins une matière');
+  const fichierPoint = await store.modifierPoint(slug, (f) => [f, f]);
+  const reperage = fichierPoint?.reperage?.etat === 'pret' && fichierPoint.reperage.semaine === semaine ? fichierPoint.reperage : null;
+  // « Pas d'école cette semaine » (revue #265) : une semaine sans cours, ses doutes sur la matière n'ont plus d'objet et
+  // ses absences lues n'en sont pas. Sinon, aucun Point tant qu'un doute reste ouvert : l'appli ne range jamais un cours
+  // à la place de l'Élève (son créneau dans une ligne, ou « Pas un cours » dans `doutes`).
+  const conge = corps?.conge === true;
+  const ouverts = conge ? [] : doutesOuverts(reperage?.doutesMatiere, matieres, corps?.doutes);
+  if (ouverts.length) {
+    throw new HttpError(400, `Dis d’abord dans quelle matière ranger ${ouverts.map((d) => (d.creneau ? texteCreneau(d.creneau) : `« ${d.contenu} »`)).join(', ')} (ou « Pas un cours »).`);
+  }
   // Veille (#250, lib/veille.js) : les matières non soutenues vues sont sondées dans le budget du Point, les moins
   // récemment sondées d'abord ; une ou deux d'entre elles, à tour de rôle, reprennent la notion de la semaine précédente.
   const notionDe = (m) => (typeof m.notion === 'string' ? m.notion.trim().slice(0, 160) : '');
   const vues = matieres.filter((m) => m.etat === 'vu' && notionDe(m));
-  const anciens = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
+  const anciens = pointsDe(fichierPoint).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
   const derniers = {};
   for (const p of anciens) for (const e of p.matieres) if (e.veille) derniers[e.categorie] = p.semaine;
   const nonSoutenues = vues.map((m) => m.categorie).filter((c) => !soutenir.includes(c));
@@ -624,8 +634,8 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
-    // Absences (#268) : celles du repérage de la semaine, sans geste de l'Élève.
-    const absences = f?.reperage?.semaine === semaine ? f.reperage.absences ?? [] : [];
+    // Absences (#268) : celles du repérage de la semaine, sans geste de l'Élève ; aucune pour une semaine sans école.
+    const absences = !conge && f?.reperage?.semaine === semaine ? f.reperage.absences ?? [] : [];
     const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees, absences });
     return [reste, null];
   });

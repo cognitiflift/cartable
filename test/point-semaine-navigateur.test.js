@@ -61,7 +61,7 @@ const FAUX = `#!/bin/sh
 case "$PWD" in
   */cdp-doute/journaux/20*-W*)
     cat > reperage.json <<'FIN'
-{"matieres":[{"categorie":"Sciences","notion":"Les circuits","creneaux":[{"jour":"lundi","periodes":[3,4]}]}],"doutesMatiere":[{"creneau":{"jour":"mardi","periodes":[1,2]},"contenu":"Film","categories":["Sciences","Cours philosophiques"]},{"creneau":{"jour":"mardi","periodes":[5,6]},"contenu":"Branchement de led","categories":["Mathématiques"]},{"creneau":{"jour":"mardi","periodes":[7,8]},"contenu":"Retour éval","categories":["Mathématiques"]}]}
+{"matieres":[{"categorie":"Sciences","notion":"Les circuits","creneaux":[{"jour":"lundi","periodes":[3,4]}]}],"doutesMatiere":[{"creneau":{"jour":"mardi","periodes":[1,2]},"contenu":"Film","categories":["Sciences","Cours philosophiques"]},{"creneau":{"jour":"mardi","periodes":[5,6]},"contenu":"Branchement de led","notion":"Le circuit électrique","categories":["Mathématiques"]},{"creneau":{"jour":"mardi","periodes":[7,8]},"contenu":"Retour éval","categories":["Mathématiques"]}]}
 FIN
     echo '{"result":"ok","session_id":"s","is_error":false,"total_cost_usd":0.1}'
     exit 0;;
@@ -136,7 +136,7 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   assert.match(textes[1], /Écriture illisible\. Qu’as-tu vu \?/, 'illisible : l’appli demande');
   // Créneaux d'origine (#268), en petit sous la matière : les 3 premiers puis « +n » ; rien sans créneau lisible.
   assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-matiere')].map((l) => l.querySelector('.point-creneaux [aria-hidden=true]')?.textContent ?? null)`),
-    [null, null, 'Mardi 3-4, Mercredi 3-4, Jeudi 1 +1 autre']);
+    [null, null, 'Mardi 3-4, Mercredi 3-4, Jeudi 1 +1']);
   assert.equal(await cdp.evaluer(`document.querySelector('.point-creneaux .lecteur-seul').textContent`),
     'En classe : mardi, périodes 3 et 4 ; mercredi, périodes 3 et 4 ; jeudi, période 1 ; vendredi, périodes 5 et 6');
   assert.equal(await cdp.evaluer(`document.querySelector('.point-confirmation').textContent.includes('bsen')`), false, 'l’absence ne demande aucun geste à l’Élève');
@@ -218,29 +218,35 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   // Catégorie déjà présente : le créneau rejoint sa ligne, qui garde sa notion.
   assert.ok(await gesteDoute(0, 'Sciences'));
   assert.deepEqual(await lignesVues(), [['Sciences', 'Les circuits ?', 'Lundi 3-4, Mardi 1-2']]);
-  // Une autre matière… : toutes les Catégories du Niveau ; la Catégorie reçoit une ligne avec le contenu pour notion.
+  // Une autre matière… : toutes les Catégories du Niveau ; la Catégorie reçoit une ligne avec la notion lue par l'agent.
   assert.ok(await gesteDoute(1, 'Une autre matière…'));
   assert.ok(await gesteDoute(1, 'Formation manuelle, technique et technologique'));
   // Pas un cours : la ligne est retirée, rien n'est enregistré.
   assert.ok(await gesteDoute(2, '✖️ Pas un cours'));
-  assert.deepEqual(await lignesVues(), [['Sciences', 'Les circuits ?', 'Lundi 3-4, Mardi 1-2'], ['Formation manuelle, technique et technologique', 'Branchement de led ?', 'Mardi 5-6']]);
+  assert.deepEqual(await lignesVues(), [['Sciences', 'Les circuits ?', 'Lundi 3-4, Mardi 1-2'], ['Formation manuelle, technique et technologique', 'Le circuit électrique ?', 'Mardi 5-6']]);
 
   // Changer d'avis : le créneau quitte Sciences pour une nouvelle ligne.
   assert.ok(await gesteDoute(0, '↩️ Changer'));
   assert.ok(await gesteDoute(0, 'Cours philosophiques'));
   assert.deepEqual((await lignesVues()).map(([c, , cr]) => [c, cr]),
     [['Sciences', 'Lundi 3-4'], ['Cours philosophiques', 'Mardi 1-2'], ['Formation manuelle, technique et technologique', 'Mardi 5-6']]);
+  // Sans notion lue, « Film » n'en devient pas une (revue #265) : l'Élève écrit ce qu'il a vu.
+  assert.equal((await lignesVues())[1][1], 'Qu’as-tu vu cette semaine ?');
+  assert.match(await cdp.evaluer(`document.querySelectorAll('.point-doute')[0].textContent`), /Film/, 'le contenu reste visible sur le doute tranché');
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
 
-  await gesteSur(1, '✔️ Oui');
   await gesteSur(2, '✔️ Oui');
+  // Une matière qui a reçu un doute tranché se confirme aussi.
+  assert.ok(await cliquer('.point-actions button', 'C’est bon'));
+  assert.match(await cdp.evaluer(`document.querySelector('.erreur[role=alert]').textContent`), /Cours philosophiques/);
+  await cdp.evaluer(`(() => { const i = document.querySelectorAll('.point-matiere')[1].querySelector('input'); i.value = 'Madame Doubtfire'; i.dispatchEvent(new Event('change')); return true; })()`);
   assert.ok(await cliquer('.point-actions button', 'C’est bon'));
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'Point enregistré');
   const enregistre = await (await fetch(`${base}api/eleves/${doute}/point`)).json();
   assert.deepEqual(enregistre.cetteSemaine.matieres.map((m) => [m.categorie, m.notion, m.creneaux]), [
     ['Sciences', 'Les circuits', [{ jour: 'lundi', periodes: [3, 4] }]],
-    ['Cours philosophiques', 'Film', [{ jour: 'mardi', periodes: [1, 2] }]],
-    ['Formation manuelle, technique et technologique', 'Branchement de led', [{ jour: 'mardi', periodes: [5, 6] }]],
+    ['Cours philosophiques', 'Madame Doubtfire', [{ jour: 'mardi', periodes: [1, 2] }]],
+    ['Formation manuelle, technique et technologique', 'Le circuit électrique', [{ jour: 'mardi', periodes: [5, 6] }]],
   ]);
   assert.equal(JSON.stringify(enregistre.cetteSemaine).includes('Retour éval'), false, '« Pas un cours » ne laisse aucune trace');
 });

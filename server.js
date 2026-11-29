@@ -36,7 +36,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -568,7 +568,7 @@ async function etatPoint(slug, maintenant) {
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
     proposees: reponsesProposees(listes, profil.niveau, categories),
-    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [] },
+    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [], absences: reperage.absences ?? [] },
     cetteSemaine: point ? { ...point, matieres: point.matieres.map((m) => (m.lecon
       ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion, resultat: scoreDuPoint(m, point.date, leconDe(m.lecon)) }
       : m)) } : null,
@@ -605,7 +605,8 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   const choisies = [];
   for (const m of matieres) {
     const notion = notionDe(m);
-    const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien' };
+    // Créneaux d'origine (#268) : envoyés avec la ligne, nettoyés par confirmerPoint.
+    const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien', ...(Array.isArray(m.creneaux) && { creneaux: m.creneaux }) };
     if (entree.etat !== 'vu' || !aQuestions(m.categorie)) choisies.push(entree);
     else if (m.lecon === 'nouvelle') choisies.push({ ...entree, lecon: null });
     else if (typeof m.lecon === 'string') {
@@ -623,7 +624,9 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
-    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees });
+    // Absences (#268) : celles du repérage de la semaine, sans geste de l'Élève.
+    const absences = f?.reperage?.semaine === semaine ? f.reperage.absences ?? [] : [];
+    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees, absences });
     return [reste, null];
   });
   return etatPoint(slug, maintenant);
@@ -684,7 +687,8 @@ function lireJournal(slug, semaine) {
     } catch (e) {
       console.error(`Journal de ${slug} : ${e.message}`);
     }
-    const etat = reperage && !reperage.illisible ? { etat: 'pret', semaine, matieres: reperage.matieres } : { etat: 'echec', semaine };
+    const etat = reperage && !reperage.illisible
+      ? { etat: 'pret', semaine, matieres: reperage.matieres, ...(reperage.absences && { absences: reperage.absences }) } : { etat: 'echec', semaine };
     await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: etat }, null]);
   })()
     .catch((e) => console.error(`Journal de ${slug} : ${e.message}`))
@@ -1284,7 +1288,7 @@ async function api(req, res, segments) {
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
       // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
       const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

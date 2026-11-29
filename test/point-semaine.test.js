@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
+  consignesReperage, absencesDesPoints,
 } from '../lib/point-semaine.js';
 
 test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
@@ -138,4 +139,92 @@ test('consigne du Point : 3 ou 4 questions sur la notion, et une Leçon nouvelle
   assert.match(nouvelle, /« Mathématiques »/);
   assert.match(nouvelle, /Fractions/);
   assert.doesNotMatch(consignePoint({ categorie: 'Mathématiques', notion: 'Fractions', nouvelle: false }), /lesson\.json/);
+});
+
+test('repérage (#268) : créneaux d’origine nettoyés (lundi à vendredi, Périodes 1 à 12, triées, sans doublon)', () => {
+  const r = validerReperage({ matieres: [
+    { categorie: 'Français', notion: 'La concordance des temps', creneaux: [
+      { jour: 'Mardi', periodes: [4, 3] }, { jour: 'mercredi', periodes: [3, 4, 3] }, { jour: 'samedi', periodes: [1] },
+      { jour: 'jeudi', periodes: [0, 13, 'x'] }, { jour: 'Vendredi', periodes: [2.5, 7] }, 'n’importe quoi'] },
+    { categorie: 'Sciences', notion: 'Les mélanges', creneaux: 'mardi 1-2' },
+  ] }, CATS);
+  assert.deepEqual(r.matieres, [
+    { categorie: 'Français', notion: 'La concordance des temps', creneaux: [
+      { jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }, { jour: 'vendredi', periodes: [7] }] },
+    { categorie: 'Sciences', notion: 'Les mélanges' },
+  ]);
+});
+
+test('repérage (#268) : les créneaux se rangent dans l’ordre de la semaine', () => {
+  const r = validerReperage({ matieres: [{ categorie: 'Mathématiques', notion: 'Données', creneaux: [
+    { jour: 'jeudi', periodes: [3, 4] }, { jour: 'lundi', periodes: [7, 8] }, { jour: 'lundi', periodes: [1] }] }] }, CATS);
+  assert.deepEqual(r.matieres[0].creneaux, [{ jour: 'lundi', periodes: [1] }, { jour: 'lundi', periodes: [7, 8] }, { jour: 'jeudi', periodes: [3, 4] }]);
+});
+
+test('repérage (#268) : « pas un cours » ne crée aucune matière ; une absence est relevée, avec ou sans Périodes', () => {
+  const r = validerReperage({
+    matieres: [
+      { categorie: 'Autre', notion: 'Absent', creneaux: [{ jour: 'vendredi', periodes: [1, 2] }] },
+      { categorie: 'Autre', notion: 'Gestion de classe' },
+      { categorie: 'Autre', notion: 'Auto-évaluation + remise du bulletin', creneaux: [{ jour: 'vendredi', periodes: [7, 8] }] },
+      { categorie: 'Autre', notion: 'Communications' },
+      { categorie: 'Français', notion: 'Évaluation de la concordance' },
+    ],
+    absences: [{ jour: 'Jeudi', periodes: [] }, { jour: 'vendredi', periodes: [2, 1] }, { jour: 'dimanche' }, null],
+  }, CATS);
+  assert.deepEqual(r, { illisible: false,
+    matieres: [{ categorie: 'Français', notion: 'Évaluation de la concordance' }],
+    absences: [{ jour: 'jeudi', periodes: [] }, { jour: 'vendredi', periodes: [1, 2] }] });
+});
+
+test('repérage (#268) : une seule absence, rien d’autre de lisible : le journal n’est pas illisible', () => {
+  assert.deepEqual(validerReperage({ matieres: [], absences: [{ jour: 'lundi', periodes: [3] }] }, CATS),
+    { illisible: false, matieres: [], absences: [{ jour: 'lundi', periodes: [3] }] });
+});
+
+test('consigne du repérage (#268) : créneaux d’origine par matière, accolade sur plusieurs Périodes, absences, cases qui ne sont pas un cours', () => {
+  const c = consignesReperage({ niveau: 'Secondaire 1' }, CATS);
+  assert.match(c, /"creneaux"/);
+  assert.match(c, /"absences"/);
+  assert.match(c, /accolade/);
+  assert.match(c, /gestion de classe/);
+  assert.match(c, /remise du bulletin/);
+  assert.match(c, /une seule ligne par Catégorie/i);
+});
+
+test('Point confirmé (#268) : garde les créneaux de chaque matière et les absences de la semaine ; sans eux, rien de plus', () => {
+  const f = confirmerPoint(null, {
+    semaine: '2026-W48', date: 'd', soutenir: [],
+    absences: [{ jour: 'vendredi', periodes: [1, 2] }, { jour: 'samedi', periodes: [1] }],
+    matieres: [
+      { categorie: 'Français', notion: 'La concordance', etat: 'vu', creneaux: [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'dimanche', periodes: [1] }] },
+      { categorie: 'Sciences', etat: 'rien', creneaux: [] },
+    ],
+  });
+  assert.deepEqual(pointsDe(f)[0], { semaine: '2026-W48', date: 'd', absences: [{ jour: 'vendredi', periodes: [1, 2] }], matieres: [
+    { categorie: 'Français', notion: 'La concordance', questions: false, creneaux: [{ jour: 'mardi', periodes: [3, 4] }] },
+    { categorie: 'Sciences', notion: null, questions: false },
+  ] });
+});
+
+test('absences des Points (#268) : semaine par semaine, la plus récente d’abord ; un Point ancien ou sans absence n’en donne pas', () => {
+  const points = [
+    { semaine: '2026-W47', date: 'a', matieres: [], absences: [{ jour: 'lundi', periodes: [] }] },
+    { semaine: '2026-W46', date: 'b', matieres: [] },
+    { semaine: '2026-W48', date: 'c', matieres: [], absences: [{ jour: 'vendredi', periodes: [1, 2] }] },
+  ];
+  assert.deepEqual(absencesDesPoints(points), [
+    { semaine: '2026-W48', absences: [{ jour: 'vendredi', periodes: [1, 2] }] },
+    { semaine: '2026-W47', absences: [{ jour: 'lundi', periodes: [] }] },
+  ]);
+});
+
+test('repérage (#268) : toujours une ligne par Catégorie, ses créneaux réunis, la première notion lue gardée', () => {
+  const r = validerReperage({ matieres: [
+    { categorie: 'Français', notion: '', doute: 'Écriture illisible', creneaux: [{ jour: 'lundi', periodes: [1, 2] }] },
+    { categorie: 'Français', notion: 'La concordance', creneaux: [{ jour: 'mardi', periodes: [3, 4] }] },
+    { categorie: 'Français', notion: 'La concordance des temps', creneaux: [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }] },
+  ] }, CATS);
+  assert.deepEqual(r.matieres, [{ categorie: 'Français', notion: 'La concordance', creneaux: [
+    { jour: 'lundi', periodes: [1, 2] }, { jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }] }]);
 });

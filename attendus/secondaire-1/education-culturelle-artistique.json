@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "s1-education-culturelle-artistique-01",
+      "theme": "Arts plastiques",
       "texte": "Analyser la composition d'une image : équilibre, harmonie, symétrie, vides et pleins",
       "source": {
         "id": "ref-eca",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-02",
+      "theme": "Arts plastiques",
       "texte": "Identifier des techniques de collage et d'assemblage dans une œuvre d'art abstrait",
       "source": {
         "id": "ref-eca",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-03",
+      "theme": "Arts plastiques",
       "texte": "Décrire les techniques de perspective : plans, échelles, lignes et points de fuite",
       "source": {
         "id": "ref-eca",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-04",
+      "theme": "Arts plastiques",
       "texte": "Expliquer l'effet des valeurs neutres (blanc, gris, noir) et de la lumière dans une composition",
       "source": {
         "id": "ref-eca",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-05",
+      "theme": "Musique",
       "texte": "Dire si un morceau est binaire ou ternaire",
       "source": {
         "id": "ref-eca",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-06",
+      "theme": "Musique",
       "texte": "Lire dans une partition les indications d'intensité et de tempo (p, f, cresc., allegro, lento, legato, staccato)",
       "source": {
         "id": "ref-eca",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-07",
+      "theme": "Musique",
       "texte": "Expliquer comment une musique de film souligne l'action ou une émotion (tempo, orchestration, leitmotiv)",
       "source": {
         "id": "ref-eca",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-08",
+      "theme": "Expression corporelle",
       "texte": "Analyser le rapport scène-salle et la scansion d'un texte poétique",
       "source": {
         "id": "ref-eca",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-09",
+      "theme": "Culture et sens",
       "texte": "Distinguer une appréciation technique d'une appréciation esthétique",
       "source": {
         "id": "ref-eca",
@@ -83,6 +101,8 @@
       }
     },
     {
+      "id": "s1-education-culturelle-artistique-10",
+      "theme": "Culture et sens",
       "texte": "Situer une œuvre ou un monument dans son époque et son contexte",
       "source": {
         "id": "ref-eca",

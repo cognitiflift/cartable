@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "p6-langue-moderne-01",
+      "theme": "Vocabulaire",
       "texte": "Reconnaître et citer des mots sur soi et les autres, l'habitat, les loisirs, les transports, la santé, les achats, la nourriture, la météo et l'heure",
       "source": {
         "id": "ref-lm",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-02",
+      "theme": "Grammaire",
       "texte": "Conjuguer au présent les verbes courants dans la langue apprise",
       "source": {
         "id": "ref-lm",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-03",
+      "theme": "Grammaire",
       "texte": "Former une phrase affirmative, négative et interrogative (avec ou sans mot interrogatif)",
       "source": {
         "id": "ref-lm",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-04",
+      "theme": "Grammaire",
       "texte": "Donner un ordre ou une consigne à l'impératif",
       "source": {
         "id": "ref-lm",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-05",
+      "theme": "Grammaire",
       "texte": "Placer l'adjectif épithète et dire les nombres au-delà de 99",
       "source": {
         "id": "ref-lm",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-06",
+      "theme": "Compréhension",
       "texte": "Comprendre à l'audition un message court et simple pour s'informer ou agir",
       "source": {
         "id": "ref-lm",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-07",
+      "theme": "Compréhension",
       "texte": "Comprendre à la lecture un texte simple qui décrit des gens, des lieux ou la vie quotidienne",
       "source": {
         "id": "ref-lm",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "p6-langue-moderne-08",
+      "theme": "Expression",
       "texte": "Se présenter et parler de ce qu'on aime en phrases simples",
       "source": {
         "id": "ref-lm",

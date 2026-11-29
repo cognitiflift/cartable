@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "p6-cours-philosophiques-01",
+      "theme": "Questionner et argumenter",
       "texte": "Poser une question de type philosophique à partir d'une situation réelle ou imaginaire",
       "source": {
         "id": "ref-epc",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-02",
+      "theme": "Questionner et argumenter",
       "texte": "Repérer un stéréotype ou un préjugé et expliquer pourquoi c'en est un",
       "source": {
         "id": "ref-epc",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-03",
+      "theme": "Questionner et argumenter",
       "texte": "Distinguer une opinion d'un argument",
       "source": {
         "id": "ref-epc",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-04",
+      "theme": "Questionner et argumenter",
       "texte": "Identifier une raison, un argument dans une prise de position",
       "source": {
         "id": "ref-epc",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-05",
+      "theme": "Autonomie affective",
       "texte": "Distinguer émotion et sentiment, besoin et désir",
       "source": {
         "id": "ref-epc",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-06",
+      "theme": "Autonomie affective",
       "texte": "Reconnaître le consentement et le refus dans une situation",
       "source": {
         "id": "ref-epc",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-07",
+      "theme": "Autonomie affective",
       "texte": "Donner des pratiques pour protéger sa sécurité et son intimité sur Internet",
       "source": {
         "id": "ref-epc",
@@ -67,6 +81,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-08",
+      "theme": "Pluralité des convictions",
       "texte": "Distinguer sphère privée et sphère publique et reconnaître la pluralité des valeurs et des règles",
       "source": {
         "id": "ref-epc",
@@ -75,6 +91,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-09",
+      "theme": "Démocratie",
       "texte": "Distinguer égalité et équité, démocratie et autoritarisme",
       "source": {
         "id": "ref-epc",
@@ -83,6 +101,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-10",
+      "theme": "Démocratie",
       "texte": "Identifier une atteinte à la dignité (moquerie, exclusion, harcèlement) et des moyens de s'y opposer",
       "source": {
         "id": "ref-epc",
@@ -91,6 +111,8 @@
       }
     },
     {
+      "id": "p6-cours-philosophiques-11",
+      "theme": "Démocratie",
       "texte": "Comparer des façons de décider ensemble : consensus, compromis, vote",
       "source": {
         "id": "ref-epc",

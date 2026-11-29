@@ -11,6 +11,8 @@
   ],
   "attendus": [
     {
+      "id": "p6-formation-numerique-01",
+      "theme": "Création de contenus",
       "texte": "Expliquer les mots algorithme, logigramme, condition, boucle et langage de programmation",
       "source": {
         "id": "ref-fmttn",
@@ -19,6 +21,8 @@
       }
     },
     {
+      "id": "p6-formation-numerique-02",
+      "theme": "Création de contenus",
       "texte": "Différencier un algorithme d'un programme",
       "source": {
         "id": "ref-fmttn",
@@ -27,6 +31,8 @@
       }
     },
     {
+      "id": "p6-formation-numerique-03",
+      "theme": "Création de contenus",
       "texte": "Concevoir un logigramme avec une boucle et une condition",
       "source": {
         "id": "ref-fmttn",
@@ -35,6 +41,8 @@
       }
     },
     {
+      "id": "p6-formation-numerique-04",
+      "theme": "Création de contenus",
       "texte": "Traduire un logigramme en programme, le tester et le déboguer",
       "source": {
         "id": "ref-fmttn",
@@ -43,6 +51,8 @@
       }
     },
     {
+      "id": "p6-formation-numerique-05",
+      "theme": "Sécurité",
       "texte": "Expliquer les mots identité numérique, cyberharcèlement et cyberdépendance",
       "source": {
         "id": "ref-fmttn",
@@ -51,6 +61,8 @@
       }
     },
     {
+      "id": "p6-formation-numerique-06",
+      "theme": "Sécurité",
       "texte": "Expliquer les mots sauvegarde, mise à jour, cookie, hameçonnage, spam, antivirus et authentification",
       "source": {
         "id": "ref-fmttn",
@@ -59,6 +71,8 @@
       }
     },
     {
+      "id": "p6-formation-numerique-07",
+      "theme": "Sécurité",
       "texte": "Reconnaître une cyberattaque, un cyberharcèlement ou une cybermanipulation et réagir de façon responsable",
       "source": {
         "id": "ref-fmttn",

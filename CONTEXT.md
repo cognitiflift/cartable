@@ -60,8 +60,11 @@ Même règle que la Matière à surveiller, appliquée à chaque Leçon de chapi
 Question posée au Point de la semaine sur la notion d'une matière non soutenue : 1 question, 2 de plus après une erreur, et parfois une question de rétention sur la notion de la semaine précédente (une ou deux matières à tour de rôle). Elle entre dans la Banque de Questions de la Leçon du chapitre et revient en Révision du jour, au plus 2 par série. Elle compte comme les autres ; rien n'indique à l'Élève qu'elle sert de veille. Les matières qui ne tiennent pas dans les 10 minutes du Point passent à la semaine suivante, les moins récemment sondées d'abord.
 
 **Bilan**:
-Leçon libre sans Document source ni Cadrage, proposée sur l'accueil de l'Élève pour chaque Matière à soutenir qui n'en a pas encore. Son premier quiz pose une question par **attendu** : ceux du Niveau de scolarité d'avant (prérequis), sauf quand le parent a coché **Prérequis acquis**, puis ceux du sien, puis les compétences du dernier Bulletin pour cette matière (sauf « Non évalué »), numérotées comme les autres ; un Élève de S1 commence donc par la fin du primaire. Sous 6 attendus, il en pose 3 par attendu, de difficulté croissante ; hors prérequis, chaque question est au niveau de l'Élève. Les attendus ratés, compétences du Bulletin comprises, deviennent ses Objectifs ; ses Questions entrent dans les Révisions du jour comme les autres. Pour chaque notion ratée, une page part d'un exemple résolu puis d'exercices gradués. Les attendus sont rangés dans le dépôt (`attendus/<niveau>/<matière>.json`), chacun avec sa source (référentiels du tronc commun pour la primaire à la S3) ; remplis pour la 6e primaire et la S1, pour chaque matière de la grille du tronc commun (Français, Mathématiques, Langue moderne, FHGES, Sciences, Éducation physique et à la santé, Cours philosophiques, Formation numérique, Éducation culturelle et artistique, Formation manuelle, technique et technologique). Un niveau sans liste se rabat sur le relevé du Bulletin seul, et la Vue parent le dit.
+Leçon libre sans Document source ni Cadrage, proposée sur l'accueil de l'Élève pour chaque Matière à soutenir qui n'en a pas encore. Son premier quiz pose une question par **attendu** : ceux du Niveau de scolarité d'avant (prérequis), sauf quand le parent a coché **Prérequis acquis**, puis ceux du sien, puis les compétences du dernier Bulletin pour cette matière (sauf « Non évalué »), numérotées comme les autres ; un Élève de S1 commence donc par la fin du primaire. Sous 6 attendus, il en pose 3 par attendu, de difficulté croissante ; hors prérequis, chaque question est au niveau de l'Élève. Les attendus ratés, compétences du Bulletin comprises, deviennent ses Objectifs ; ses Questions entrent dans les Révisions du jour comme les autres. Pour chaque notion ratée, une page part d'un exemple résolu puis d'exercices gradués. Les attendus sont rangés dans le dépôt (`attendus/<niveau>/<matière>.json`), chacun avec un `id` stable (`s1-sciences-07`), un `theme` et sa source (référentiels du tronc commun pour la primaire à la S3) ; remplis pour la 6e primaire et la S1, pour chaque matière de la grille du tronc commun (Français, Mathématiques, Langue moderne, FHGES, Sciences, Éducation physique et à la santé, Cours philosophiques, Formation numérique, Éducation culturelle et artistique, Formation manuelle, technique et technologique). Un niveau sans liste se rabat sur le relevé du Bulletin seul, et la Vue parent le dit.
 _Avoid_: test de niveau, évaluation, examen
+
+**Programme**:
+Écran de l'Élève qui montre, matière par matière, les attendus de son Niveau de scolarité, regroupés par thème, chacun avec son état.
 
 **Prérequis acquis**:
 Case du Profil, dans la Vue parent, décochée par défaut. Cochée (par exemple après un CEB réussi), les Bilans à venir n'interrogent plus le Niveau de scolarité d'avant : seulement les attendus du sien et les compétences du Bulletin. Les Bilans déjà faits gardent leurs attendus.
@@ -86,6 +89,9 @@ Leçon issue d'un **Document source** : l'agent propose à l'Élève de réviser
 
 **Leçon libre**:
 Leçon issue du souhait de l'Élève d'apprendre un sujet de son choix, ou d'une proposition de l'agent.
+
+**Leçon d'attendu**:
+Leçon libre ouverte depuis un attendu du Programme ; sa mission et son premier Objectif sont l'attendu, sans Cadrage par le prof.
 
 **Document source**:
 PDF ou image (JPEG…) d'une leçon scolaire fournie par l'Élève : scan ou photo de cahier manuscrit, ou de page imprimée.

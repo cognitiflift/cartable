@@ -1,0 +1,78 @@
+{
+  "niveau": "Primaire 6",
+  "categorie": "Éducation physique et à la santé",
+  "sources": [
+    {
+      "id": "ref-eps",
+      "titre": "Référentiel d'Éducation physique et à la santé, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 6e primaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Edu-physique-EPS.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Nommer les parties du corps (segments, articulations, muscles) et décrire une position ou un mouvement",
+      "source": {
+        "id": "ref-eps",
+        "page": "69",
+        "section": "Champ 1, HME1 schéma corporel"
+      }
+    },
+    {
+      "texte": "Expliquer les principes de l'équilibre : appuis et centre de gravité",
+      "source": {
+        "id": "ref-eps",
+        "page": "70",
+        "section": "Champ 1, HME3 équilibre"
+      }
+    },
+    {
+      "texte": "Énoncer les règles d'un jeu, son but et les rôles (attaquant, défenseur, gardien, arbitre…)",
+      "source": {
+        "id": "ref-eps",
+        "page": "72",
+        "section": "Champ 2, HSC1 respect des règles, rôles et buts"
+      }
+    },
+    {
+      "texte": "Expliquer une stratégie de jeu collectif : se démarquer, exploiter l'espace, aider ses coéquipiers",
+      "source": {
+        "id": "ref-eps",
+        "page": "73",
+        "section": "Champ 2, HSC2 réalisation commune"
+      }
+    },
+    {
+      "texte": "Nommer les attitudes fair-play",
+      "source": {
+        "id": "ref-eps",
+        "page": "74",
+        "section": "Champ 2, HSC3 interagir positivement"
+      }
+    },
+    {
+      "texte": "Énoncer ce que l'effort change dans le corps : rythme cardiaque et respiratoire, transpiration",
+      "source": {
+        "id": "ref-eps",
+        "page": "75",
+        "section": "Champ 3, GSS1 style de vie sain et actif"
+      }
+    },
+    {
+      "texte": "Énoncer des conditions pour que le sport soit bon pour la santé : hygiène, alimentation, hydratation, sommeil",
+      "source": {
+        "id": "ref-eps",
+        "page": "75",
+        "section": "Champ 3, GSS1 style de vie sain et actif"
+      }
+    },
+    {
+      "texte": "Reconnaître si un incident est urgent ou prioritaire et appliquer les règles de sécurité",
+      "source": {
+        "id": "ref-eps",
+        "page": "76",
+        "section": "Champ 3, GSS2 sécurité"
+      }
+    }
+  ]
+}

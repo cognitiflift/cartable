@@ -1,0 +1,110 @@
+{
+  "niveau": "Secondaire 1",
+  "categorie": "Formation numérique",
+  "sources": [
+    {
+      "id": "ref-fmttn",
+      "titre": "Référentiel de Formation manuelle, technique, technologique et numérique, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 1re secondaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Manu-techn-FMTTN.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Distinguer hardware et software, mémoire vive et mémoire morte, stockage interne et externe",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63",
+        "section": "Volet 2, informations et données"
+      }
+    },
+    {
+      "texte": "Reconnaître un périphérique et dire s'il sert à l'entrée ou à la sortie des données",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63",
+        "section": "Volet 2, informations et données"
+      }
+    },
+    {
+      "texte": "Associer un type de fichier (extension) au logiciel qui l'ouvre",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63",
+        "section": "Volet 2, informations et données"
+      }
+    },
+    {
+      "texte": "Expliquer les mots connexion, routeur, réseau et adresse IP",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63",
+        "section": "Volet 2, informations et données"
+      }
+    },
+    {
+      "texte": "Organiser ses fichiers dans des dossiers pour les retrouver facilement",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63",
+        "section": "Volet 2, informations et données"
+      }
+    },
+    {
+      "texte": "Utiliser un courriel : destinataire, Cc, Cci, objet, pièce jointe, répondre à tous, transférer",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63-64",
+        "section": "Volet 2, communication et collaboration"
+      }
+    },
+    {
+      "texte": "Expliquer le droit à la vie privée, le droit à l'oubli et la nétiquette",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "63-64",
+        "section": "Volet 2, communication et collaboration"
+      }
+    },
+    {
+      "texte": "Mettre en page un texte : marges, saut de page, numéros de page, entête et pied de page, note de bas de page",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "64-65",
+        "section": "Volet 2, création de contenus"
+      }
+    },
+    {
+      "texte": "Expliquer ce qu'est une variable dans un programme",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "64",
+        "section": "Volet 2, création de contenus"
+      }
+    },
+    {
+      "texte": "Lire et écrire un logigramme avec une condition, une boucle et une variable",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "65",
+        "section": "Volet 2, création de contenus"
+      }
+    },
+    {
+      "texte": "Distinguer HTTP et HTTPS et décoder une signalétique PEGI",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "66",
+        "section": "Volet 2, sécurité"
+      }
+    },
+    {
+      "texte": "Gérer son identité numérique et ses données personnelles de façon responsable",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "66",
+        "section": "Volet 2, sécurité"
+      }
+    }
+  ]
+}

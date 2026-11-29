@@ -543,8 +543,8 @@ async function bilansDe(slug) {
 async function nouveauBilan(slug, categorie, maintenant) {
   const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug), ATTENDUS]);
   if (!bilansAProposer(fichier?.matieresASoutenir ?? [], lecons).includes(categorie)) throw new HttpError(400, "Ce Bilan n'est pas proposé");
-  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie);
   const matiere = fichier.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === categorie) ?? null;
+  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, matiere);
   const sujet = `Bilan de ${categorie}`;
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli } });
   const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });

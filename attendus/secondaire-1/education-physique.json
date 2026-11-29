@@ -1,0 +1,102 @@
+{
+  "niveau": "Secondaire 1",
+  "categorie": "Éducation physique et à la santé",
+  "sources": [
+    {
+      "id": "ref-eps",
+      "titre": "Référentiel d'Éducation physique et à la santé, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 1re secondaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Edu-physique-EPS.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Expliquer le maintien postural et les notions d'appuis et de base de sustentation",
+      "source": {
+        "id": "ref-eps",
+        "page": "80",
+        "section": "Champ 1, HME3 équilibre"
+      }
+    },
+    {
+      "texte": "Énoncer les règles d'une activité et distinguer les rôles à assumer",
+      "source": {
+        "id": "ref-eps",
+        "page": "82",
+        "section": "Champ 2, HSC1 respect des règles, rôles et buts"
+      }
+    },
+    {
+      "texte": "Expliquer une stratégie de jeu et ses choix d'action",
+      "source": {
+        "id": "ref-eps",
+        "page": "83",
+        "section": "Champ 2, HSC2 réalisation commune"
+      }
+    },
+    {
+      "texte": "Expliquer le fair-play : respect de l'adversaire, des règles, de l'arbitre, maîtrise de soi dans la victoire et la défaite",
+      "source": {
+        "id": "ref-eps",
+        "page": "84",
+        "section": "Champ 2, HSC3 interagir positivement"
+      }
+    },
+    {
+      "texte": "Énoncer les grands principes d'une bonne hygiène de vie (alimentation, hydratation, sommeil, assuétudes)",
+      "source": {
+        "id": "ref-eps",
+        "page": "85",
+        "section": "Champ 3, GSS1 style de vie sain et actif"
+      }
+    },
+    {
+      "texte": "Définir activité physique, activité sportive et sédentarité et énoncer les recommandations pour son âge",
+      "source": {
+        "id": "ref-eps",
+        "page": "85",
+        "section": "Champ 3, GSS1 style de vie sain et actif"
+      }
+    },
+    {
+      "texte": "Prendre son pouls et s'en servir pour situer et adapter son effort",
+      "source": {
+        "id": "ref-eps",
+        "page": "85",
+        "section": "Champ 3, GSS1 condition physique"
+      }
+    },
+    {
+      "texte": "Expliquer ce qu'est un effort de longue durée à intensité moyenne (endurance) et ses bienfaits",
+      "source": {
+        "id": "ref-eps",
+        "page": "85",
+        "section": "Champ 3, GSS1 condition physique"
+      }
+    },
+    {
+      "texte": "Énoncer la procédure d'appel d'urgence et le rôle d'un défibrillateur (DEA)",
+      "source": {
+        "id": "ref-eps",
+        "page": "86",
+        "section": "Champ 3, GSS2 sécurité"
+      }
+    },
+    {
+      "texte": "Décrire l'effet du stress sur la santé",
+      "source": {
+        "id": "ref-eps",
+        "page": "86",
+        "section": "Champ 3, GSS3 émotions et stress"
+      }
+    },
+    {
+      "texte": "Identifier des effets négatifs de la sédentarité sur la santé",
+      "source": {
+        "id": "ref-eps",
+        "page": "87",
+        "section": "Champ 3, GSS5"
+      }
+    }
+  ]
+}

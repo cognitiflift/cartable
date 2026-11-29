@@ -155,6 +155,12 @@ test('repérage (#268) : créneaux d’origine nettoyés (lundi à vendredi, Pé
   ]);
 });
 
+test('repérage (#268) : les créneaux se rangent dans l’ordre de la semaine', () => {
+  const r = validerReperage({ matieres: [{ categorie: 'Mathématiques', notion: 'Données', creneaux: [
+    { jour: 'jeudi', periodes: [3, 4] }, { jour: 'lundi', periodes: [7, 8] }, { jour: 'lundi', periodes: [1] }] }] }, CATS);
+  assert.deepEqual(r.matieres[0].creneaux, [{ jour: 'lundi', periodes: [1] }, { jour: 'lundi', periodes: [7, 8] }, { jour: 'jeudi', periodes: [3, 4] }]);
+});
+
 test('repérage (#268) : « pas un cours » ne crée aucune matière ; une absence est relevée, avec ou sans Périodes', () => {
   const r = validerReperage({
     matieres: [

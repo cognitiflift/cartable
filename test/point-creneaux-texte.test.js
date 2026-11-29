@@ -1,7 +1,12 @@
 // Créneaux d'origine du Point de la semaine (#268), en mots : « Mardi 5-6 », les 3 premiers puis « +n ».
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { texteCreneau, creneauxCourts } from '../public/point-semaine-ecran.js';
+import { texteCreneau, creneauxCourts, creneauxLus } from '../public/point-semaine-ecran.js';
+
+test('pour un lecteur d’écran : tous les créneaux, en toutes lettres', () => {
+  assert.equal(creneauxLus([{ jour: 'mardi', periodes: [5, 6] }, { jour: 'jeudi', periodes: [1] }, { jour: 'lundi', periodes: [] }]),
+    'mardi, périodes 5 et 6 ; jeudi, période 1 ; lundi');
+});
 
 test('un créneau en mots : le jour avec une majuscule, les Périodes qui se suivent en accolade', () => {
   assert.equal(texteCreneau({ jour: 'mardi', periodes: [5, 6] }), 'Mardi 5-6');

@@ -25,6 +25,10 @@ export function texteCreneau({ jour, periodes = [] }) {
   const jourEnMots = jour.charAt(0).toUpperCase() + jour.slice(1);
   return suites.length ? `${jourEnMots} ${suites.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(' et ')}` : jourEnMots;
 }
+// Les mêmes, pour un lecteur d'écran : en toutes lettres et tous (« 3-4 » se lirait « 3 tiret 4 »).
+export const creneauxLus = (creneaux = []) => creneaux.map(({ jour, periodes }) => (periodes.length
+  ? `${jour}, période${periodes.length > 1 ? 's' : ''} ${periodes.length > 1 ? `${periodes.slice(0, -1).join(', ')} et ${periodes.at(-1)}` : periodes[0]}`
+  : jour)).join(' ; ');
 // Créneaux d'une ligne du Point : les 3 premiers puis « +n » ; aucun créneau, rien.
 export const creneauxCourts = (creneaux = [], max = 3) => (creneaux ?? []).length
   ? `${creneaux.slice(0, max).map(texteCreneau).join(', ')}${creneaux.length > max ? ` +${creneaux.length - max}` : ''}` : '';
@@ -90,10 +94,12 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
     const redessiner = () => zone.replaceWith(ligneMatiere({ categorie, notion, doute, creneaux }));
     const geste = (libelle, quoi, attrs = {}) => h('button', { className: 'secondaire', ariaPressed: String(c.etat === quoi && !c.corriger), ...attrs }, libelle);
     const corriger = c.corriger || (!notion || doute);
-    zone.append(
+    // append natif : un enfant absent (false, undefined) s'écrirait en texte, on l'écarte.
+    zone.append(...[
       h('div', { className: 'point-matiere-tete' }, h('strong', {}, categorie), soutenue && h('span', { className: 'doux' }, ' · à soutenir : 3 ou 4 questions')),
       // Créneaux d'origine (#268), en petit sous la matière : un indice pour se souvenir du cours ; la liste entière à l'oreille.
-      creneaux.length > 0 && h('small', { className: 'point-creneaux doux', ariaLabel: `Vu en classe : ${creneaux.map(texteCreneau).join(', ')}` }, creneauxCourts(creneaux)),
+      creneaux.length > 0 && h('small', { className: 'point-creneaux doux' },
+        h('span', { ariaHidden: 'true' }, creneauxCourts(creneaux)), h('span', { className: 'lecteur-seul' }, `En classe : ${creneauxLus(creneaux)}`)),
       h('p', {}, question),
       h('div', { className: 'point-gestes' },
         notion && !doute && geste('✔️ Oui', 'vu', { onclick: () => { Object.assign(c, { etat: 'vu', notion, corriger: false }); redessiner(); } }),
@@ -103,7 +109,8 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
         proposeesDe(categorie).length > 0 && h('div', { className: 'point-proposees' }, proposeesDe(categorie).slice(0, 8).map((n) =>
           h('button', { className: 'secondaire', ariaPressed: String(c.etat === 'vu' && c.notion === n), onclick: () => { Object.assign(c, { etat: 'vu', notion: n }); redessiner(); } }, n))),
         h('label', { className: 'champ-point' }, h('span', { className: 'doux' }, 'Ou écris le chapitre en quelques mots'),
-          h('input', { value: c.etat === 'vu' ? c.notion : '', maxLength: 160, onchange: (e) => { const v = e.target.value.trim(); Object.assign(c, v ? { etat: 'vu', notion: v } : { etat: undefined }); redessiner(); } }))));
+          h('input', { value: c.etat === 'vu' ? c.notion : '', maxLength: 160, onchange: (e) => { const v = e.target.value.trim(); Object.assign(c, v ? { etat: 'vu', notion: v } : { etat: undefined }); redessiner(); } })))]
+      .filter((e) => e != null && e !== false));
     return zone;
   };
 

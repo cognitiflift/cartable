@@ -596,9 +596,9 @@ function tendanceParent(tendance) {
 function absencesParent(semaines) {
   if (!semaines.length) return null;
   return h('section', { className: 'absences-point' },
-    h('h5', {}, 'Absences notées au journal de classe'),
-    h('dl', { className: 'tendance-semaines' }, semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.absences.map(texteCreneau).join(', '))])),
-    h('p', { className: 'doux' }, 'Relevées au Point de la semaine. Ces cours ne sont pas comptés comme « rien vu ».'));
+    h('h5', {}, 'Absences notées dans son journal de classe'),
+    h('p', { className: 'doux' }, 'Jour et périodes, tels qu’écrits. Rien n’est demandé à l’Élève pour ces cours, et ils ne comptent pas comme une matière non vue.'),
+    h('dl', { className: 'tendance-semaines' }, semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.absences.map(texteCreneau).join(', '))])));
 }
 
 // Veille des matières (#250) : Matière à surveiller (non soutenue) et Chapitre en difficulté (Leçon d'une Matière à

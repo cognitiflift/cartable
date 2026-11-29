@@ -126,10 +126,12 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   assert.match(textes[0], /Les fractions \?/);
   assert.match(textes[1], /Écriture illisible\. Qu’as-tu vu \?/, 'illisible : l’appli demande');
   // Créneaux d'origine (#268), en petit sous la matière : les 3 premiers puis « +n » ; rien sans créneau lisible.
-  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-matiere')].map((l) => l.querySelector('.point-creneaux')?.textContent ?? null)`),
+  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-matiere')].map((l) => l.querySelector('.point-creneaux [aria-hidden=true]')?.textContent ?? null)`),
     [null, null, 'Mardi 3-4, Mercredi 3-4, Jeudi 1 +1']);
-  assert.equal(await cdp.evaluer(`document.querySelector('.point-creneaux').getAttribute('aria-label')`), 'Vu en classe : Mardi 3-4, Mercredi 3-4, Jeudi 1, Vendredi 5-6');
+  assert.equal(await cdp.evaluer(`document.querySelector('.point-creneaux .lecteur-seul').textContent`),
+    'En classe : mardi, périodes 3 et 4 ; mercredi, périodes 3 et 4 ; jeudi, période 1 ; vendredi, périodes 5 et 6');
   assert.equal(await cdp.evaluer(`document.querySelector('.point-confirmation').textContent.includes('bsen')`), false, 'l’absence ne demande aucun geste à l’Élève');
+  assert.doesNotMatch(await cdp.evaluer(`document.querySelector('.point-matieres').textContent`), /undefined|false/, 'aucun enfant absent écrit en texte');
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
 
   // Sans réponse pour la Matière à soutenir, rien n'est envoyé.

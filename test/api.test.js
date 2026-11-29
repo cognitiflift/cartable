@@ -104,6 +104,16 @@ FIN
   echo '{"result":"ok","session_id":"s-bul","is_error":false'"$COUT"'}'
   exit 0
 fi
+if [ "$(basename "$PWD")" = horaire ]; then
+  printf '%s\n' "$@" > '${dossier}/args-horaire'
+  if [ -e '${dossier}/horaire-illisible' ]; then
+    echo '{"illisible":true}' > grille.json
+  else
+    cp '${path.join(import.meta.dirname, 'emploi-du-temps-s1.json')}' grille.json
+  fi
+  echo '{"result":"ok","session_id":"s-edt","is_error":false'"$COUT"'}'
+  exit 0
+fi
 if [ "$(basename "$PWD")" = variantes ]; then
   echo lancement >> '${dossier}/lancements-variantes'
   printf '%s\n' "$@" > '${dossier}/args-variantes'
@@ -1604,7 +1614,7 @@ test('Coût mesuré : la route de l\'Élève donne le total et le détail par Le
   assert.equal(parId[a.id].titre, 'Les volcans');
   assert.equal(parId[a.id].total.coutUsd, 0.75);
   assert.deepEqual(Object.fromEntries(Object.entries(parId[a.id].parTache).map(([t, c]) => [t, c.tours])),
-    { premiereSeance: 1, page: 1, rebond: 1, propositions: 0, variantes: 0, carte: 0, carteBadge: 0, bulletin: 0, point: 0 });
+    { premiereSeance: 1, page: 1, rebond: 1, propositions: 0, variantes: 0, carte: 0, carteBadge: 0, bulletin: 0, emploiDuTemps: 0, point: 0 });
   assert.equal(parId[b.id].total.coutUsd, 0.5);
   assert.equal(parId[b.id].parTache.premiereSeance.tours, 2);
 
@@ -5136,6 +5146,62 @@ test('Bulletin illisible : échec annoncé, saisie à la main possible', async (
     assert.deepEqual(main.matieresASoutenir, ['Sciences']);
   } finally {
     await fs.rm(path.join(dossier, 'bulletin-illisible'), { force: true });
+  }
+});
+
+// Emploi du temps (#267) : dépôt, relevé en arrière-plan (tâche « emploiDuTemps », Coût compté), relecture, grille
+// active et anciennes gardées.
+const emploiDuTemps = (slug) => `/api/eleves/${slug}/parent/emploi-du-temps`;
+const horaireFini = (slug) => sonderJusqua(async () => (await appel(emploiDuTemps(slug))).data, (d) => d.releve && d.releve.etat !== 'en-cours', 'Relevé de l’horaire jamais fini');
+const horaire = [{ nom: 'horaire.jpg', data: Buffer.from('photo').toString('base64') }];
+
+test('Emploi du temps : sans grille, rien d’actif ; un dépôt donne une grille à relire, puis enregistrée et active', async () => {
+  await fs.rm(path.join(dossier, 'horaire-illisible'), { force: true });
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Horaire-S1', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  const vide = (await appel(emploiDuTemps(slug))).data;
+  assert.equal(vide.active, null);
+  assert.ok(vide.categories.includes('FHGES'));
+  assert.equal((await appel(emploiDuTemps(slug), 'POST', { fichiers: horaire })).status, 202);
+  const d = await horaireFini(slug);
+  assert.equal(d.releve.etat, 'pret');
+  assert.equal(d.releve.grille.periodes.length, 8);
+  assert.deepEqual(d.releve.grille.periodes[4].cases.mardi.matieres.map((m) => m.intitule), ['FMTT', 'Maths G2']);
+  assert.equal(d.active, null, 'rien n’est actif tant que le parent n’a pas relu');
+  const args = await fs.readFile(path.join(dossier, 'args-horaire'), 'utf8');
+  assert.match(args, /--model\nsonnet/);
+  assert.match(args, /FRges/);
+  assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.emploiDuTemps.tours, 1);
+  assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.bulletin.tours, 0);
+  // Le parent réduit l'alternance à Maths (son groupe), puis enregistre.
+  const grille = structuredClone(d.releve.grille);
+  for (const p of grille.periodes.filter((x) => [5, 6].includes(x.numero))) p.cases.mardi.matieres = [p.cases.mardi.matieres[1]];
+  const apres = (await appel(emploiDuTemps(slug), 'PUT', { grille })).data;
+  assert.equal(apres.releve, null);
+  assert.deepEqual(apres.active.grille.periodes[4].cases.mardi, { type: 'cours', matieres: [{ categorie: 'Mathématiques', intitule: 'Maths G2' }] });
+  assert.ok(apres.active.date);
+});
+
+test('Emploi du temps : illisible, saisie à la main ; recharger garde l’ancienne grille, datée, seule la dernière active', async () => {
+  await fs.writeFile(path.join(dossier, 'horaire-illisible'), '');
+  try {
+    const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Horaire-Flou', age: 9, niveau: 'Primaire 4' })).data.slug;
+    await appel(emploiDuTemps(slug), 'POST', { fichiers: horaire });
+    assert.equal((await horaireFini(slug)).releve.etat, 'echec');
+    assert.equal((await appel(emploiDuTemps(slug), 'DELETE')).data.releve, null, 'l’échec lu est oublié');
+    assert.equal((await appel(emploiDuTemps(slug), 'PUT', { grille: { periodes: [{ numero: 1, cases: {} }] } })).status, 400);
+    const cours = (categorie, intitule) => ({ type: 'cours', matieres: [{ categorie, intitule }] });
+    const premiere = { periodes: [{ numero: 1, cases: { lundi: cours('Français', 'Français'), mardi: cours('Cuisine', 'Atelier') } }] };
+    const un = (await appel(emploiDuTemps(slug), 'PUT', { grille: premiere }, { 'X-Cartable-Maintenant': '2026-09-01T08:00:00.000Z' })).data;
+    assert.equal(un.active.grille.periodes[0].cases.mardi.matieres[0].categorie, 'Autre');
+    const seconde = { periodes: [{ numero: 2, heures: '9:00-9:50', cases: { jeudi: cours('Mathématiques', 'Maths') } }] };
+    const deux = (await appel(emploiDuTemps(slug), 'PUT', { grille: seconde }, { 'X-Cartable-Maintenant': '2027-09-01T08:00:00.000Z' })).data;
+    assert.equal(deux.active.date, '2027-09-01T08:00:00.000Z');
+    assert.deepEqual(deux.active.grille.periodes.map((p) => p.numero), [2]);
+    assert.equal(deux.grilles, undefined, 'les anciennes ne sont pas montrées');
+    const fichier = JSON.parse(await fs.readFile(path.join(eleves, slug, 'emploi-du-temps.json'), 'utf8'));
+    assert.deepEqual(fichier.grilles.map((g) => g.date), ['2026-09-01T08:00:00.000Z', '2027-09-01T08:00:00.000Z']);
+  } finally {
+    await fs.rm(path.join(dossier, 'horaire-illisible'), { force: true });
   }
 });
 

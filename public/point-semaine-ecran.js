@@ -14,6 +14,21 @@ const lireFichier = (f) => new Promise((resolve, reject) => {
   r.readAsDataURL(f);
 });
 
+// Créneau d'origine en mots (#268, CONTEXT.md « Créneau ») : « Mardi 5-6 » ; des Périodes qui ne se suivent pas,
+// « Lundi 1-3 et 7-8 » ; sans Période (absence d'un jour entier), le jour seul.
+export function texteCreneau({ jour, periodes = [] }) {
+  const suites = [];
+  for (const p of periodes) {
+    const derniere = suites.at(-1);
+    if (derniere && p === derniere[1] + 1) derniere[1] = p; else suites.push([p, p]);
+  }
+  const jourEnMots = jour.charAt(0).toUpperCase() + jour.slice(1);
+  return suites.length ? `${jourEnMots} ${suites.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(' et ')}` : jourEnMots;
+}
+// Créneaux d'une ligne du Point : les 3 premiers puis « +n » ; aucun créneau, rien.
+export const creneauxCourts = (creneaux = [], max = 3) => (creneaux ?? []).length
+  ? `${creneaux.slice(0, max).map(texteCreneau).join(', ')}${creneaux.length > max ? ` +${creneaux.length - max}` : ''}` : '';
+
 // Ce qui reste à faire cette semaine : le Point lui-même, ou les questions d'une Matière à soutenir pas encore faites.
 export const questionsAFaire = (etat) => (etat?.cetteSemaine?.matieres ?? []).filter((m) => m.questions && m.lecon && !m.resultat);
 export const pointEnAttente = (etat) => Boolean(etat && (etat.aProposer || questionsAFaire(etat).length));
@@ -66,17 +81,19 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
 
   // 2. Une ligne par matière : « Maths : les fractions ? » ✔️ / ✏️ / ✖️. Un doute : l'appli demande, sans deviner.
   const proposeesDe = (categorie) => etat.proposees.find((p) => p.categorie === categorie)?.notions ?? [];
-  const ligneMatiere = ({ categorie, notion = '', doute }) => {
+  const ligneMatiere = ({ categorie, notion = '', doute, creneaux = [] }) => {
     const c = choix.get(categorie) ?? { notion };
     choix.set(categorie, c);
     const soutenue = etat.soutenir.includes(categorie);
     const question = notion && !doute ? `${notion} ?` : doute ? `${doute}. Qu’as-tu vu ?` : 'Qu’as-tu vu cette semaine ?';
     const zone = h('li', { className: `point-matiere${c.etat ? ` ${c.etat}` : ''}`, style: styleLigne(categorie) });
-    const redessiner = () => zone.replaceWith(ligneMatiere({ categorie, notion, doute }));
+    const redessiner = () => zone.replaceWith(ligneMatiere({ categorie, notion, doute, creneaux }));
     const geste = (libelle, quoi, attrs = {}) => h('button', { className: 'secondaire', ariaPressed: String(c.etat === quoi && !c.corriger), ...attrs }, libelle);
     const corriger = c.corriger || (!notion || doute);
     zone.append(
       h('div', { className: 'point-matiere-tete' }, h('strong', {}, categorie), soutenue && h('span', { className: 'doux' }, ' · à soutenir : 3 ou 4 questions')),
+      // Créneaux d'origine (#268), en petit sous la matière : un indice pour se souvenir du cours ; la liste entière à l'oreille.
+      creneaux.length > 0 && h('small', { className: 'point-creneaux doux', ariaLabel: `Vu en classe : ${creneaux.map(texteCreneau).join(', ')}` }, creneauxCourts(creneaux)),
       h('p', {}, question),
       h('div', { className: 'point-gestes' },
         notion && !doute && geste('✔️ Oui', 'vu', { onclick: () => { Object.assign(c, { etat: 'vu', notion, corriger: false }); redessiner(); } }),
@@ -91,7 +108,8 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
   };
 
   const lignes = () => {
-    const lues = etat.reperage?.etat === 'pret' ? etat.reperage.matieres : null;
+    // Un journal où seule une absence est lisible (#268) n'a aucune ligne : l'Élève choisit comme sans photo.
+    const lues = etat.reperage?.etat === 'pret' && etat.reperage.matieres.length ? etat.reperage.matieres : null;
     // Sans photo : les Matières à soutenir d'abord, puis les autres matières de la grille (« Autre » écarté).
     const liste = lues ?? [...etat.soutenir, ...etat.categories.filter((c) => c !== 'Autre' && !etat.soutenir.includes(c))].map((categorie) => ({ categorie }));
     const valider = h('button', { onclick: () => confirmer(liste) }, 'C’est bon');
@@ -102,7 +120,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
         h('button', { className: 'secondaire', onclick: () => conge() }, 'Pas d’école cette semaine')));
   };
 
-  const corpsDe = (liste) => liste.map(({ categorie }) => ({ categorie, ...choix.get(categorie) })).filter((m) => m.etat);
+  const corpsDe = (liste) => liste.map(({ categorie, creneaux }) => ({ categorie, ...choix.get(categorie), ...(creneaux && { creneaux }) })).filter((m) => m.etat);
   const confirmer = async (liste) => {
     const matieres = corpsDe(liste);
     const manque = liste.filter(({ categorie }) => etat.soutenir.includes(categorie) && !choix.get(categorie)?.etat);

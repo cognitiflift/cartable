@@ -22,7 +22,7 @@ case "$(basename "$PWD")" in
   20*-W*)
     if [ -e '${dossier}/illisible' ]; then echo '{"illisible":true}' > reperage.json; else
     cat > reperage.json <<'FIN'
-{"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD"}]}
+{"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD","creneaux":[{"jour":"mardi","periodes":[3,4]},{"jour":"mercredi","periodes":[3,4]}]},{"categorie":"Autre","notion":"Absent","creneaux":[{"jour":"vendredi","periodes":[1,2]}]}]}
 FIN
     fi
     echo '{"result":"ok","session_id":"s-point","is_error":false'"$COUT"'}'
@@ -111,6 +111,22 @@ test('Point de la semaine : photo du journal, confirmation, questions seulement 
   await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Mathématiques' }, LUNDI_SUIVANT);
   assert.match(await fs.readFile(path.join(dossier, `prompt-${maths.lecon}`), 'utf8'), /continue la Leçon/);
   assert.equal((await appel(`/api/eleves/${slug}/lecons`)).data.length, 2, 'jamais une Leçon de plus pour un chapitre en cours');
+});
+
+test('Point de la semaine (#268) : créneaux d’origine par matière et absence relevée, enregistrés avec le Point et montrés au parent', async () => {
+  const slug = await eleveS1('Point-Creneaux');
+  await appel(`/api/eleves/${slug}/point/journal`, 'POST', { fichiers: photo });
+  const lu = await reperageFini(slug);
+  assert.deepEqual(lu.reperage.matieres.map((m) => m.categorie), ['Mathématiques', 'Langue moderne', 'Français'], '« Absent » n’est pas une matière');
+  assert.deepEqual(lu.reperage.matieres[2].creneaux, [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }]);
+  assert.deepEqual(lu.reperage.absences, [{ jour: 'vendredi', periodes: [1, 2] }]);
+
+  const confirme = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: lu.reperage.matieres.map((m) => ({ ...m, notion: m.notion || 'Le présent', etat: 'vu' })) })).data;
+  assert.deepEqual(confirme.cetteSemaine.matieres.find((m) => m.categorie === 'Français').creneaux, [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }]);
+  assert.deepEqual(confirme.cetteSemaine.absences, [{ jour: 'vendredi', periodes: [1, 2] }], 'l’absence est enregistrée sans geste de l’Élève');
+
+  const parent = (await appel(`/api/eleves/${slug}/parent`)).data;
+  assert.deepEqual(parent.absences, [{ semaine: '2026-W48', absences: [{ jour: 'vendredi', periodes: [1, 2] }] }]);
 });
 
 const question = (juste, i) => ({ id: `q${i}`, enonce: `Question ${i}`, choisie: 'a', bonne: juste ? 'a' : 'b', juste });

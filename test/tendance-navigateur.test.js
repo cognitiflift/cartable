@@ -69,7 +69,7 @@ before(async () => {
   const entree = (lecon, notion) => ({ categorie: 'Mathématiques', notion, questions: true, lecon });
   await store.modifierPoint(slug, () => [{ points: [
     { semaine: '2026-W47', date: '2026-11-17T09:00:00Z', matieres: [entree(a, 'Les fractions')] },
-    { semaine: '2026-W48', date: '2026-11-24T09:00:00Z', matieres: [entree(b, 'Les décimaux')] }] }, null]);
+    { semaine: '2026-W48', date: '2026-11-24T09:00:00Z', matieres: [entree(b, 'Les décimaux')], absences: [{ jour: 'vendredi', periodes: [1, 2] }, { jour: 'lundi', periodes: [] }] }] }, null]);
   const port = await portLibre();
   base = `http://127.0.0.1:${port}/`;
   serveur = spawn(process.execPath, ['server.js'], {
@@ -112,4 +112,8 @@ test('Vue parent : tendance des Matières à soutenir, repère des deux semaines
   assert.match(maths, /Ses Leçons par chapitre \(2\)/);
   assert.doesNotMatch(sciences, /deux semaines/);
   assert.match(sciences, /Pas encore de bulletin ni de Point de la semaine/);
+  // Absences relevées au Point (#268) : semaine par semaine, sans reproche.
+  const absences = await cdp.evaluer(`document.querySelector('.absences-point')?.textContent`);
+  assert.match(absences, /Semaine 48\s*:?\s*Vendredi 1-2, Lundi/);
+  assert.doesNotMatch(absences, /Semaine 47/);
 });

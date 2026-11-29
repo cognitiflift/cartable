@@ -396,6 +396,15 @@ test('repérage (#270) : sans Catégorie écrite, celle de la grille ; alternanc
   assert.deepEqual(validerReperage(brut, CATS_S1).matieres.map((m) => m.categorie), ['Autre']);
 });
 
+test('doute tranché (#270) : une ligne créée se range dans l’ordre de la semaine, par son premier créneau', () => {
+  const r = validerReperage(JOURNAL_S1, CATS_S1, GRILLE_S1);
+  const film = r.doutesMatiere[0]; // Mardi 1-2
+  const lignes = trancherDoute(r.matieres, film, 'Sciences').map((m) => m.categorie);
+  assert.deepEqual(lignes.slice(0, 5), ['Français', 'Éducation physique et à la santé', 'FHGES', 'Mathématiques', 'Sciences']);
+  const sansCreneau = trancherDoute(r.matieres, { contenu: 'Film', categories: [] }, 'Sciences');
+  assert.equal(sansCreneau.at(-1).categorie, 'Sciences', 'sans créneau, en dernier');
+});
+
 test('Points déjà enregistrés (#270) : recharger la grille ne les change pas (aucune référence à la grille)', async () => {
   const { enregistrerGrille } = await import('../lib/emploi-du-temps.js');
   const r = validerReperage(JOURNAL_S1, CATS_S1, GRILLE_S1);

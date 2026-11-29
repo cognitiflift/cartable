@@ -520,7 +520,7 @@ async function etatBulletins(slug) {
 // travaille est montré comme raté) et les Catégories du Niveau.
 async function etatEmploiDuTemps(slug) {
   const profil = await store.lireEleve(slug);
-  const fichier = await store.modifierEmploiDuTemps(slug, (f) => [f, f]);
+  const fichier = await store.lireEmploiDuTemps(slug);
   let releve = fichier?.releve ?? null;
   if (releve?.etat === 'en-cours' && !horairesEnCours.has(slug)) releve = { etat: 'echec' };
   return { ...vueEmploiDuTemps(fichier), releve, categories: categoriesDuNiveau(profil.niveau) };
@@ -685,7 +685,7 @@ function lireJournal(slug, semaine) {
       const profil = await store.lireEleve(slug);
       const categories = categoriesDuNiveau(profil.niveau);
       // Emploi du temps (#270) : la grille active, s'il y en a une, sert à lire un journal qui ne note que les Périodes.
-      const grille = grilleActive(await store.modifierEmploiDuTemps(slug, (f) => [f, f]));
+      const grille = grilleActive(await store.lireEmploiDuTemps(slug));
       const { cout } = await lancerAgent({
         cwd: store.journalDir(slug, semaine),
         prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',

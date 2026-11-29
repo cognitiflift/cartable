@@ -127,7 +127,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       rafraichir('.point-doute:not(.tranche) button', `#point-doute-${i} .point-doute-changer`);
     };
     if (t !== undefined) {
-      return h('li', { className: 'point-doute tranche', id: `point-doute-${i}`, ...(t && { style: styleLigne(t) }) },
+      return h('li', { className: `point-doute tranche${t ? '' : ' pas-un-cours'}`, id: `point-doute-${i}`, ...(t && { style: styleLigne(t) }) },
         h('p', {}, quand, h('em', {}, d.contenu), t ? [' → en ', h('strong', { className: 'point-doute-matiere' }, t)] : ' → pas un cours'),
         h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire point-doute-changer', ariaLabel: `Changer la matière de ${d.contenu}`,
           onclick: () => { tranches[i] = undefined; rafraichir(`#point-doute-${i} button`); } }, '↩️ Changer')));
@@ -141,7 +141,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       h('p', {}, quand, h('em', {}, d.contenu), ', c’était en … ?'),
       bloque && h('p', { className: 'erreur' }, 'Choisis d’abord la matière de ce cours.'),
       enJeu.length > 0 && h('div', { className: 'point-gestes' },
-        enJeu.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)),
+        enJeu.map((c) => h('button', { className: 'secondaire point-doute-categorie', style: styleLigne(c), onclick: choisir(c) }, c)),
         h('button', { className: 'secondaire', ariaExpanded: String(ouverte), onclick: () => {
           if (ouverte) autresOuvertes.delete(i); else autresOuvertes.add(i);
           rafraichir(`#point-doute-${i} [aria-expanded]`);
@@ -149,7 +149,7 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       ouverte && h('div', { className: 'point-autres-matieres' },
         h('p', { className: 'doux' }, enJeu.length ? 'Toutes les matières :' : 'Choisis la matière :'),
         h('div', { className: 'point-proposees', role: 'group', ariaLabel: `Matières pour ${d.contenu}` },
-          autres.map((c) => h('button', { className: 'secondaire', style: styleLigne(c), onclick: choisir(c) }, c)))),
+          autres.map((c) => h('button', { className: 'secondaire point-doute-categorie', style: styleLigne(c), onclick: choisir(c) }, c)))),
       h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire', onclick: choisir(null) }, '✖️ Pas un cours')));
   };
 

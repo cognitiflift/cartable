@@ -201,7 +201,7 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
 
   // À l'œil « Mardi 1-2 », à l'oreille les Périodes en toutes lettres.
   assert.equal(await cdp.evaluer(`(() => { const p = document.querySelector('.point-doute p').cloneNode(true); p.querySelector('.lecteur-seul').remove(); return p.textContent; })()`),
-    'Mardi 1-2 : Film, c’était en … ?');
+    'Mardi 1-2 : Film, c’était en … ?');
   assert.equal(await cdp.evaluer(`document.querySelector('.point-doute .lecteur-seul').textContent`), 'mardi, périodes 1 et 2 : ');
   assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-doute')[0].querySelectorAll('button')].map((b) => b.textContent.trim())`),
     ['Sciences', 'Cours philosophiques', 'Une autre matière…', '✖️ Pas un cours']);
@@ -211,6 +211,8 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   await gesteSur(0, '✔️ Oui');
   assert.ok(await cliquer('.point-actions button', 'C’est bon'));
   assert.match(await cdp.evaluer(`document.querySelector('.erreur[role=alert]').textContent`), /Mardi 1-2/);
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('.point-doute .erreur').length`), 3, 'chaque doute ouvert le redit sur place');
+  assert.equal(await cdp.evaluer(`document.activeElement.closest('.point-doute')?.id`), 'point-doute-0', 'le focus va au premier doute ouvert');
   assert.equal((await (await fetch(`${base}api/eleves/${doute}/point`)).json()).aProposer, true);
 
   // Catégorie déjà présente : le créneau rejoint sa ligne, qui garde sa notion.

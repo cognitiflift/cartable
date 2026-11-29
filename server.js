@@ -36,10 +36,10 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, estNonEvalue } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
-import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, leconDAttendu } from './lib/programme.js';
+import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, leconDAttendu, attendusDuReperage } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -609,7 +609,8 @@ async function etatPoint(slug, maintenant) {
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
     proposees: reponsesProposees(listes, profil.niveau, categories),
-    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [], absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
+    // Le rapprochement notion → attendu (#282) reste côté serveur : l'Élève ne le voit pas.
+    reperage: reperage && { etat: reperage.etat, matieres: (reperage.matieres ?? []).map(({ attendu: _a, ...m }) => m), absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
     cetteSemaine: point ? { ...point, matieres: point.matieres.map((m) => (m.lecon
       ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion, resultat: scoreDuPoint(m, point.date, leconDe(m.lecon)) }
       : m)) } : null,
@@ -619,10 +620,14 @@ async function etatPoint(slug, maintenant) {
 // Point confirmé par l'Élève : chaque matière vue et à soutenir est rangée dans la Leçon de son chapitre (`lecon` : un id
 // choisi, « nouvelle », ou rien pour laisser l'appli la reconnaître). Une notion qui hésite entre deux Leçons n'enregistre
 // rien : la réponse liste `aChoisir`, l'Élève choisit. Les Leçons nouvelles sont créées ici, sans tour du prof.
+// Attendu (#282) : une notion vue garde l'attendu que l'agent lui a relié au repérage (attenduDeLaNotion), jamais celui
+// envoyé par le client ; ses questions vont dans la Leçon d'attendu, et une Leçon nouvelle pour elle en devient une.
 async function confirmerPointSemaine(slug, corps, maintenant) {
   const semaine = semaineDe(maintenant);
-  const [profil, bulletins, lecons] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant })]);
+  const [profil, bulletins, lecons, listes] = await Promise.all([
+    store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
   const categories = categoriesDuNiveau(profil.niveau);
+  const attendus = attendusDuReperage(listes, profil.niveau, categories);
   const soutenir = bulletins?.matieresASoutenir ?? [];
   const matieres = (Array.isArray(corps?.matieres) ? corps.matieres : []).filter((m) => m && categories.includes(m.categorie)).slice(0, 30);
   if (!matieres.length) throw new HttpError(400, 'Confirme au moins une matière');
@@ -657,7 +662,9 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   for (const m of matieres) {
     const notion = notionDe(m);
     // Créneaux d'origine (#268) : envoyés avec la ligne, nettoyés par confirmerPoint.
-    const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien', ...(Array.isArray(m.creneaux) && { creneaux: m.creneaux }) };
+    const etat = m.etat === 'vu' && notion ? 'vu' : 'rien';
+    const attendu = etat === 'vu' ? attenduDeLaNotion({ categorie: m.categorie, notion }, reperage, attendus) : null;
+    const entree = { categorie: m.categorie, notion, etat, ...(Array.isArray(m.creneaux) && { creneaux: m.creneaux }), ...(attendu && { attendu }) };
     if (entree.etat !== 'vu' || !aQuestions(m.categorie)) choisies.push(entree);
     else if (m.lecon === 'nouvelle') choisies.push({ ...entree, lecon: null });
     else if (typeof m.lecon === 'string') {
@@ -671,7 +678,10 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   }
   if (aChoisir.length) return { ...(await etatPoint(slug, maintenant)), aChoisir };
   for (const m of choisies.filter((x) => x.lecon === null)) {
-    m.lecon = (await store.creerLecon(slug, { sujet: m.notion, mode: 'libre', point: { categorie: m.categorie, notion: m.notion } })).id;
+    // Notion reliée à un attendu : la Leçon nouvelle devient sa Leçon d'attendu, sauf s'il en a déjà une (pas de doublon).
+    const a = m.attendu && !leconDAttendu(lecons, m.attendu) && attenduDeLId(listes, m.attendu);
+    m.lecon = (await store.creerLecon(slug, { sujet: m.notion, mode: 'libre', point: { categorie: m.categorie, notion: m.notion },
+      ...(a && { attendu: { id: a.id, categorie: a.categorie, niveau: a.niveau, texte: a.texte } }) })).id;
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
@@ -727,16 +737,18 @@ function lireJournal(slug, semaine) {
       const categories = categoriesDuNiveau(profil.niveau);
       // Emploi du temps (#270) : la grille active, s'il y en a une, sert à lire un journal qui ne note que les Périodes.
       const grille = grilleActive(await store.lireEmploiDuTemps(slug));
+      // Attendus du Programme (#282) : l'agent peut relier chaque notion à au plus un d'entre eux.
+      const attendus = attendusDuReperage(await ATTENDUS, profil.niveau, categories);
       const { cout } = await lancerAgent({
         cwd: store.journalDir(slug, semaine),
         prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
-        consignes: consignesReperage(profil, categories, grille),
+        consignes: consignesReperage(profil, categories, grille, attendus),
         modele: profil.modele,
         tache: 'point',
         teach: false,
       }).catch(async (e) => { if (e.cout) await store.enregistrerCoutPoint(slug, e.cout); throw e; });
       await store.enregistrerCoutPoint(slug, cout);
-      reperage = validerReperage(await store.lireReperage(slug, semaine), categories, grille);
+      reperage = validerReperage(await store.lireReperage(slug, semaine), categories, grille, attendus);
     } catch (e) {
       console.error(`Journal de ${slug} : ${e.message}`);
     }

@@ -2,7 +2,7 @@
 // Listes et Leçons fictives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu } from '../lib/programme.js';
+import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage } from '../lib/programme.js';
 
 const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
 const lecon = (id, attenduId, objectifs, o = {}) => ({
@@ -106,4 +106,15 @@ test('consignes d’une Leçon d’attendu : Pré-test au niveau annoncé ; comp
   assert.match(consignesAttendu({ attendu: chaleur, cadrage: { deja: 'un-peu' } }), /trois questions, au niveau annoncé \(Tu en sais déjà… Un peu\)/);
   const c = consignesAttendu({ attendu: chaleur, competences: ['Expérimenter', 'Communiquer'] });
   assert.match(c, /Contexte \(pas des Objectifs\) : au dernier bulletin, en Sciences, compétences en échec : Expérimenter ; Communiquer/);
+});
+
+test('attendus du repérage (#282) : id et texte par Catégorie du niveau qui a une liste, les autres omises', () => {
+  const listes = { 'Secondaire 1': {
+    Sciences: { attendus: [{ id: 's1-sciences-01', theme: 'T', texte: 'Un' }, { id: 's1-sciences-02', theme: 'T', texte: 'Deux' }] },
+    FHGES: { attendus: [{ id: 's1-fhges-01', theme: 'T', texte: 'Trois' }] },
+  } };
+  assert.deepEqual(attendusDuReperage(listes, 'Secondaire 1', ['Sciences', 'Mathématiques', 'Autre']), {
+    Sciences: [{ id: 's1-sciences-01', texte: 'Un' }, { id: 's1-sciences-02', texte: 'Deux' }],
+  });
+  assert.deepEqual(attendusDuReperage(listes, 'Primaire 6', ['Sciences']), {});
 });

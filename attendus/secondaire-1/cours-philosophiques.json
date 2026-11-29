@@ -1,0 +1,126 @@
+{
+  "niveau": "Secondaire 1",
+  "categorie": "Cours philosophiques",
+  "sources": [
+    {
+      "id": "ref-epc",
+      "titre": "Référentiel d'Éducation à la philosophie et à la citoyenneté, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 1re secondaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Educa-Philo-EPC.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Formuler une question qui exprime un doute face à une évidence",
+      "source": {
+        "id": "ref-epc",
+        "page": "59",
+        "section": "1. Élaborer un questionnement philosophique"
+      }
+    },
+    {
+      "texte": "Distinguer opinion et argument, fait, valeur et norme",
+      "source": {
+        "id": "ref-epc",
+        "page": "59",
+        "section": "2. Assurer la cohérence de sa pensée"
+      }
+    },
+    {
+      "texte": "Repérer une erreur de raisonnement ou un discours manipulateur, complotiste ou discriminant",
+      "source": {
+        "id": "ref-epc",
+        "page": "59",
+        "section": "2. Assurer la cohérence de sa pensée"
+      }
+    },
+    {
+      "texte": "Identifier les raisons (valeurs, normes) d'une prise de position et distinguer intentions et conséquences",
+      "source": {
+        "id": "ref-epc",
+        "page": "60",
+        "section": "3. Prendre position de manière argumentée"
+      }
+    },
+    {
+      "texte": "Reformuler le point de vue d'un autre et le regarder depuis une autre perspective (décentration)",
+      "source": {
+        "id": "ref-epc",
+        "page": "60",
+        "section": "3. Prendre position de manière argumentée"
+      }
+    },
+    {
+      "texte": "Identifier les émotions que suscitent les autres, les médias ou un évènement et leurs effets sur le comportement",
+      "source": {
+        "id": "ref-epc",
+        "page": "61",
+        "section": "4. Développer son autonomie affective"
+      }
+    },
+    {
+      "texte": "Expliquer les conditions du consentement et la liberté de refuser",
+      "source": {
+        "id": "ref-epc",
+        "page": "60",
+        "section": "4. Développer son autonomie affective"
+      }
+    },
+    {
+      "texte": "Donner des pratiques pour protéger son identité numérique et son intimité sur les réseaux sociaux",
+      "source": {
+        "id": "ref-epc",
+        "page": "61",
+        "section": "4. Développer son autonomie affective"
+      }
+    },
+    {
+      "texte": "Distinguer opinion, croyance, savoir et conviction",
+      "source": {
+        "id": "ref-epc",
+        "page": "61",
+        "section": "5. S'ouvrir à la pluralité des cultures et des convictions"
+      }
+    },
+    {
+      "texte": "Expliquer la place des convictions dans la sphère privée et la sphère publique",
+      "source": {
+        "id": "ref-epc",
+        "page": "61",
+        "section": "5. S'ouvrir à la pluralité des cultures et des convictions"
+      }
+    },
+    {
+      "texte": "Expliquer pourquoi les pouvoirs législatif, exécutif et judiciaire sont séparés",
+      "source": {
+        "id": "ref-epc",
+        "page": "62",
+        "section": "6. Comprendre les principes de la démocratie"
+      }
+    },
+    {
+      "texte": "Distinguer le légal, le légitime et le juste",
+      "source": {
+        "id": "ref-epc",
+        "page": "62",
+        "section": "6. Comprendre les principes de la démocratie"
+      }
+    },
+    {
+      "texte": "Expliquer le rôle de la liberté de la presse et repérer l'intention de qui produit une information",
+      "source": {
+        "id": "ref-epc",
+        "page": "62",
+        "section": "6. Comprendre les principes de la démocratie"
+      }
+    },
+    {
+      "texte": "Donner des exemples de mécanismes de solidarité et d'engagement",
+      "source": {
+        "id": "ref-epc",
+        "page": "63",
+        "section": "8. S'inscrire dans la vie sociale et politique"
+      }
+    }
+  ]
+}

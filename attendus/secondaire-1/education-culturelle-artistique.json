@@ -1,0 +1,94 @@
+{
+  "niveau": "Secondaire 1",
+  "categorie": "Éducation culturelle et artistique",
+  "sources": [
+    {
+      "id": "ref-eca",
+      "titre": "Référentiel d'Éducation culturelle et artistique, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 1re secondaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Edu-cult-art-ECA.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Analyser la composition d'une image : équilibre, harmonie, symétrie, vides et pleins",
+      "source": {
+        "id": "ref-eca",
+        "page": "59",
+        "section": "S2 Temps/Rythme, expression plastique"
+      }
+    },
+    {
+      "texte": "Identifier des techniques de collage et d'assemblage dans une œuvre d'art abstrait",
+      "source": {
+        "id": "ref-eca",
+        "page": "59",
+        "section": "S2 Corps/Gestes/Voix/Outils, expression plastique"
+      }
+    },
+    {
+      "texte": "Décrire les techniques de perspective : plans, échelles, lignes et points de fuite",
+      "source": {
+        "id": "ref-eca",
+        "page": "59",
+        "section": "S2 Espaces/Formes, expression plastique"
+      }
+    },
+    {
+      "texte": "Expliquer l'effet des valeurs neutres (blanc, gris, noir) et de la lumière dans une composition",
+      "source": {
+        "id": "ref-eca",
+        "page": "60",
+        "section": "S2 Couleurs/Timbres, expression plastique"
+      }
+    },
+    {
+      "texte": "Dire si un morceau est binaire ou ternaire",
+      "source": {
+        "id": "ref-eca",
+        "page": "59",
+        "section": "S2 Temps/Rythme, expression musicale"
+      }
+    },
+    {
+      "texte": "Lire dans une partition les indications d'intensité et de tempo (p, f, cresc., allegro, lento, legato, staccato)",
+      "source": {
+        "id": "ref-eca",
+        "page": "59",
+        "section": "S2 Corps/Gestes/Voix/Outils, expression musicale"
+      }
+    },
+    {
+      "texte": "Expliquer comment une musique de film souligne l'action ou une émotion (tempo, orchestration, leitmotiv)",
+      "source": {
+        "id": "ref-eca",
+        "page": "59-60",
+        "section": "S2 et S3, expression musicale"
+      }
+    },
+    {
+      "texte": "Analyser le rapport scène-salle et la scansion d'un texte poétique",
+      "source": {
+        "id": "ref-eca",
+        "page": "59",
+        "section": "S2, expression française et corporelle"
+      }
+    },
+    {
+      "texte": "Distinguer une appréciation technique d'une appréciation esthétique",
+      "source": {
+        "id": "ref-eca",
+        "page": "62",
+        "section": "C3 Interpréter le sens d'éléments culturels"
+      }
+    },
+    {
+      "texte": "Situer une œuvre ou un monument dans son époque et son contexte",
+      "source": {
+        "id": "ref-eca",
+        "page": "58, 60",
+        "section": "Repères culturels et S3 Contexte/Fonction/Sens"
+      }
+    }
+  ]
+}

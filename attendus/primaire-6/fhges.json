@@ -1,0 +1,118 @@
+{
+  "niveau": "Primaire 6",
+  "categorie": "FHGES",
+  "sources": [
+    {
+      "id": "ref-fhges",
+      "titre": "Référentiel de Formation historique, géographique, économique et sociale, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 6e primaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Hist-geo-FHGES.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Nommer et dater les périodes conventionnelles de l'histoire (Préhistoire, Antiquité, Moyen Âge, Temps modernes, Époque contemporaine)",
+      "source": {
+        "id": "ref-fhges",
+        "page": "56",
+        "section": "Formation historique, repères temporels"
+      }
+    },
+    {
+      "texte": "Dater les faits marquants (écriture, an 1, 476, 1492, 1789) et les associer au passage d'une période à l'autre",
+      "source": {
+        "id": "ref-fhges",
+        "page": "57",
+        "section": "Formation historique, faits marquants"
+      }
+    },
+    {
+      "texte": "Donner des exemples d'échanges entre la culture romaine et la culture celte dans nos régions",
+      "source": {
+        "id": "ref-fhges",
+        "page": "56",
+        "section": "Formation historique, moment clé 1 : la période gallo-romaine"
+      }
+    },
+    {
+      "texte": "Expliquer un impact des colonisations européennes du XVe au XVIIIe siècle sur les peuples colonisés",
+      "source": {
+        "id": "ref-fhges",
+        "page": "56",
+        "section": "Formation historique, moment clé 3 : explorations et colonisations"
+      }
+    },
+    {
+      "texte": "Expliquer pourquoi la Belgique a demandé de la main-d'œuvre à d'autres pays de 1945 à 1970",
+      "source": {
+        "id": "ref-fhges",
+        "page": "57",
+        "section": "Formation historique, moment clé 4 : l'après 1945"
+      }
+    },
+    {
+      "texte": "Identifier l'auteur, la date et le lieu d'un document et y sélectionner une information utile",
+      "source": {
+        "id": "ref-fhges",
+        "page": "57",
+        "section": "Formation historique, lire et exploiter des documents"
+      }
+    },
+    {
+      "texte": "Nommer les continents, les océans et les principaux parallèles (équateur, tropiques, cercles polaires) sur un planisphère",
+      "source": {
+        "id": "ref-fhges",
+        "page": "91",
+        "section": "Formation géographique, repères spatiaux"
+      }
+    },
+    {
+      "texte": "Distinguer la densité de population de la population totale et donner un ordre de grandeur de la population mondiale",
+      "source": {
+        "id": "ref-fhges",
+        "page": "91",
+        "section": "Formation géographique, répartition de la population"
+      }
+    },
+    {
+      "texte": "Nommer les trois zones thermiques du monde et préciser le climat d'un lieu à partir de ses températures et précipitations",
+      "source": {
+        "id": "ref-fhges",
+        "page": "91-92",
+        "section": "Formation géographique, milieu naturel et climats"
+      }
+    },
+    {
+      "texte": "Décrire des causes et des conséquences du réchauffement climatique et citer des solutions",
+      "source": {
+        "id": "ref-fhges",
+        "page": "91",
+        "section": "Formation géographique, réchauffement climatique"
+      }
+    },
+    {
+      "texte": "Expliquer, à partir de cartes, pourquoi un espace est plus ou moins peuplé (relief, cours d'eau, climat, littoral)",
+      "source": {
+        "id": "ref-fhges",
+        "page": "92",
+        "section": "Formation géographique, compétence"
+      }
+    },
+    {
+      "texte": "Distinguer épargne et crédit et citer des missions d'une banque",
+      "source": {
+        "id": "ref-fhges",
+        "page": "128",
+        "section": "Formation économique et sociale, budget"
+      }
+    },
+    {
+      "texte": "Reconnaître un exemple de commerce équitable et citer des alternatives à l'achat d'un bien neuf",
+      "source": {
+        "id": "ref-fhges",
+        "page": "128",
+        "section": "Formation économique et sociale, la production et la consommation"
+      }
+    }
+  ]
+}

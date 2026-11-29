@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
 import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
@@ -53,11 +54,14 @@ test('Bilans à proposer : une Matière à soutenir sans Leçon Bilan', () => {
 });
 
 test('consignes du Bilan : liste numérotée, ids a<n>, et repli sur le bulletin dit au prof', () => {
-  const { attendus } = attendusDuBilan(listes, 'Secondaire 1', 'Mathématiques');
-  const c = consignesBilan({ categorie: 'Mathématiques', niveau: 'Secondaire 1', attendus, repli: false, matiere: { competences: [{ intitule: 'Fractions', appreciation: 'Non acquis' }] } });
-  assert.match(c, /1\. Diviser un décimal par un naturel/);
-  assert.match(c, /"a1"/);
-  assert.match(c, /Fractions : Non acquis/);
+  const matiere = { competences: [{ intitule: 'Fractions', appreciation: 'Non acquis' }] };
+  const { attendus } = attendusDuBilan(listes, 'Secondaire 1', 'Mathématiques', matiere);
+  const c = consignesBilan({ categorie: 'Mathématiques', niveau: 'Secondaire 1', attendus, repli: false, matiere });
+  assert.match(c, /1\. Diviser un décimal par un naturel \(prérequis, Primaire 6\)/);
+  assert.match(c, /4\. Fractions \(bulletin : Non acquis\)/);
+  assert.match(c, /"a1-1"/, 'peu d’attendus : plusieurs questions chacun');
+  const longue = Array.from({ length: 8 }, (_, i) => ({ texte: `Attendu ${i + 1}`, niveau: 'Secondaire 1', prerequis: false }));
+  assert.match(consignesBilan({ categorie: 'Mathématiques', niveau: 'Secondaire 1', attendus: longue, repli: false, matiere: null }), /"a1", "a2"/);
   assert.match(consignesBilan({ categorie: 'FHGES', niveau: 'Secondaire 1', attendus: [], repli: true, matiere: null }), /bulletin/);
 });
 
@@ -71,14 +75,44 @@ test('suite du Bilan : après le quiz, le prof reçoit les attendus ratés comme
   assert.match(consigneSuiteBilan({ bilan: { attendus, rates: [] }, objectifs: [] }), /aucun attendu raté/i);
 });
 
-test('listes du dépôt : 6e primaire et S1 remplies, chaque attendu avec une source connue', async () => {
+test('listes du dépôt : 6e primaire et S1 remplies pour chaque matière de la grille du tronc commun, chaque attendu avec une source connue', async () => {
   const vraies = await lireAttendus(path.resolve('attendus'));
   for (const niveau of ['Primaire 6', 'Secondaire 1']) {
-    for (const categorie of ['Français', 'Mathématiques']) {
+    for (const categorie of GRILLE_TRONC_COMMUN.filter((c) => c !== 'Autre')) {
       const liste = vraies[niveau]?.[categorie];
       assert.ok(liste?.attendus.length >= 5, `${niveau} ${categorie}`);
       const ids = new Set(liste.sources.map((s) => s.id));
       for (const a of liste.attendus) assert.ok(ids.has(a.source.id) && a.source.page, a.texte);
     }
   }
+});
+
+// Bulletin de Milo (S1, 2026) : FHGES sans liste d'attendus, une compétence NA et une non évaluée.
+const fhges = { categorie: 'FHGES', competences: [
+  { intitule: 'Restituer des savoirs (les éléments de la carte)', appreciation: 'NA' },
+  { intitule: 'Manipuler l’atlas géographique', appreciation: 'ECA' },
+  { intitule: 'Distinguer le hardware du software', appreciation: 'NE' },
+], remarques: 'Limiter les bavardages.' };
+
+test('compétences en échec du bulletin : des attendus du Bilan comme les autres, après ceux de la liste ; jamais une « Non évalué »', () => {
+  const { attendus, repli } = attendusDuBilan(listes, 'Secondaire 1', 'FHGES', fhges);
+  assert.equal(repli, true);
+  assert.deepEqual(attendus.map((a) => [a.texte, a.niveau, a.prerequis, a.bulletin]), [
+    ['Restituer des savoirs (les éléments de la carte)', 'Secondaire 1', false, 'NA'],
+    ['Manipuler l’atlas géographique', 'Secondaire 1', false, 'ECA'],
+  ]);
+  const maths = attendusDuBilan(listes, 'Secondaire 1', 'Mathématiques', { competences: [{ intitule: 'Fractions', appreciation: 'NA' }] }).attendus;
+  assert.deepEqual(maths.map((a) => a.texte), ['Diviser un décimal par un naturel', 'Calculer avec des nombres relatifs', 'Résoudre une équation du premier degré', 'Fractions']);
+});
+
+test('Bilan en repli : les compétences du bulletin sont numérotées a<n>, plusieurs questions chacune, et leurs ratés deviennent les Objectifs', () => {
+  const { attendus, repli } = attendusDuBilan(listes, 'Secondaire 1', 'FHGES', fhges);
+  const c = consignesBilan({ categorie: 'FHGES', niveau: 'Secondaire 1', attendus, repli, matiere: fhges });
+  assert.match(c, /1\. Restituer des savoirs \(les éléments de la carte\) \(bulletin : NA\)/);
+  assert.match(c, /"a1-1"/);
+  assert.match(c, /niveau Secondaire 1/);
+  assert.match(c, /Limiter les bavardages/);
+  const rates = attendusRates(attendus.length, [{ id: 'a1-1', juste: true }, { id: 'a1-2', juste: false }, { id: 'a2-1', juste: true }]);
+  assert.deepEqual(rates, [1]);
+  assert.match(consigneSuiteBilan({ bilan: { attendus, rates }, objectifs: [] }), /"objectifs": \["Restituer des savoirs \(les éléments de la carte\)"\]/);
 });

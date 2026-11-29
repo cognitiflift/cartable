@@ -1,0 +1,102 @@
+{
+  "niveau": "Primaire 6",
+  "categorie": "Cours philosophiques",
+  "sources": [
+    {
+      "id": "ref-epc",
+      "titre": "Référentiel d'Éducation à la philosophie et à la citoyenneté, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 6e primaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Educa-Philo-EPC.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Poser une question de type philosophique à partir d'une situation réelle ou imaginaire",
+      "source": {
+        "id": "ref-epc",
+        "page": "53",
+        "section": "1. Élaborer un questionnement philosophique"
+      }
+    },
+    {
+      "texte": "Repérer un stéréotype ou un préjugé et expliquer pourquoi c'en est un",
+      "source": {
+        "id": "ref-epc",
+        "page": "53",
+        "section": "2. Assurer la cohérence de sa pensée"
+      }
+    },
+    {
+      "texte": "Distinguer une opinion d'un argument",
+      "source": {
+        "id": "ref-epc",
+        "page": "53",
+        "section": "2. Assurer la cohérence de sa pensée"
+      }
+    },
+    {
+      "texte": "Identifier une raison, un argument dans une prise de position",
+      "source": {
+        "id": "ref-epc",
+        "page": "54",
+        "section": "3. Prendre position de manière argumentée"
+      }
+    },
+    {
+      "texte": "Distinguer émotion et sentiment, besoin et désir",
+      "source": {
+        "id": "ref-epc",
+        "page": "54",
+        "section": "4. Développer son autonomie affective"
+      }
+    },
+    {
+      "texte": "Reconnaître le consentement et le refus dans une situation",
+      "source": {
+        "id": "ref-epc",
+        "page": "54",
+        "section": "4. Développer son autonomie affective"
+      }
+    },
+    {
+      "texte": "Donner des pratiques pour protéger sa sécurité et son intimité sur Internet",
+      "source": {
+        "id": "ref-epc",
+        "page": "54",
+        "section": "4. Développer son autonomie affective"
+      }
+    },
+    {
+      "texte": "Distinguer sphère privée et sphère publique et reconnaître la pluralité des valeurs et des règles",
+      "source": {
+        "id": "ref-epc",
+        "page": "55",
+        "section": "5. S'ouvrir à la pluralité des cultures et des convictions"
+      }
+    },
+    {
+      "texte": "Distinguer égalité et équité, démocratie et autoritarisme",
+      "source": {
+        "id": "ref-epc",
+        "page": "55-56",
+        "section": "6. Comprendre les principes de la démocratie"
+      }
+    },
+    {
+      "texte": "Identifier une atteinte à la dignité (moquerie, exclusion, harcèlement) et des moyens de s'y opposer",
+      "source": {
+        "id": "ref-epc",
+        "page": "56",
+        "section": "6. Comprendre les principes de la démocratie"
+      }
+    },
+    {
+      "texte": "Comparer des façons de décider ensemble : consensus, compromis, vote",
+      "source": {
+        "id": "ref-epc",
+        "page": "56",
+        "section": "7. S'exercer au processus démocratique"
+      }
+    }
+  ]
+}

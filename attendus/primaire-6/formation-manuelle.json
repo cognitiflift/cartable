@@ -1,0 +1,86 @@
+{
+  "niveau": "Primaire 6",
+  "categorie": "Formation manuelle, technique et technologique",
+  "sources": [
+    {
+      "id": "ref-fmttn",
+      "titre": "Référentiel de Formation manuelle, technique, technologique et numérique, tronc commun (FW-B, 2022), contenus d'apprentissage et attendus de 6e primaire",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Manu-techn-FMTTN.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Classer les aliments d'un plat par famille : féculents, sucres rapides, matières grasses",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "52",
+        "section": "Volet 1, alimentation"
+      }
+    },
+    {
+      "texte": "Lire sur une étiquette les labels, les allergènes et les informations nutritionnelles pour choisir un aliment",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "53",
+        "section": "Volet 1, alimentation"
+      }
+    },
+    {
+      "texte": "Adapter les quantités d'une recette au nombre de personnes",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "53",
+        "section": "Volet 1, alimentation"
+      }
+    },
+    {
+      "texte": "Citer les précautions pour la sécurité sanitaire des aliments et leur conservation",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "53",
+        "section": "Volet 1, alimentation"
+      }
+    },
+    {
+      "texte": "Reconnaître les outils de traçage (compas, pointe à tracer, équerre) et d'assemblage (serre-joint, visseuse, boulon, foreuse)",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "53",
+        "section": "Volet 1, matières et matériaux"
+      }
+    },
+    {
+      "texte": "Distinguer un dessin de vues d'un dessin en perspective",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "53",
+        "section": "Volet 1, matières et matériaux"
+      }
+    },
+    {
+      "texte": "Expliquer les informations d'un document technique et suivre un mode opératoire écrit",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "54",
+        "section": "Volet 1, matières et matériaux"
+      }
+    },
+    {
+      "texte": "Reconnaître les machines simples (roue, levier, poulie et courroie, engrenage) et leur effet sur le mouvement",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "54",
+        "section": "Volet 1, objets technologiques"
+      }
+    },
+    {
+      "texte": "Associer un danger à un outil ou une technique et l'équipement de protection qui convient",
+      "source": {
+        "id": "ref-fmttn",
+        "page": "55",
+        "section": "Contenus communs, sécurité"
+      }
+    }
+  ]
+}

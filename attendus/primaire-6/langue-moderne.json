@@ -1,0 +1,78 @@
+{
+  "niveau": "Primaire 6",
+  "categorie": "Langue moderne",
+  "sources": [
+    {
+      "id": "ref-lm",
+      "titre": "Référentiel de Langues modernes, tronc commun (FW-B, 2022), langue moderne I, contenus d'apprentissage et attendus de 6e primaire (niveau A2.1)",
+      "url": "https://www.enseignement.be/fileadmin/portail_age/uploads/parcours_apprentissage/maternel_primaire_ordinaire/Organisation/Contenus_apprentissages_Maternel_Primaire/Referentiels/2022_REF_Lang-mod-LM.pdf",
+      "consulte": "2026-11-29"
+    }
+  ],
+  "attendus": [
+    {
+      "texte": "Reconnaître et citer des mots sur soi et les autres, l'habitat, les loisirs, les transports, la santé, les achats, la nourriture, la météo et l'heure",
+      "source": {
+        "id": "ref-lm",
+        "page": "46, 48",
+        "section": "Champs thématiques de 6e primaire, savoirs lexicaux"
+      }
+    },
+    {
+      "texte": "Conjuguer au présent les verbes courants dans la langue apprise",
+      "source": {
+        "id": "ref-lm",
+        "page": "48-49",
+        "section": "Savoirs grammaticaux, le groupe verbal"
+      }
+    },
+    {
+      "texte": "Former une phrase affirmative, négative et interrogative (avec ou sans mot interrogatif)",
+      "source": {
+        "id": "ref-lm",
+        "page": "48-49",
+        "section": "Savoirs grammaticaux, la phrase"
+      }
+    },
+    {
+      "texte": "Donner un ordre ou une consigne à l'impératif",
+      "source": {
+        "id": "ref-lm",
+        "page": "48-49",
+        "section": "Savoirs grammaticaux, le groupe verbal"
+      }
+    },
+    {
+      "texte": "Placer l'adjectif épithète et dire les nombres au-delà de 99",
+      "source": {
+        "id": "ref-lm",
+        "page": "48-49",
+        "section": "Savoirs grammaticaux, le groupe nominal"
+      }
+    },
+    {
+      "texte": "Comprendre à l'audition un message court et simple pour s'informer ou agir",
+      "source": {
+        "id": "ref-lm",
+        "page": "53",
+        "section": "Compétence 3, compréhension à l'audition"
+      }
+    },
+    {
+      "texte": "Comprendre à la lecture un texte simple qui décrit des gens, des lieux ou la vie quotidienne",
+      "source": {
+        "id": "ref-lm",
+        "page": "46, 53",
+        "section": "Compétence 4, compréhension à la lecture"
+      }
+    },
+    {
+      "texte": "Se présenter et parler de ce qu'on aime en phrases simples",
+      "source": {
+        "id": "ref-lm",
+        "page": "46, 52",
+        "section": "Compétences 1 et 2, expression orale"
+      }
+    }
+  ]
+}

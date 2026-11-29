@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
   consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint,
@@ -223,13 +224,14 @@ test('absences des Points (#268) : semaine par semaine, la plus récente d’abo
   ]);
 });
 
-test('repérage (#268) : toujours une ligne par Catégorie, ses créneaux réunis, la première notion lue gardée', () => {
+test('repérage (#268, #270) : toujours une ligne par Catégorie, ses créneaux réunis, le chapitre principal gardé', () => {
   const r = validerReperage({ matieres: [
     { categorie: 'Français', notion: '', doute: 'Écriture illisible', creneaux: [{ jour: 'lundi', periodes: [1, 2] }] },
     { categorie: 'Français', notion: 'La concordance', creneaux: [{ jour: 'mardi', periodes: [3, 4] }] },
     { categorie: 'Français', notion: 'La concordance des temps', creneaux: [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }] },
   ] }, CATS);
-  assert.deepEqual(r.matieres, [{ categorie: 'Français', notion: 'La concordance', creneaux: [
+  // « La concordance des temps » occupe 4 Périodes, « La concordance » 2.
+  assert.deepEqual(r.matieres, [{ categorie: 'Français', notion: 'La concordance des temps', creneaux: [
     { jour: 'lundi', periodes: [1, 2] }, { jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }] }]);
 });
 
@@ -301,4 +303,106 @@ test('lignes du Point : doutes tranchés dans l’ordre, les ouverts comptés ; 
   const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', matieres: autreAvis.matieres.map((m) => ({ ...m, etat: 'vu', notion: m.notion || 'X' })) });
   assert.equal(JSON.stringify(f).includes('Retour éval'), false);
   assert.deepEqual(f.points[0].matieres[1].creneaux, [{ jour: 'lundi', periodes: [7, 8] }]);
+});
+
+// Point lu par l'Emploi du temps (#270) : la grille de l'exemple de référence de #265.
+const GRILLE_S1 = JSON.parse(readFileSync(new URL('./emploi-du-temps-s1.json', import.meta.url)));
+const CATS_S1 = ['Français', 'Mathématiques', 'Sciences', 'FHGES', 'Langue moderne', 'Éducation physique et à la santé',
+  'Éducation culturelle et artistique', 'Formation manuelle, technique et technologique', 'Formation numérique', 'Cours philosophiques', 'Autre'];
+
+test('consigne du repérage avec grille (#270) : la grille, lue par jour et numéro de Période, et ses règles', () => {
+  const c = consignesReperage({ niveau: 'Secondaire 1' }, CATS_S1, GRILLE_S1);
+  assert.match(c, /Période 1 \(8:30-9:15\) : lundi Français ; mardi Sciences ; mercredi Cours philosophiques \(Morale\)/);
+  assert.match(c, /mardi Formation manuelle, technique et technologique \(FMTT\) ou Mathématiques \(Maths G2\) en alternance/);
+  assert.match(c, /mercredi pas cours/);
+  assert.match(c, /vendredi pas un cours \(gestion de classe\)/);
+  assert.match(c, /jour \+ numéro de Période/);
+  assert.match(c, /l'emporte/); // le nom écrit l'emporte sur la grille, pour toute l'accolade
+  assert.match(c, /n'est pas listée/);
+  assert.match(c, /"activite"/); // activité sans notion
+  assert.match(c, /illisible/);
+  assert.match(c, /le plus de Périodes/); // chapitre principal
+  assert.match(c, /le plus récent/);
+  assert.match(c, /case vide/);
+  assert.match(c, /alternance/);
+});
+
+test('consigne du repérage sans grille (#270) : inchangée', () => {
+  assert.equal(consignesReperage({ niveau: 'Secondaire 1' }, CATS_S1, null), consignesReperage({ niveau: 'Secondaire 1' }, CATS_S1));
+  assert.doesNotMatch(consignesReperage({ niveau: 'Secondaire 1' }, CATS_S1), /Période 1 \(/);
+});
+
+// Repérage attendu de l'agent pour la semaine du 23/11/2026 (exemple de référence de #265, sans prénom), écrit à la main.
+const JOURNAL_S1 = JSON.parse(readFileSync(new URL('./point-semaine-2026-11-23.json', import.meta.url)));
+const cr = (jour, ...periodes) => ({ jour, periodes });
+
+test('semaine du 23/11/2026 lue avec la grille (#270) : chaque créneau dans sa Catégorie, une ligne par Catégorie', () => {
+  const r = validerReperage(JOURNAL_S1, CATS_S1, GRILLE_S1);
+  assert.deepEqual(r.matieres, [
+    // Lun 1-2 illisible : la grille dit Français, qui a une notion lisible ailleurs : il s'ajoute, sans doute.
+    // « La concordance » (Mar 3-4) et « La concordance des temps » (Mer 3-4) : 2-2, la plus récente.
+    { categorie: 'Français', notion: 'La concordance des temps', creneaux: [cr('lundi', 1, 2), cr('mardi', 3, 4), cr('mercredi', 3, 4)] },
+    // « EPS » seul sur Lun 3-4 : le nom écrit couvre l'accolade (Sciences non listée), notion vide, sans doute.
+    { categorie: 'Éducation physique et à la santé', notion: '', creneaux: [cr('lundi', 3, 4)] },
+    // Égalité 2-2 : la plus récente.
+    { categorie: 'FHGES', notion: 'Carte d\'identité des lieux de culte', creneaux: [cr('lundi', 5, 6), cr('vendredi', 3, 4)] },
+    // « Éval Maths » rejoint la ligne de Maths, qui a une notion jeudi.
+    { categorie: 'Mathématiques', notion: 'Traitement de données', creneaux: [cr('lundi', 7, 8), cr('jeudi', 3, 4)] },
+    { categorie: 'Cours philosophiques', notion: 'Madame Doubtfire, suite et fin + discussion', creneaux: [cr('mercredi', 1, 2)] },
+    { categorie: 'Formation numérique', notion: 'Gestion des fichiers', creneaux: [cr('jeudi', 1, 2)] },
+    { categorie: 'Éducation culturelle et artistique', notion: 'Modelage (terre glaise)', creneaux: [cr('jeudi', 5, 6)] },
+    // « Fiches exercice » sans autre créneau : notion vide, l'Élève écrit ce qu'il a vu.
+    { categorie: 'Langue moderne', notion: '', creneaux: [cr('vendredi', 5, 6)] },
+  ]);
+  assert.deepEqual(r.doutesMatiere.map((d) => d.creneau), [cr('mardi', 1, 2), cr('mardi', 5, 6), cr('mardi', 7, 8)]);
+  assert.deepEqual(r.absences, [cr('vendredi', 1, 2)]);
+  // Ven 7-8 (auto-évaluation + remise du bulletin) et Mer 5-6 (Communications) : ignorés.
+  assert.equal(JSON.stringify(r).includes('vendredi","periodes":[7'), false);
+  assert.equal(JSON.stringify(r).includes('Communications'), false);
+});
+
+test('repérage (#270) : chapitre principal, celui qui occupe le plus de Périodes, puis le plus récent', () => {
+  const r = validerReperage({ matieres: [
+    { categorie: 'Sciences', notion: 'Les circuits', creneaux: [cr('lundi', 1, 2), cr('mardi', 1, 2)] },
+    { categorie: 'Sciences', notion: 'Les aimants', creneaux: [cr('jeudi', 3)] },
+  ] }, CATS_S1, GRILLE_S1);
+  assert.equal(r.matieres[0].notion, 'Les circuits');
+});
+
+test('repérage (#270) : une Catégorie sans notion lisible garde son doute ; une activité seule, aucun doute', () => {
+  const r = validerReperage({ matieres: [
+    { categorie: 'Sciences', notion: '', doute: 'Écriture illisible', creneaux: [cr('mardi', 1, 2)] },
+    { categorie: 'Sciences', notion: '', activite: 'Éval', creneaux: [cr('lundi', 3)] },
+    { categorie: 'Mathématiques', notion: '', activite: 'Éval Maths', creneaux: [cr('lundi', 7, 8)] },
+  ] }, CATS_S1, GRILLE_S1);
+  assert.deepEqual(r.matieres, [
+    { categorie: 'Sciences', notion: '', doute: 'Écriture illisible', creneaux: [cr('lundi', 3), cr('mardi', 1, 2)] },
+    { categorie: 'Mathématiques', notion: '', creneaux: [cr('lundi', 7, 8)] },
+  ]);
+});
+
+test('repérage (#270) : sans Catégorie écrite, celle de la grille ; alternance ou case vide : doute sur la matière ; sans grille : Autre', () => {
+  const brut = { matieres: [
+    { notion: 'Les fractions', creneaux: [cr('jeudi', 3, 4)] },
+    { notion: 'Branchement de led', creneaux: [cr('mardi', 5, 6)] },
+    { notion: 'Retour éval', creneaux: [cr('mardi', 7, 8)] },
+  ] };
+  const r = validerReperage(brut, CATS_S1, GRILLE_S1);
+  assert.deepEqual(r.matieres, [{ categorie: 'Mathématiques', notion: 'Les fractions', creneaux: [cr('jeudi', 3, 4)] }]);
+  assert.deepEqual(r.doutesMatiere, [
+    { creneau: cr('mardi', 5, 6), contenu: 'Branchement de led', categories: ['Formation manuelle, technique et technologique', 'Mathématiques'] },
+    { creneau: cr('mardi', 7, 8), contenu: 'Retour éval', categories: [] },
+  ]);
+  assert.deepEqual(validerReperage(brut, CATS_S1).matieres.map((m) => m.categorie), ['Autre']);
+});
+
+test('Points déjà enregistrés (#270) : recharger la grille ne les change pas (aucune référence à la grille)', async () => {
+  const { enregistrerGrille } = await import('../lib/emploi-du-temps.js');
+  const r = validerReperage(JOURNAL_S1, CATS_S1, GRILLE_S1);
+  const point = confirmerPoint(null, { semaine: '2026-W48', date: 'd', absences: r.absences,
+    matieres: r.matieres.map((m) => ({ ...m, etat: 'vu', notion: m.notion || 'Vu en classe' })) });
+  const avant = JSON.stringify(point);
+  enregistrerGrille(enregistrerGrille(null, { grille: GRILLE_S1, date: 'a' }), { grille: { periodes: [] }, date: 'b' });
+  assert.equal(JSON.stringify(point), avant);
+  assert.equal(/grille|g1/.test(avant), false);
 });

@@ -346,8 +346,9 @@ async function conclureTour({ slug, id, lecon, premier, pagesAvant, affiche, eta
   const quizMalFormes = [...(premier ? lecon.quizMalFormes : []), ...malFormes];
   // Rebond qui a fait créer les pages de ce tour (#147) : « nouvelle » sauf Revoir, Défi et Réviser.
   const pages = await store.pagesEcritesDepuis(slug, id, pagesAvant).catch(() => []);
-  // Fin de Leçon libre avec une suite prévue (#262) : les boutons reprennent le titre `ensuite`, quoi qu'ait écrit le prof.
-  const choix = choixImposes && !pages.length ? choixImposes : extrait.choix;
+  // Fin de Leçon libre (mission à élargir) : l'appli met en forme les pistes du prof, la suite prévue `ensuite` (#262)
+  // en tête sous son titre, et « J'ai fini pour aujourd'hui » en dernier (voir choixElargir).
+  const choix = (choixImposes && !pages.length && choixImposes(extrait.choix)) || extrait.choix;
   await store.enregistrerTour(slug, id, { sessionId, question: affiche, reponse: texte, details: choix && { choix }, etatLecon: { ...etatLecon, imagesRetirees, questionsIgnorees, schemasAReprendre, longueursAReprendre, questionsRepetees, quizMalFormes }, cout, pagesRebond: { pages, rebond } });
   relancerPropositions(slug);
   const apres = await store.lireLecon(slug, id);
@@ -1039,7 +1040,7 @@ async function rebond(slug, id, { action }, maintenant) {
     }
     if (preparation && preparationUtilisable(preparation.prevision, action, lecon)) return adopterPreparation(slug, id, preparation, action, maintenant);
     await ecarterPreparation(slug, id, preparation);
-    return tourDuProf({ slug, id, prompt: consigneRebond(action, lecon), affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action], choixImposes: action === 'suivante' ? choixElargir(lecon) : null });
+    return tourDuProf({ slug, id, prompt: consigneRebond(action, lecon), affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action], choixImposes: action === 'suivante' ? (choixDuProf) => choixElargir(lecon, choixDuProf) : null });
   }));
   preparerPageSuivante(slug, id);
   return apres;

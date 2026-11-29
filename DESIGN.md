@@ -463,6 +463,12 @@ La signature du système. Le trait est à la couleur de la Catégorie jusqu'à l
 - **Pour allumer Acquis :** en tête du dépliant « Voir les Objectifs », un encart 10px teinté à 7 % de la couleur de ligne, filet de 1px tout autour (jamais d'un seul côté) : titre Title, la règle en une phrase, l'étape du jour en gras, puis « Rejouer les questions » en bouton de ligne quand des Questions sont prêtes. Ni décompte d'Objectifs ni pourcentage.
 - La ligne entière porte un texte alternatif (« 3 sur 5 Objectifs atteints, 1 Retenu… »). Le dépliant « Voir les Objectifs » reprend chaque station en légende de sa ligne de texte, avec son état en mots ; il s'ouvre en hauteur (0.22s, ease-out), chevron tournant.
 
+### Programme (Élève, #280)
+Ce que l'Élève doit savoir faire cette année, attendu par attendu. On y entre par « 🗺️ Mon programme », sous les Leçons de l'accueil, un lien en retrait au texte `accent` (comme « Apprendre quelque chose de nouveau »), absent quand son niveau n'a aucune liste d'attendus.
+- **Mes matières :** une carte simple par matière (14px, filet `bord`, liseré haut de 4px à la couleur de ligne de la Catégorie, comme la tendance), pleine largeur et de 2.75rem au moins : le nom en gras, le cartouche « À SOUTENIR » pour une Matière à soutenir, et le résumé en `doux` (« 4 sur 15 · 1 Retenu »). Les Matières à soutenir viennent d'abord, puis l'ordre de la grille.
+- **Une matière :** « ← Mes matières », le nom en Headline et son résumé, puis une section par thème (`h3`), dans l'ordre du référentiel. Chaque attendu est une rangée pleine largeur en carte simple (14px, filet `bord`, 2.75rem au moins) : sa station, dessinée par `station` sans nouveau dessin (vide pour pas commencé, hachurée à confirmer, atteinte, pleine `retenu`), puis son texte entier qui passe à la ligne, jamais tronqué, et dessous son état en mots en `doux` (« pas commencé », « à confirmer », « atteint », « Retenu »).
+- Ni note, ni pourcentage, ni comparaison. Jetons uniquement : `carte`, `bord`, `texte`, `doux`, `accent` et la couleur de ligne ; aucune couleur nouvelle.
+
 ### La Séance
 La Page de leçon remplit l'écran sous un en-tête de Séance qui situe l'Élève sur son réseau.
 - **En-tête :** « ← Mes leçons », le cartouche de Niveau et le nom de la Leçon (Title), le mot de Maîtrise (rien quand la Leçon est acquise : le terminus allumé le dit), puis la ligne de la Leçon (`ligneLecon`, prochaine station en « vous êtes ici ») et « Ma fiche ». Sous 640px, la ligne passe sur sa propre rangée.

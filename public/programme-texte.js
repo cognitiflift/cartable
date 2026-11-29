@@ -1,0 +1,19 @@
+// Textes de l'écran Programme (#280), sans DOM : partagés par l'appli et testés à part. Ni note, ni pourcentage, ni
+// comparaison : un résumé en nombres d'attendus, et l'état de chaque attendu dit en mots à côté de sa station.
+
+export const LIBELLES_ETAT_ATTENDU = { 'pas-commence': 'pas commencé', 'a-confirmer': 'à confirmer', atteint: 'atteint', retenu: 'Retenu' };
+
+// « 4 sur 15 · 1 Retenu » ; rien après le total tant qu'aucun attendu n'est Retenu.
+export const texteResume = ({ total = 0, atteints = 0, retenus = 0 } = {}) =>
+  `${atteints} sur ${total}${retenus ? ` · ${retenus} Retenu${retenus > 1 ? 's' : ''}` : ''}`;
+
+export const TEXTES_PROGRAMME = {
+  bouton: '🗺️ Mon programme',
+  titre: 'Mon programme',
+  intro: 'Ce que tu dois savoir faire cette année, matière par matière.',
+  soutenir: 'à soutenir',
+  vide: 'Pas encore de programme pour ton niveau.',
+  retourMatieres: '← Mes matières',
+  vuEnClasse: 'Vu en classe',
+  choisis: 'Choisi pour toi',
+};

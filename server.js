@@ -39,6 +39,7 @@ import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDu
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
+import { matieresDuProgramme, programmeDeMatiere } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -536,6 +537,14 @@ async function bilansDe(slug) {
     const lecon = lecons.find((l) => l.bilan?.categorie === categorie);
     return { categorie, repli: attendusDuBilan(listes, profil.niveau, categorie).repli, proposer: aProposer.includes(categorie), ...(lecon && { lecon: lecon.id, fait: Array.isArray(lecon.bilan.rates) }) };
   });
+}
+
+// Programme de l'Élève (#280, lib/programme.js) : sans `categorie`, ses matières qui ont une liste d'attendus (Matières à
+// soutenir d'abord) ; avec, les attendus de cette matière par thème et leur état (null si elle n'a pas de liste).
+async function programmeDe(slug, categorie, maintenant) {
+  const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
+  if (!categorie) return { matieres: matieresDuProgramme({ listes, niveau: profil.niveau, soutenir: fichier?.matieresASoutenir ?? [], lecons }) };
+  return programmeDeMatiere({ listes, niveau: profil.niveau, categorie, lecons, maintenant });
 }
 
 // Nouvelle Leçon Bilan d'une Matière à soutenir (#245) : Leçon libre sans document ni Cadrage, dont le premier quiz
@@ -1445,6 +1454,10 @@ async function api(req, res, segments) {
       });
       return json(res, 200, await etatPoint(slug, maintenant));
     }
+  } else if (r2 === 'programme' && !r3 && m === 'GET') {
+    const programme = await programmeDe(slug, id, maintenant);
+    if (!programme) throw new HttpError(404, 'Pas de programme pour cette matière');
+    return json(res, 200, programme);
   } else if (r2 === 'bilans' && !id && m === 'GET') {
     return json(res, 200, await bilansDe(slug));
   } else if (r2 === 'epreuves' && !id && m === 'GET') {

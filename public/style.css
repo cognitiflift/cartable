@@ -841,3 +841,20 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .alerte-veille { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
 .alerte-veille p { margin:0 0 .6rem; }
 .alerte-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+/* Programme (#280) : bouton en retrait sous les Leçons (comme « Apprendre quelque chose de nouveau ») ; une rangée par
+   matière puis par attendu, en carte au filet `bord` et au rayon 14px comme les Leçons archivées (liseré haut de la ligne
+   de la Catégorie pour une matière, comme la tendance) ; la station reste à taille fixe à côté d'un texte entier qui passe à la ligne, jamais tronqué. */
+.bouton-programme { display:inline-flex; align-items:center; min-height:2.75rem; margin-top:1.4rem; padding:.5rem .8rem; border-radius:10px; color:var(--accent); font-weight:700; text-decoration:none; }
+.bouton-programme:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.programme-matieres, .programme-attendus { list-style:none; margin:.6rem 0 0; padding:0; display:flex; flex-direction:column; gap:.6rem; }
+.programme-matiere, .programme-attendu { display:flex; align-items:center; gap:.4rem .8rem; min-height:2.75rem; padding:.55rem .8rem; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:14px; text-decoration:none; }
+.programme-matiere { flex-wrap:wrap; border-top:4px solid var(--ligne); }
+.programme-matiere strong { flex:1 1 100%; overflow-wrap:anywhere; }
+a.programme-matiere:hover, a.programme-attendu:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
+.programme-resume { font-variant-numeric:tabular-nums; }
+.programme-theme { margin-top:1.4rem; }
+.programme-theme h3 { margin:0; }
+.programme-attendu { align-items:flex-start; }
+.programme-attendu .station { margin-top:.1rem; }
+.programme-attendu-texte { display:flex; flex-direction:column; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.programme-attendu-texte small { color:var(--doux); }

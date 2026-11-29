@@ -1,0 +1,78 @@
+// Programme (#280) : attendus d'un Élève pour une Catégorie, par thème, avec l'état tiré de leur Leçon d'attendu.
+// Listes et Leçons fictives.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId } from '../lib/programme.js';
+
+const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
+const lecon = (id, attenduId, objectifs, o = {}) => ({
+  id, attendu: { id: attenduId, texte: 'Distinguer chaleur et température' }, archivee: null, objectifs, derniereActivite: '2026-11-20T10:00:00.000Z', ...o,
+});
+
+test('état d’un attendu : pas de Leçon, Objectif à confirmer, atteint, Retenu', () => {
+  assert.deepEqual(etatAttendu(null), { etat: 'pas-commence', objectif: {} });
+  const t = 'Distinguer chaleur et température';
+  assert.equal(etatAttendu(lecon('l', 'a', [objectif(t)])).etat, 'pas-commence');
+  assert.equal(etatAttendu(lecon('l', 'a', [objectif(t, { aConfirmer: true })])).etat, 'a-confirmer');
+  assert.equal(etatAttendu(lecon('l', 'a', [objectif(t, { atteint: true })])).etat, 'atteint');
+  const retenu = etatAttendu(lecon('l', 'a', [objectif(t, { atteint: true, retenu: true })]));
+  assert.deepEqual(retenu, { etat: 'retenu', objectif: { atteint: true, retenu: true, aConfirmer: false } });
+});
+
+test('état d’un attendu : seul son Objectif compte, pas ceux ajoutés ensuite ; sans Objectif (lesson.json absent), pas commencé', () => {
+  const l = lecon('l', 'a', [objectif('Distinguer chaleur et température'), objectif('Lire un thermomètre', { atteint: true })]);
+  assert.equal(etatAttendu(l).etat, 'pas-commence');
+  assert.equal(etatAttendu(lecon('l', 'a', [])).etat, 'pas-commence');
+});
+
+test('Leçon d’attendu : la plus récente non archivée ; une Leçon archivée est ignorée', () => {
+  const vieille = lecon('vieille', 'a', [], { derniereActivite: '2026-11-01T10:00:00.000Z' });
+  const recente = lecon('recente', 'a', []);
+  const archivee = lecon('archivee', 'a', [], { archivee: '2026-11-25T10:00:00.000Z', derniereActivite: '2026-11-28T10:00:00.000Z' });
+  assert.equal(leconDAttendu([vieille, archivee, recente, { id: 'libre' }], 'a').id, 'recente');
+  assert.equal(leconDAttendu([archivee], 'a'), null);
+  assert.equal(leconDAttendu([recente], 'b'), null);
+});
+
+const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf', consulte: '2026-11-29' };
+const a = (id, theme, texte) => ({ id, theme, texte, source: { id: 'ref', page: 7 } });
+const listes = {
+  'Secondaire 1': {
+    Sciences: { sources: [src], attendus: [a('s-01', 'Démarche', 'Formuler une hypothèse'), a('s-02', 'Biologie', 'Décrire un écosystème'), a('s-03', 'Biologie', 'Classer des vivants'), a('s-04', 'Chimie', 'Distinguer un mélange d’un corps pur')] },
+    Français: { sources: [src], attendus: [a('f-01', 'Lire', 'Lire un texte')] },
+    Mathématiques: { sources: [src], attendus: [a('m-01', 'Nombres', 'Calculer avec des relatifs'), a('m-02', 'Nombres', 'Comparer des fractions')] },
+  },
+};
+const leconSur = (id, attendu, o) => ({ id, attendu: { id: attendu.id, texte: attendu.texte }, archivee: null, derniereActivite: '2026-11-20T10:00:00.000Z', objectifs: [objectif(attendu.texte, o)] });
+
+test('programme d’une matière : thèmes et attendus dans l’ordre du référentiel, chacun avec son état, sa source et sa Leçon', () => {
+  const lecons = [
+    leconSur('l2', { id: 's-02', texte: 'Décrire un écosystème' }, { atteint: true, retenu: true }),
+    leconSur('l4', { id: 's-04', texte: 'Distinguer un mélange d’un corps pur' }, { atteint: true }),
+  ];
+  const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons });
+  assert.deepEqual(p.themes.map((t) => [t.theme, t.attendus.map((x) => x.id)]), [['Démarche', ['s-01']], ['Biologie', ['s-02', 's-03']], ['Chimie', ['s-04']]]);
+  assert.deepEqual(p.themes.flatMap((t) => t.attendus.map((x) => [x.etat, x.lecon])), [['pas-commence', null], ['retenu', 'l2'], ['pas-commence', null], ['atteint', 'l4']]);
+  assert.deepEqual(p.themes[0].attendus[0].source, { id: 'ref', page: 7, titre: 'Référentiel', url: 'https://example.org/ref.pdf' });
+  assert.deepEqual(p.resume, { total: 4, atteints: 2, retenus: 1 });
+  assert.deepEqual([p.categorie, p.niveau, p.vuEnClasse, p.choisis], ['Sciences', 'Secondaire 1', [], []]);
+  assert.equal(programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'FHGES' }), null);
+});
+
+test('résumé : Retenus comptés aussi parmi les atteints', () => {
+  assert.deepEqual(resumeMatiere([{ etat: 'retenu' }, { etat: 'atteint' }, { etat: 'a-confirmer' }, { etat: 'pas-commence' }]), { total: 4, atteints: 2, retenus: 1 });
+});
+
+test('matières du Programme : Matières à soutenir d’abord, puis l’ordre de la grille ; niveau sans liste, aucune', () => {
+  const lecons = [leconSur('l', { id: 'm-01', texte: 'Calculer avec des relatifs' }, { atteint: true })];
+  const m = matieresDuProgramme({ listes, niveau: 'Secondaire 1', soutenir: ['Sciences', 'FHGES'], lecons });
+  assert.deepEqual(m.map((x) => [x.categorie, x.soutenir]), [['Sciences', true], ['Français', false], ['Mathématiques', false]]);
+  assert.deepEqual(m[2].resume, { total: 2, atteints: 1, retenus: 0 });
+  assert.deepEqual(matieresDuProgramme({ listes, niveau: 'Primaire 4' }), []);
+  assert.deepEqual(matieresDuProgramme({ listes, niveau: 'Autre' }), []);
+});
+
+test('index des attendus : chaque id renvoie son attendu, son niveau, sa Catégorie et sa source complète', () => {
+  assert.deepEqual(attenduDeLId(listes, 'f-01'), { id: 'f-01', theme: 'Lire', texte: 'Lire un texte', niveau: 'Secondaire 1', categorie: 'Français', source: { id: 'ref', page: 7, titre: 'Référentiel', url: 'https://example.org/ref.pdf' } });
+  assert.equal(attenduDeLId(listes, 'inconnu'), null);
+});

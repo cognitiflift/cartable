@@ -1,0 +1,58 @@
+// Programme de l'Élève (#280, lib/programme.js) : ses matières qui ont une liste d'attendus (Matières à soutenir
+// d'abord, chacune avec son résumé), puis, pour une matière, tous ses attendus par thème dans l'ordre du référentiel.
+// Chaque attendu est une rangée pleine largeur : sa station (dessinée par `station`, sans nouveau dessin), son texte
+// entier, son état en mots. Ni note, ni pourcentage, ni comparaison.
+// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil } de public/app.js (pas d'import circulaire).
+
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, texteResume } from './programme-texte.js';
+
+export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
+
+export async function ecranProgramme(profil, categorie, outils) {
+  return categorie ? vueMatiere(profil, categorie, outils) : vueMatieres(profil, outils);
+}
+
+async function vueMatieres(profil, { h, api, montrer, styleLigne, retourAccueil }) {
+  const { matieres = [] } = await api(`eleves/${profil.slug}/programme`);
+  montrer(
+    retourAccueil(),
+    h('h2', {}, TEXTES_PROGRAMME.titre),
+    matieres.length
+      ? [h('p', { className: 'doux' }, TEXTES_PROGRAMME.intro),
+        h('ul', { className: 'programme-matieres' }, matieres.map((m) => h('li', {},
+          h('a', { className: 'programme-matiere', href: lienProgramme(m.categorie), style: styleLigne(m.categorie) },
+            h('strong', {}, m.categorie),
+            m.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
+            h('span', { className: 'doux programme-resume' }, texteResume(m.resume))))))]
+      : h('p', { className: 'doux' }, TEXTES_PROGRAMME.vide));
+  scrollTo(0, 0); // l'écran s'ouvre en haut, pas à la hauteur où était l'accueil
+}
+
+// Une rangée d'attendu. Tant qu'il n'a pas de Leçon d'attendu, la rangée n'ouvre rien (« Toucher un attendu », #281).
+function rangeeAttendu(a, { h, station, insecables }) {
+  const contenu = [
+    station(a.objectif ?? {}, { ariaHidden: 'true' }),
+    h('span', { className: 'programme-attendu-texte' }, insecables(a.texte), h('small', {}, LIBELLES_ETAT_ATTENDU[a.etat])),
+  ];
+  return a.lecon
+    ? h('a', { className: 'programme-attendu', href: `#/lecon/${a.lecon}` }, contenu)
+    : h('div', { className: 'programme-attendu' }, contenu);
+}
+
+// Sections « Vu en classe » (#283) et « Choisi pour toi » (#284) : rendues seulement si elles ont des attendus.
+const sectionAttendus = (titre, attendus, outils) => attendus?.length > 0 && outils.h('section', { className: 'programme-theme' },
+  outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((a) => outils.h('li', {}, rangeeAttendu(a, outils)))));
+
+async function vueMatiere(profil, categorie, outils) {
+  const { h, api, montrer, styleLigne } = outils;
+  const p = await api(`eleves/${profil.slug}/programme/${encodeURIComponent(categorie)}`);
+  montrer(
+    h('a', { className: 'retour-accueil', href: lienProgramme() }, TEXTES_PROGRAMME.retourMatieres),
+    h('div', { className: 'programme', style: styleLigne(p.categorie) },
+      h('h2', {}, p.categorie),
+      h('p', { className: 'doux programme-resume' }, texteResume(p.resume)),
+      sectionAttendus(TEXTES_PROGRAMME.vuEnClasse, p.vuEnClasse, outils),
+      sectionAttendus(TEXTES_PROGRAMME.choisis, p.choisis, outils),
+      p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils))));
+  scrollTo(0, 0);
+}

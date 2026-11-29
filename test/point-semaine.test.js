@@ -281,13 +281,27 @@ test('doute tranché : le créneau rejoint la ligne de sa Catégorie, qui garde 
   const dejaLa = trancherDoute(LUES, FILM, 'Sciences');
   assert.deepEqual(dejaLa[0], { categorie: 'Sciences', notion: 'Les circuits', creneaux: [{ jour: 'lundi', periodes: [3] }, { jour: 'mardi', periodes: [1, 2] }] });
   assert.equal(dejaLa.length, 2, 'toujours une ligne par Catégorie');
+  // Ligne créée : jamais le contenu brut pour notion (« Branchement de led » est une activité), l'Élève écrit ce qu'il a vu.
   const nouvelle = trancherDoute(LUES, LED, 'Formation manuelle');
-  assert.deepEqual(nouvelle.at(-1), { categorie: 'Formation manuelle', notion: 'Branchement de led', creneaux: [{ jour: 'mardi', periodes: [5, 6] }] });
-  // Ligne sans notion lue : le contenu tranché lui en donne une, que l'Élève confirme.
-  assert.deepEqual(trancherDoute(LUES, RETOUR, 'Mathématiques')[1],
-    { categorie: 'Mathématiques', notion: 'Retour éval', creneaux: [{ jour: 'lundi', periodes: [7, 8] }, { jour: 'mardi', periodes: [7, 8] }] });
+  assert.deepEqual(nouvelle.at(-1), { categorie: 'Formation manuelle', notion: '', creneaux: [{ jour: 'mardi', periodes: [5, 6] }] });
   assert.equal(trancherDoute(LUES, FILM, null), LUES, '« Pas un cours » : rien ne change');
   assert.deepEqual(LUES[0].creneaux, [{ jour: 'lundi', periodes: [3] }], 'les lignes lues ne sont pas modifiées');
+});
+
+test('doute tranché (revue #265) : une ligne sans notion lue garde sa notion vide et son doute, seuls ses créneaux changent', () => {
+  assert.deepEqual(trancherDoute(LUES, RETOUR, 'Mathématiques')[1],
+    { categorie: 'Mathématiques', notion: '', doute: 'Notion non lue', creneaux: [{ jour: 'lundi', periodes: [7, 8] }, { jour: 'mardi', periodes: [7, 8] }] });
+  const avecDoute = [{ categorie: 'Sciences', notion: 'Les circ…', doute: 'Écriture illisible', creneaux: [{ jour: 'lundi', periodes: [3] }] }];
+  assert.deepEqual(trancherDoute(avecDoute, FILM, 'Sciences')[0],
+    { categorie: 'Sciences', notion: 'Les circ…', doute: 'Écriture illisible', creneaux: [{ jour: 'lundi', periodes: [3] }, { jour: 'mardi', periodes: [1, 2] }] });
+});
+
+test('doute tranché (revue #265) : une ligne créée prend la notion lue par l’agent pour ce créneau, sinon une notion vide', () => {
+  const lue = { ...LED, notion: 'Le circuit électrique' };
+  assert.deepEqual(trancherDoute(LUES, lue, 'Formation manuelle').at(-1),
+    { categorie: 'Formation manuelle', notion: 'Le circuit électrique', creneaux: [{ jour: 'mardi', periodes: [5, 6] }] });
+  assert.equal(trancherDoute(LUES, RETOUR, 'Sciences').find((m) => m.categorie === 'Sciences').notion, 'Les circuits');
+  assert.equal(trancherDoute([], RETOUR, 'Sciences')[0].notion, '', '« Retour éval » n’est jamais une notion');
 });
 
 test('lignes du Point : doutes tranchés dans l’ordre, les ouverts comptés ; changer d’avis refait les lignes', () => {
@@ -298,7 +312,7 @@ test('lignes du Point : doutes tranchés dans l’ordre, les ouverts comptés ; 
   const autreAvis = lignesDuPoint(LUES, doutes, ['Cours philosophiques', 'Sciences', null]);
   assert.deepEqual(autreAvis.ouverts, []);
   assert.deepEqual(autreAvis.matieres.map((m) => [m.categorie, m.notion, m.creneaux.length]),
-    [['Sciences', 'Les circuits', 2], ['Mathématiques', '', 1], ['Cours philosophiques', 'Film', 1]]);
+    [['Sciences', 'Les circuits', 2], ['Mathématiques', '', 1], ['Cours philosophiques', '', 1]]);
   // « Pas un cours » ne laisse aucune trace dans le Point enregistré.
   const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', matieres: autreAvis.matieres.map((m) => ({ ...m, etat: 'vu', notion: m.notion || 'X' })) });
   assert.equal(JSON.stringify(f).includes('Retour éval'), false);
@@ -361,6 +375,26 @@ test('semaine du 23/11/2026 lue avec la grille (#270) : chaque créneau dans sa 
   assert.equal(JSON.stringify(r).includes('Communications'), false);
 });
 
+// La même semaine, d'un journal qui ne note que les Périodes (revue #265) : les entrées que la grille couvre n'ont pas de
+// Catégorie ; seuls « EPS » et « Éval Maths » nomment leur matière.
+const JOURNAL_S1_SANS_MATIERES = JSON.parse(readFileSync(new URL('./point-semaine-2026-11-23-sans-matieres.json', import.meta.url)));
+
+test('semaine du 23/11/2026, journal sans noms de matière (revue #265) : la grille donne les mêmes lignes et les mêmes doutes', () => {
+  const r = validerReperage(JOURNAL_S1_SANS_MATIERES, CATS_S1, GRILLE_S1);
+  assert.deepEqual(r.matieres, validerReperage(JOURNAL_S1, CATS_S1, GRILLE_S1).matieres);
+  assert.deepEqual(r.matieres.map((m) => m.categorie), ['Français', 'Éducation physique et à la santé', 'FHGES', 'Mathématiques',
+    'Cours philosophiques', 'Formation numérique', 'Éducation culturelle et artistique', 'Langue moderne']);
+  assert.deepEqual(r.doutesMatiere, [
+    { creneau: cr('mardi', 1, 2), contenu: 'Film', categories: ['Cours philosophiques', 'Sciences'] },
+    // Alternance FMTT / Maths G2 : les deux Catégories de la grille.
+    { creneau: cr('mardi', 5, 6), contenu: 'Branchement de led', notion: 'Branchement de led', categories: ['Formation manuelle, technique et technologique', 'Mathématiques'] },
+    // Case vide : aucune Catégorie de la grille, l'Élève choisit dans la liste entière.
+    { creneau: cr('mardi', 7, 8), contenu: 'Retour éval', categories: [] },
+  ]);
+  assert.deepEqual(r.absences, [cr('vendredi', 1, 2)]);
+  assert.equal(r.matieres.some((m) => m.categorie === 'Autre'), false);
+});
+
 test('repérage (#270) : chapitre principal, celui qui occupe le plus de Périodes, puis le plus récent', () => {
   const r = validerReperage({ matieres: [
     { categorie: 'Sciences', notion: 'Les circuits', creneaux: [cr('lundi', 1, 2), cr('mardi', 1, 2)] },
@@ -385,15 +419,39 @@ test('repérage (#270) : sans Catégorie écrite, celle de la grille ; alternanc
   const brut = { matieres: [
     { notion: 'Les fractions', creneaux: [cr('jeudi', 3, 4)] },
     { notion: 'Branchement de led', creneaux: [cr('mardi', 5, 6)] },
-    { notion: 'Retour éval', creneaux: [cr('mardi', 7, 8)] },
+    { notion: '', activite: 'Retour éval', creneaux: [cr('mardi', 7, 8)] },
   ] };
   const r = validerReperage(brut, CATS_S1, GRILLE_S1);
   assert.deepEqual(r.matieres, [{ categorie: 'Mathématiques', notion: 'Les fractions', creneaux: [cr('jeudi', 3, 4)] }]);
   assert.deepEqual(r.doutesMatiere, [
-    { creneau: cr('mardi', 5, 6), contenu: 'Branchement de led', categories: ['Formation manuelle, technique et technologique', 'Mathématiques'] },
+    { creneau: cr('mardi', 5, 6), contenu: 'Branchement de led', notion: 'Branchement de led', categories: ['Formation manuelle, technique et technologique', 'Mathématiques'] },
     { creneau: cr('mardi', 7, 8), contenu: 'Retour éval', categories: [] },
   ]);
   assert.deepEqual(validerReperage(brut, CATS_S1).matieres.map((m) => m.categorie), ['Autre']);
+});
+
+test('repérage (revue #265) : un doute sur la matière garde la notion lue par l’agent pour ce créneau, s’il en donne une', () => {
+  const r = validerReperage({ matieres: [], doutesMatiere: [
+    { creneau: cr('mardi', 5, 6), contenu: 'Branchement de led', notion: 'Le circuit électrique', categories: ['Sciences'] },
+    { creneau: cr('mardi', 1, 2), contenu: 'Film', notion: '  ', categories: ['Sciences'] },
+  ] }, CATS_S1);
+  assert.deepEqual(r.doutesMatiere, [
+    { creneau: cr('mardi', 5, 6), contenu: 'Branchement de led', notion: 'Le circuit électrique', categories: ['Sciences'] },
+    { creneau: cr('mardi', 1, 2), contenu: 'Film', categories: ['Sciences'] },
+  ]);
+  assert.match(consignesReperage({ niveau: 'Secondaire 1' }, CATS_S1), /"doutesMatiere".*"notion"/s);
+});
+
+test('repérage (revue #265) : une entrée illisible ou une activité sur une alternance ou une case vide : doute avec les Catégories de la grille, jamais « Autre »', () => {
+  const r = validerReperage({ matieres: [
+    { notion: '', doute: 'Écriture illisible', creneaux: [cr('mardi', 5, 6)] },
+    { notion: '', activite: 'Retour éval', creneaux: [cr('mardi', 7, 8)] },
+  ] }, CATS_S1, GRILLE_S1);
+  assert.deepEqual(r.matieres, []);
+  assert.deepEqual(r.doutesMatiere, [
+    { creneau: cr('mardi', 5, 6), contenu: 'Écriture illisible', categories: ['Formation manuelle, technique et technologique', 'Mathématiques'] },
+    { creneau: cr('mardi', 7, 8), contenu: 'Retour éval', categories: [] },
+  ]);
 });
 
 test('doute tranché (#270) : une ligne créée se range dans l’ordre de la semaine, par son premier créneau', () => {

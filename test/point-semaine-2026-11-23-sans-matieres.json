@@ -1,0 +1,24 @@
+{
+  "matieres": [
+    { "notion": "", "doute": "Écriture illisible", "creneaux": [{ "jour": "lundi", "periodes": [1, 2] }] },
+    { "categorie": "Éducation physique et à la santé", "notion": "", "activite": "EPS", "creneaux": [{ "jour": "lundi", "periodes": [3, 4] }] },
+    { "notion": "Chapitre 2 : introduction", "creneaux": [{ "jour": "lundi", "periodes": [5, 6] }] },
+    { "categorie": "Mathématiques", "notion": "", "activite": "Éval Maths", "creneaux": [{ "jour": "lundi", "periodes": [7, 8] }] },
+    { "notion": "La concordance", "creneaux": [{ "jour": "mardi", "periodes": [3, 4] }] },
+    { "notion": "Madame Doubtfire, suite et fin + discussion", "creneaux": [{ "jour": "mercredi", "periodes": [1, 2] }] },
+    { "notion": "La concordance des temps", "creneaux": [{ "jour": "mercredi", "periodes": [3, 4] }] },
+    { "notion": "Communications", "creneaux": [{ "jour": "mercredi", "periodes": [5, 6] }] },
+    { "notion": "Gestion des fichiers", "creneaux": [{ "jour": "jeudi", "periodes": [1, 2] }] },
+    { "notion": "Traitement de données", "creneaux": [{ "jour": "jeudi", "periodes": [3, 4] }] },
+    { "notion": "Modelage (terre glaise)", "creneaux": [{ "jour": "jeudi", "periodes": [5, 6] }] },
+    { "notion": "Carte d'identité des lieux de culte", "creneaux": [{ "jour": "vendredi", "periodes": [3, 4] }] },
+    { "notion": "", "activite": "Fiches exercice", "creneaux": [{ "jour": "vendredi", "periodes": [5, 6] }] },
+    { "notion": "Auto-évaluation + remise du bulletin", "creneaux": [{ "jour": "vendredi", "periodes": [7, 8] }] },
+    { "notion": "Branchement de led", "creneaux": [{ "jour": "mardi", "periodes": [5, 6] }] },
+    { "notion": "", "activite": "Retour éval", "creneaux": [{ "jour": "mardi", "periodes": [7, 8] }] }
+  ],
+  "absences": [{ "jour": "vendredi", "periodes": [1, 2] }],
+  "doutesMatiere": [
+    { "creneau": { "jour": "mardi", "periodes": [1, 2] }, "contenu": "Film", "categories": ["Cours philosophiques", "Sciences"] }
+  ]
+}

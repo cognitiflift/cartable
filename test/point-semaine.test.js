@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
-  consignesReperage, absencesDesPoints,
+  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint,
 } from '../lib/point-semaine.js';
 
 test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
@@ -190,6 +190,10 @@ test('consigne du repérage (#268) : créneaux d’origine par matière, accolad
   assert.match(c, /gestion de classe/);
   assert.match(c, /remise du bulletin/);
   assert.match(c, /une seule ligne par Catégorie/i);
+  // Doute sur la matière (#269) : l'agent ne tranche pas, il liste le créneau, le contenu et 2 Catégories au plus.
+  assert.match(c, /"doutesMatiere"/);
+  assert.match(c, /ne tranche pas/i);
+  assert.match(c, /2 au plus/);
 });
 
 test('Point confirmé (#268) : garde les créneaux de chaque matière et les absences de la semaine ; sans eux, rien de plus', () => {
@@ -227,4 +231,74 @@ test('repérage (#268) : toujours une ligne par Catégorie, ses créneaux réuni
   ] }, CATS);
   assert.deepEqual(r.matieres, [{ categorie: 'Français', notion: 'La concordance', creneaux: [
     { jour: 'lundi', periodes: [1, 2] }, { jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }] }]);
+});
+
+// Doute sur la matière (#269) : l'agent ne tranche pas, l'Élève choisit.
+test('doute sur la matière : créneau, contenu et 1 ou 2 Catégories de la liste ; une Catégorie hors liste écartée', () => {
+  const r = validerReperage({
+    matieres: [{ categorie: 'Français', notion: 'La concordance', creneaux: [{ jour: 'mardi', periodes: [3, 4] }] }],
+    doutesMatiere: [
+      { creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: '  Film ', categories: ['Sciences', 'Astrologie', 'Français', 'Mathématiques'] },
+      { creneau: { jour: 'mardi', periodes: [7, 8] }, contenu: 'Retour éval', categories: ['Mathématiques'] },
+      { creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Doublon', categories: ['Sciences'] },
+      { creneau: { jour: 'jeudi', periodes: [5] }, contenu: 'Plongée', categories: ['Astrologie'] },
+      { contenu: 'Madame Doubtfire', categories: ['Français', 'Autre'] },
+      { creneau: { jour: 'vendredi', periodes: [7] }, contenu: 'Remise du bulletin', categories: ['Français'] },
+      { creneau: { jour: 'vendredi', periodes: [1, 2] }, contenu: 'Absent', categories: ['Français'] },
+      { creneau: { jour: 'lundi', periodes: [1] }, contenu: '', categories: ['Français'] },
+    ],
+  }, CATS);
+  assert.deepEqual(r.doutesMatiere, [
+    { creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categories: ['Sciences', 'Français'] },
+    { creneau: { jour: 'mardi', periodes: [7, 8] }, contenu: 'Retour éval', categories: ['Mathématiques'] },
+    { creneau: { jour: 'jeudi', periodes: [5] }, contenu: 'Plongée', categories: [] },
+    { contenu: 'Madame Doubtfire', categories: ['Français', 'Autre'] },
+  ]);
+  assert.deepEqual(r.absences, [{ jour: 'vendredi', periodes: [1, 2] }], '« Absent » reste une absence, pas un doute');
+  assert.equal(r.matieres.length, 1);
+});
+
+test('doute sur la matière seul lisible : le repérage n’est pas illisible ; sans doute, aucun champ', () => {
+  const seul = validerReperage({ doutesMatiere: [{ creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categories: ['Sciences'] }] }, CATS);
+  assert.equal(seul.illisible, false);
+  assert.deepEqual(seul.matieres, []);
+  assert.equal(seul.doutesMatiere.length, 1);
+  const sans = validerReperage({ matieres: [{ categorie: 'Français', notion: 'Le COD' }] }, CATS);
+  assert.deepEqual(sans, { illisible: false, matieres: [{ categorie: 'Français', notion: 'Le COD' }] });
+});
+
+const LUES = [
+  { categorie: 'Sciences', notion: 'Les circuits', creneaux: [{ jour: 'lundi', periodes: [3] }] },
+  { categorie: 'Mathématiques', notion: '', doute: 'Notion non lue', creneaux: [{ jour: 'lundi', periodes: [7, 8] }] },
+];
+const FILM = { creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categories: ['Sciences', 'Cours philosophiques'] };
+const LED = { creneau: { jour: 'mardi', periodes: [5, 6] }, contenu: 'Branchement de led', categories: ['Formation manuelle'] };
+const RETOUR = { creneau: { jour: 'mardi', periodes: [7, 8] }, contenu: 'Retour éval', categories: ['Mathématiques'] };
+
+test('doute tranché : le créneau rejoint la ligne de sa Catégorie, qui garde sa notion, ou crée la ligne', () => {
+  const dejaLa = trancherDoute(LUES, FILM, 'Sciences');
+  assert.deepEqual(dejaLa[0], { categorie: 'Sciences', notion: 'Les circuits', creneaux: [{ jour: 'lundi', periodes: [3] }, { jour: 'mardi', periodes: [1, 2] }] });
+  assert.equal(dejaLa.length, 2, 'toujours une ligne par Catégorie');
+  const nouvelle = trancherDoute(LUES, LED, 'Formation manuelle');
+  assert.deepEqual(nouvelle.at(-1), { categorie: 'Formation manuelle', notion: 'Branchement de led', creneaux: [{ jour: 'mardi', periodes: [5, 6] }] });
+  // Ligne sans notion lue : le contenu tranché lui en donne une, que l'Élève confirme.
+  assert.deepEqual(trancherDoute(LUES, RETOUR, 'Mathématiques')[1],
+    { categorie: 'Mathématiques', notion: 'Retour éval', creneaux: [{ jour: 'lundi', periodes: [7, 8] }, { jour: 'mardi', periodes: [7, 8] }] });
+  assert.equal(trancherDoute(LUES, FILM, null), LUES, '« Pas un cours » : rien ne change');
+  assert.deepEqual(LUES[0].creneaux, [{ jour: 'lundi', periodes: [3] }], 'les lignes lues ne sont pas modifiées');
+});
+
+test('lignes du Point : doutes tranchés dans l’ordre, les ouverts comptés ; changer d’avis refait les lignes', () => {
+  const doutes = [FILM, LED, RETOUR];
+  const ouvert = lignesDuPoint(LUES, doutes, [undefined, 'Formation manuelle', null]);
+  assert.deepEqual(ouvert.ouverts, [0]);
+  assert.deepEqual(ouvert.matieres.map((m) => m.categorie), ['Sciences', 'Mathématiques', 'Formation manuelle']);
+  const autreAvis = lignesDuPoint(LUES, doutes, ['Cours philosophiques', 'Sciences', null]);
+  assert.deepEqual(autreAvis.ouverts, []);
+  assert.deepEqual(autreAvis.matieres.map((m) => [m.categorie, m.notion, m.creneaux.length]),
+    [['Sciences', 'Les circuits', 2], ['Mathématiques', '', 1], ['Cours philosophiques', 'Film', 1]]);
+  // « Pas un cours » ne laisse aucune trace dans le Point enregistré.
+  const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', matieres: autreAvis.matieres.map((m) => ({ ...m, etat: 'vu', notion: m.notion || 'X' })) });
+  assert.equal(JSON.stringify(f).includes('Retour éval'), false);
+  assert.deepEqual(f.points[0].matieres[1].creneaux, [{ jour: 'lundi', periodes: [7, 8] }]);
 });

@@ -556,7 +556,7 @@ async function etatPoint(slug, maintenant) {
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
     proposees: reponsesProposees(listes, profil.niveau, categories),
-    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [], absences: reperage.absences ?? [] },
+    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [], absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
     cetteSemaine: point ? { ...point, matieres: point.matieres.map((m) => (m.lecon
       ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion, resultat: scoreDuPoint(m, point.date, leconDe(m.lecon)) }
       : m)) } : null,
@@ -676,7 +676,8 @@ function lireJournal(slug, semaine) {
       console.error(`Journal de ${slug} : ${e.message}`);
     }
     const etat = reperage && !reperage.illisible
-      ? { etat: 'pret', semaine, matieres: reperage.matieres, ...(reperage.absences && { absences: reperage.absences }) } : { etat: 'echec', semaine };
+      ? { etat: 'pret', semaine, matieres: reperage.matieres, ...(reperage.absences && { absences: reperage.absences }),
+        ...(reperage.doutesMatiere && { doutesMatiere: reperage.doutesMatiere }) } : { etat: 'echec', semaine };
     await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: etat }, null]);
   })()
     .catch((e) => console.error(`Journal de ${slug} : ${e.message}`))

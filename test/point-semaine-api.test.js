@@ -22,7 +22,7 @@ case "$(basename "$PWD")" in
   20*-W*)
     if [ -e '${dossier}/illisible' ]; then echo '{"illisible":true}' > reperage.json; else
     cat > reperage.json <<'FIN'
-{"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD","creneaux":[{"jour":"mardi","periodes":[3,4]},{"jour":"mercredi","periodes":[3,4]}]},{"categorie":"Autre","notion":"Absent","creneaux":[{"jour":"vendredi","periodes":[1,2]}]}]}
+{"matieres":[{"categorie":"Mathématiques","notion":"Les fractions"},{"categorie":"Langue moderne","notion":"","doute":"Écriture illisible"},{"categorie":"Français","notion":"Le COD","creneaux":[{"jour":"mardi","periodes":[3,4]},{"jour":"mercredi","periodes":[3,4]}]},{"categorie":"Autre","notion":"Absent","creneaux":[{"jour":"vendredi","periodes":[1,2]}]}],"doutesMatiere":[{"creneau":{"jour":"mardi","periodes":[1,2]},"contenu":"Film","categories":["Sciences","Astrologie"]}]}
 FIN
     fi
     echo '{"result":"ok","session_id":"s-point","is_error":false'"$COUT"'}'
@@ -120,6 +120,8 @@ test('Point de la semaine (#268) : créneaux d’origine par matière et absence
   assert.deepEqual(lu.reperage.matieres.map((m) => m.categorie), ['Mathématiques', 'Langue moderne', 'Français'], '« Absent » n’est pas une matière');
   assert.deepEqual(lu.reperage.matieres[2].creneaux, [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }]);
   assert.deepEqual(lu.reperage.absences, [{ jour: 'vendredi', periodes: [1, 2] }]);
+  // Doute sur la matière (#269) : transmis à l'écran, sa Catégorie hors liste écartée.
+  assert.deepEqual(lu.reperage.doutesMatiere, [{ creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categories: ['Sciences'] }]);
 
   const confirme = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: lu.reperage.matieres.map((m) => ({ ...m, notion: m.notion || 'Le présent', etat: 'vu' })) })).data;
   assert.deepEqual(confirme.cetteSemaine.matieres.find((m) => m.categorie === 'Français').creneaux, [{ jour: 'mardi', periodes: [3, 4] }, { jour: 'mercredi', periodes: [3, 4] }]);

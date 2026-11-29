@@ -35,6 +35,7 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
+import { validerGrille, grilleVide, enregistrerGrille, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
@@ -59,6 +60,7 @@ const variantesEnCours = new Set(); // élèves dont un tour de Variantes travai
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
 const pointsEnCours = new Set(); // élèves dont le journal de classe est en cours de repérage (#246) : un seul à la fois
 const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
+const horairesEnCours = new Set(); // élèves dont l'Emploi du temps est en cours de relevé (#267) : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
 const PREPARATION = process.env.CARTABLE_PREPARATION !== '0'; // CARTABLE_PREPARATION=0 coupe les pages préparées
@@ -514,6 +516,16 @@ async function etatBulletins(slug) {
   return { ...vueBulletins(fichier), releve, categories, bilans: await bilansDe(slug), ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
 }
 
+// Emploi du temps (#267) : la grille active, le relevé en cours (comme le Bulletin : « en cours » sans tour qui
+// travaille est montré comme raté) et les Catégories du Niveau.
+async function etatEmploiDuTemps(slug) {
+  const profil = await store.lireEleve(slug);
+  const fichier = await store.modifierEmploiDuTemps(slug, (f) => [f, f]);
+  let releve = fichier?.releve ?? null;
+  if (releve?.etat === 'en-cours' && !horairesEnCours.has(slug)) releve = { etat: 'echec' };
+  return { ...vueEmploiDuTemps(fichier), releve, categories: categoriesDuNiveau(profil.niveau) };
+}
+
 // Bilans (#245) : pour chaque Matière à soutenir, s'il est à proposer, la Leçon Bilan déjà ouverte, et `repli` quand le
 // niveau de l'Élève n'a pas encore de liste d'attendus (le Bilan s'appuie alors sur le bulletin seul).
 async function bilansDe(slug) {
@@ -742,6 +754,37 @@ function lireBulletin(slug) {
   })()
     .catch((e) => console.error(`Bulletin de ${slug} : ${e.message}`))
     .finally(() => bulletinsEnCours.delete(slug));
+}
+
+// Relevé de l'horaire déposé : un tour de l'agent en arrière-plan (tâche `emploiDuTemps`, même Modèle que le
+// Bulletin), qui écrit grille.json ; son coût est compté. Illisible, grille vide ou tour raté : `echec`, et le parent
+// remplit la grille à la main.
+function lireEmploiDuTemps(slug) {
+  horairesEnCours.add(slug);
+  (async () => {
+    let grille = null;
+    try {
+      const profil = await store.lireEleve(slug);
+      const categories = categoriesDuNiveau(profil.niveau);
+      const { cout } = await lancerAgent({
+        cwd: store.horaireDir(slug),
+        prompt: "Relève l'horaire des cours déposé dans ce dossier (fichiers horaire-*) et écris grille.json.",
+        consignes: consignesEmploiDuTemps(profil, categories),
+        modele: profil.modele,
+        tache: 'emploiDuTemps',
+        teach: false,
+      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutEmploiDuTemps(slug, e.cout); throw e; });
+      await store.enregistrerCoutEmploiDuTemps(slug, cout);
+      const brut = await store.lireGrilleExtraite(slug);
+      if (brut && !brut.illisible) grille = validerGrille(brut, categories);
+    } catch (e) {
+      console.error(`Emploi du temps de ${slug} : ${e.message}`);
+    }
+    const etat = grille && !grilleVide(grille) ? { etat: 'pret', grille } : { etat: 'echec' };
+    await store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: etat }, null]);
+  })()
+    .catch((e) => console.error(`Emploi du temps de ${slug} : ${e.message}`))
+    .finally(() => horairesEnCours.delete(slug));
 }
 
 async function regenererPropositions(slug) {
@@ -1191,6 +1234,32 @@ async function api(req, res, segments) {
         return [reste, null];
       });
       return json(res, 200, await etatBulletins(slug));
+    }
+  } else if (r2 === 'parent' && id === 'emploi-du-temps' && !r3) {
+    // Emploi du temps (#267) : GET la grille active et le relevé en cours ; POST { fichiers } lance le relevé en
+    // arrière-plan (202) ; PUT { grille } enregistre la grille relue par le parent, datée : elle devient la seule active,
+    // les anciennes sont gardées sans être montrées ; DELETE abandonne le relevé (relecture annulée, échec lu).
+    if (m === 'GET') return json(res, 200, await etatEmploiDuTemps(slug));
+    if (m === 'POST') {
+      const { fichiers } = await lireCorps(req, 40_000_000);
+      if (horairesEnCours.has(slug)) throw new HttpError(409, 'Un horaire est déjà en cours de lecture');
+      await store.preparerHoraire(slug, fichiers);
+      await store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: { etat: 'en-cours', depuis: new Date(maintenant).toISOString() } }, null]);
+      lireEmploiDuTemps(slug);
+      return json(res, 202, await etatEmploiDuTemps(slug));
+    }
+    if (m === 'PUT') {
+      const corps = await lireCorps(req);
+      const grille = validerGrille(corps.grille, categoriesDuNiveau((await store.lireEleve(slug)).niveau));
+      if (grilleVide(grille)) throw new HttpError(400, 'Remplis au moins une case avant d’enregistrer');
+      await store.modifierEmploiDuTemps(slug, (f) => [enregistrerGrille(f, { grille, date: new Date(maintenant).toISOString() }), null]);
+      return json(res, 200, await etatEmploiDuTemps(slug));
+    }
+    if (m === 'DELETE') {
+      // Relevé abandonné (relecture annulée, ou échec lu) : la grille active ne change pas.
+      if (horairesEnCours.has(slug)) throw new HttpError(409, 'Un horaire est en cours de lecture');
+      await store.modifierEmploiDuTemps(slug, (f) => { if (!f?.releve) return [f, null]; const { releve: _abandonne, ...reste } = f; return [reste, null]; });
+      return json(res, 200, await etatEmploiDuTemps(slug));
     }
   } else if (r2 === 'parent' && id === 'matieres-a-soutenir' && !r3) {
     // Matière à soutenir cochée ou décochée à la main : { categorie, soutenir }.

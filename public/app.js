@@ -25,7 +25,8 @@ import { libelleContinuer } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
+import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -233,8 +234,9 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
-  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance }) => tendanceParent(tendance ?? []) },
+  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences }) => [tendanceParent(tendance ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
+  { titre: '🕘 Emploi du temps', bloc: 'aide', rendu: (_agregats, contexte) => emploiDuTempsParent(contexte, { h, api, garder, choixFichiers, enBase64, styleLigne }) },
   { titre: '💬 Pour en parler avec lui', bloc: 'aide', rendu: ({ pourEnParler: { invitations, autonomie } }) => [
     listeOuVide(invitations.map((i) => avecLecon(i.texte, i)), 'Pas d’activité ces 7 derniers jours : rien à proposer pour l’instant.'),
     h('p', { className: 'doux' }, autonomie)] },
@@ -589,6 +591,17 @@ function tendanceParent(tendance) {
       h('ul', {}, m.lecons.map((l) => h('li', {}, h('a', { href: `#/apercu/${l.id}`, className: 'lien-lecon' }, l.titre), ' : Maîtrise ',
         l.palier ? PALIERS_DE_MAITRISE[l.palier].mot : 'pas encore évaluée',
         l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
+}
+
+// Absences relevées au Point de la semaine (#268) : ce que le journal en dit, semaine par semaine, sans reproche ni
+// geste demandé à l'Élève. Rien quand le journal n'en note aucune.
+function absencesParent(semaines) {
+  if (!semaines.length) return null;
+  return h('section', { className: 'absences-point' },
+    h('h5', {}, 'Absences notées dans son journal de classe'),
+    h('p', { className: 'doux' }, 'Recopiées de son journal. Rien à rattraper pour lui : ces cours ne comptent pas comme non vus.'),
+    h('dl', { className: 'tendance-semaines' }, semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {},
+      h('span', { ariaHidden: 'true' }, dansLOrdre(w.absences).map(texteCreneau).join(', ')), h('span', { className: 'lecteur-seul' }, creneauxLus(w.absences)))])));
 }
 
 // Veille des matières (#250) : Matière à surveiller (non soutenue) et Chapitre en difficulté (Leçon d'une Matière à

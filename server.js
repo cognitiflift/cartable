@@ -35,7 +35,8 @@ import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin } from './lib/bulletin.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur } from './lib/point-semaine.js';
+import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -59,6 +60,7 @@ const variantesEnCours = new Set(); // élèves dont un tour de Variantes travai
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
 const pointsEnCours = new Set(); // élèves dont le journal de classe est en cours de repérage (#246) : un seul à la fois
 const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
+const horairesEnCours = new Set(); // élèves dont l'Emploi du temps est en cours de relevé (#267) : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
 const PREPARATION = process.env.CARTABLE_PREPARATION !== '0'; // CARTABLE_PREPARATION=0 coupe les pages préparées
@@ -514,6 +516,16 @@ async function etatBulletins(slug) {
   return { ...vueBulletins(fichier), releve, categories, bilans: await bilansDe(slug), ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
 }
 
+// Emploi du temps (#267) : la grille active, le relevé en cours (comme le Bulletin : « en cours » sans tour qui
+// travaille est montré comme raté) et les Catégories du Niveau.
+async function etatEmploiDuTemps(slug) {
+  const profil = await store.lireEleve(slug);
+  const fichier = await store.lireEmploiDuTemps(slug);
+  let releve = fichier?.releve ?? null;
+  if (releve?.etat === 'en-cours' && !horairesEnCours.has(slug)) releve = { etat: 'echec' };
+  return { ...vueEmploiDuTemps(fichier), releve, categories: categoriesDuNiveau(profil.niveau) };
+}
+
 // Bilans (#245) : pour chaque Matière à soutenir, s'il est à proposer, la Leçon Bilan déjà ouverte, et `repli` quand le
 // niveau de l'Élève n'a pas encore de liste d'attendus (le Bilan s'appuie alors sur le bulletin seul).
 async function bilansDe(slug) {
@@ -556,7 +568,7 @@ async function etatPoint(slug, maintenant) {
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
     proposees: reponsesProposees(listes, profil.niveau, categories),
-    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [] },
+    reperage: reperage && { etat: reperage.etat, matieres: reperage.matieres ?? [], absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
     cetteSemaine: point ? { ...point, matieres: point.matieres.map((m) => (m.lecon
       ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion, resultat: scoreDuPoint(m, point.date, leconDe(m.lecon)) }
       : m)) } : null,
@@ -573,11 +585,21 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   const soutenir = bulletins?.matieresASoutenir ?? [];
   const matieres = (Array.isArray(corps?.matieres) ? corps.matieres : []).filter((m) => m && categories.includes(m.categorie)).slice(0, 30);
   if (!matieres.length) throw new HttpError(400, 'Confirme au moins une matière');
+  const fichierPoint = await store.modifierPoint(slug, (f) => [f, f]);
+  const reperage = fichierPoint?.reperage?.etat === 'pret' && fichierPoint.reperage.semaine === semaine ? fichierPoint.reperage : null;
+  // « Pas d'école cette semaine » (revue #265) : une semaine sans cours, ses doutes sur la matière n'ont plus d'objet et
+  // ses absences lues n'en sont pas. Sinon, aucun Point tant qu'un doute reste ouvert : l'appli ne range jamais un cours
+  // à la place de l'Élève (son créneau dans une ligne, ou « Pas un cours » dans `doutes`).
+  const conge = corps?.conge === true;
+  const ouverts = conge ? [] : doutesOuverts(reperage?.doutesMatiere, matieres, corps?.doutes);
+  if (ouverts.length) {
+    throw new HttpError(400, `Dis d’abord dans quelle matière ranger ${ouverts.map((d) => (d.creneau ? texteCreneau(d.creneau) : `« ${d.contenu} »`)).join(', ')} (ou « Pas un cours »).`);
+  }
   // Veille (#250, lib/veille.js) : les matières non soutenues vues sont sondées dans le budget du Point, les moins
   // récemment sondées d'abord ; une ou deux d'entre elles, à tour de rôle, reprennent la notion de la semaine précédente.
   const notionDe = (m) => (typeof m.notion === 'string' ? m.notion.trim().slice(0, 160) : '');
   const vues = matieres.filter((m) => m.etat === 'vu' && notionDe(m));
-  const anciens = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
+  const anciens = pointsDe(fichierPoint).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
   const derniers = {};
   for (const p of anciens) for (const e of p.matieres) if (e.veille) derniers[e.categorie] = p.semaine;
   const nonSoutenues = vues.map((m) => m.categorie).filter((c) => !soutenir.includes(c));
@@ -593,7 +615,8 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   const choisies = [];
   for (const m of matieres) {
     const notion = notionDe(m);
-    const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien' };
+    // Créneaux d'origine (#268) : envoyés avec la ligne, nettoyés par confirmerPoint.
+    const entree = { categorie: m.categorie, notion, etat: m.etat === 'vu' && notion ? 'vu' : 'rien', ...(Array.isArray(m.creneaux) && { creneaux: m.creneaux }) };
     if (entree.etat !== 'vu' || !aQuestions(m.categorie)) choisies.push(entree);
     else if (m.lecon === 'nouvelle') choisies.push({ ...entree, lecon: null });
     else if (typeof m.lecon === 'string') {
@@ -611,7 +634,9 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
-    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees });
+    // Absences (#268) : celles du repérage de la semaine, sans geste de l'Élève ; aucune pour une semaine sans école.
+    const absences = !conge && f?.reperage?.semaine === semaine ? f.reperage.absences ?? [] : [];
+    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees, absences });
     return [reste, null];
   });
   return etatPoint(slug, maintenant);
@@ -659,20 +684,24 @@ function lireJournal(slug, semaine) {
     try {
       const profil = await store.lireEleve(slug);
       const categories = categoriesDuNiveau(profil.niveau);
+      // Emploi du temps (#270) : la grille active, s'il y en a une, sert à lire un journal qui ne note que les Périodes.
+      const grille = grilleActive(await store.lireEmploiDuTemps(slug));
       const { cout } = await lancerAgent({
         cwd: store.journalDir(slug, semaine),
         prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
-        consignes: consignesReperage(profil, categories),
+        consignes: consignesReperage(profil, categories, grille),
         modele: profil.modele,
         tache: 'point',
         teach: false,
       }).catch(async (e) => { if (e.cout) await store.enregistrerCoutPoint(slug, e.cout); throw e; });
       await store.enregistrerCoutPoint(slug, cout);
-      reperage = validerReperage(await store.lireReperage(slug, semaine), categories);
+      reperage = validerReperage(await store.lireReperage(slug, semaine), categories, grille);
     } catch (e) {
       console.error(`Journal de ${slug} : ${e.message}`);
     }
-    const etat = reperage && !reperage.illisible ? { etat: 'pret', semaine, matieres: reperage.matieres } : { etat: 'echec', semaine };
+    const etat = reperage && !reperage.illisible
+      ? { etat: 'pret', semaine, matieres: reperage.matieres, ...(reperage.absences && { absences: reperage.absences }),
+        ...(reperage.doutesMatiere && { doutesMatiere: reperage.doutesMatiere }) } : { etat: 'echec', semaine };
     await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: etat }, null]);
   })()
     .catch((e) => console.error(`Journal de ${slug} : ${e.message}`))
@@ -738,6 +767,37 @@ function lireBulletin(slug) {
   })()
     .catch((e) => console.error(`Bulletin de ${slug} : ${e.message}`))
     .finally(() => bulletinsEnCours.delete(slug));
+}
+
+// Relevé de l'horaire déposé : un tour de l'agent en arrière-plan (tâche `emploiDuTemps`, même Modèle que le
+// Bulletin), qui écrit grille.json ; son coût est compté. Illisible, grille vide ou tour raté : `echec`, et le parent
+// remplit la grille à la main.
+function lireEmploiDuTemps(slug) {
+  horairesEnCours.add(slug);
+  (async () => {
+    let grille = null;
+    try {
+      const profil = await store.lireEleve(slug);
+      const categories = categoriesDuNiveau(profil.niveau);
+      const { cout } = await lancerAgent({
+        cwd: store.horaireDir(slug),
+        prompt: "Relève l'horaire des cours déposé dans ce dossier (fichiers horaire-*) et écris grille.json.",
+        consignes: consignesEmploiDuTemps(profil, categories),
+        modele: profil.modele,
+        tache: 'emploiDuTemps',
+        teach: false,
+      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutEmploiDuTemps(slug, e.cout); throw e; });
+      await store.enregistrerCoutEmploiDuTemps(slug, cout);
+      const brut = await store.lireGrilleExtraite(slug);
+      if (brut && !brut.illisible) grille = validerGrille(brut, categories);
+    } catch (e) {
+      console.error(`Emploi du temps de ${slug} : ${e.message}`);
+    }
+    const etat = grille && !grilleVide(grille) ? { etat: 'pret', grille } : { etat: 'echec' };
+    await store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: etat }, null]);
+  })()
+    .catch((e) => console.error(`Emploi du temps de ${slug} : ${e.message}`))
+    .finally(() => horairesEnCours.delete(slug));
 }
 
 async function regenererPropositions(slug) {
@@ -1188,6 +1248,32 @@ async function api(req, res, segments) {
       });
       return json(res, 200, await etatBulletins(slug));
     }
+  } else if (r2 === 'parent' && id === 'emploi-du-temps' && !r3) {
+    // Emploi du temps (#267) : GET la grille active et le relevé en cours ; POST { fichiers } lance le relevé en
+    // arrière-plan (202) ; PUT { grille } enregistre la grille relue par le parent, datée : elle devient la seule active,
+    // les anciennes sont gardées sans être montrées ; DELETE abandonne le relevé (relecture annulée, échec lu).
+    if (m === 'GET') return json(res, 200, await etatEmploiDuTemps(slug));
+    if (m === 'POST') {
+      const { fichiers } = await lireCorps(req, 40_000_000);
+      if (horairesEnCours.has(slug)) throw new HttpError(409, 'Un horaire est déjà en cours de lecture');
+      await store.preparerHoraire(slug, fichiers);
+      await store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: { etat: 'en-cours', depuis: new Date(maintenant).toISOString() } }, null]);
+      lireEmploiDuTemps(slug);
+      return json(res, 202, await etatEmploiDuTemps(slug));
+    }
+    if (m === 'PUT') {
+      const corps = await lireCorps(req);
+      const grille = validerGrille(corps.grille, categoriesDuNiveau((await store.lireEleve(slug)).niveau));
+      if (grilleVide(grille)) throw new HttpError(400, 'Remplis au moins une case avant d’enregistrer');
+      await store.modifierEmploiDuTemps(slug, (f) => [enregistrerGrille(f, { grille, date: new Date(maintenant).toISOString() }), null]);
+      return json(res, 200, await etatEmploiDuTemps(slug));
+    }
+    if (m === 'DELETE') {
+      // Relevé abandonné (relecture annulée, ou échec lu) : la grille active ne change pas.
+      if (horairesEnCours.has(slug)) throw new HttpError(409, 'Un horaire est en cours de lecture');
+      await store.modifierEmploiDuTemps(slug, (f) => { if (!f?.releve) return [f, null]; const { releve: _abandonne, ...reste } = f; return [reste, null]; });
+      return json(res, 200, await etatEmploiDuTemps(slug));
+    }
   } else if (r2 === 'parent' && id === 'matieres-a-soutenir' && !r3) {
     // Matière à soutenir cochée ou décochée à la main : { categorie, soutenir }.
     if (m === 'PUT') {
@@ -1215,7 +1301,7 @@ async function api(req, res, segments) {
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
       // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
       const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

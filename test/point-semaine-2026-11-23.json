@@ -1,0 +1,24 @@
+{
+  "matieres": [
+    { "notion": "", "doute": "Écriture illisible", "creneaux": [{ "jour": "lundi", "periodes": [1, 2] }] },
+    { "categorie": "Éducation physique et à la santé", "notion": "", "activite": "EPS", "creneaux": [{ "jour": "lundi", "periodes": [3, 4] }] },
+    { "categorie": "FHGES", "notion": "Chapitre 2 : introduction", "creneaux": [{ "jour": "lundi", "periodes": [5, 6] }] },
+    { "categorie": "Mathématiques", "notion": "", "activite": "Éval Maths", "creneaux": [{ "jour": "lundi", "periodes": [7, 8] }] },
+    { "categorie": "Français", "notion": "La concordance", "creneaux": [{ "jour": "mardi", "periodes": [3, 4] }] },
+    { "categorie": "Cours philosophiques", "notion": "Madame Doubtfire, suite et fin + discussion", "creneaux": [{ "jour": "mercredi", "periodes": [1, 2] }] },
+    { "categorie": "Français", "notion": "La concordance des temps", "creneaux": [{ "jour": "mercredi", "periodes": [3, 4] }] },
+    { "categorie": "Autre", "notion": "Communications", "creneaux": [{ "jour": "mercredi", "periodes": [5, 6] }] },
+    { "categorie": "Formation numérique", "notion": "Gestion des fichiers", "creneaux": [{ "jour": "jeudi", "periodes": [1, 2] }] },
+    { "categorie": "Mathématiques", "notion": "Traitement de données", "creneaux": [{ "jour": "jeudi", "periodes": [3, 4] }] },
+    { "categorie": "Éducation culturelle et artistique", "notion": "Modelage (terre glaise)", "creneaux": [{ "jour": "jeudi", "periodes": [5, 6] }] },
+    { "categorie": "FHGES", "notion": "Carte d'identité des lieux de culte", "creneaux": [{ "jour": "vendredi", "periodes": [3, 4] }] },
+    { "categorie": "Langue moderne", "notion": "", "activite": "Fiches exercice", "creneaux": [{ "jour": "vendredi", "periodes": [5, 6] }] },
+    { "categorie": "Autre", "notion": "Auto-évaluation + remise du bulletin", "creneaux": [{ "jour": "vendredi", "periodes": [7, 8] }] }
+  ],
+  "absences": [{ "jour": "vendredi", "periodes": [1, 2] }],
+  "doutesMatiere": [
+    { "creneau": { "jour": "mardi", "periodes": [1, 2] }, "contenu": "Film", "categories": ["Cours philosophiques", "Sciences"] },
+    { "creneau": { "jour": "mardi", "periodes": [5, 6] }, "contenu": "Branchement de led", "categories": ["Formation manuelle, technique et technologique", "Mathématiques"] },
+    { "creneau": { "jour": "mardi", "periodes": [7, 8] }, "contenu": "Retour éval", "categories": ["Mathématiques"] }
+  ]
+}

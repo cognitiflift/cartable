@@ -30,6 +30,13 @@ test('Modèle selon la tâche : la carte de Badge passe aussi toujours par Sonne
   }
 });
 
+test('Modèle selon la tâche : le relevé de l\'Emploi du temps prend le même Modèle que le Bulletin, quel que soit le Profil', () => {
+  for (const profil of ['haiku', 'sonnet', 'opus']) {
+    assert.deepEqual(modeleDeLaTache('emploiDuTemps', profil), modeleDeLaTache('bulletin', profil));
+    assert.deepEqual(modeleDeLaTache('emploiDuTemps', profil), { modele: 'sonnet', effort: 'medium', secours: 'haiku' });
+  }
+});
+
 test('Modèle selon la tâche : chaque type de tâche a un Modèle de secours différent du Modèle principal', () => {
   for (const tache of TACHES) {
     for (const profil of ['haiku', 'sonnet', 'opus']) {

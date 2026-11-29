@@ -12,10 +12,14 @@ const JOUR = '2026-11-23T10:00:00.000Z';
 const LENDEMAIN = '2026-11-24T10:00:00.000Z';
 
 // Premier tour : une page avec le quiz des attendus a1 et a2. Tour « Suite du Bilan » : lesson.json reçoit les Objectifs
-// donnés par l'appli, tels quels. Le dernier prompt est gardé dans `dernier-prompt`.
+// donnés par l'appli, tels quels. Le dernier prompt d'un tour de la Leçon est gardé dans `dernier-prompt`. Les tours en
+// arrière-plan hors Leçon (Propositions de l'accueil, Variantes) ne font rien : sous charge, le tour des Propositions
+// relancé après le quiz finissait parfois après le tour « Suite du Bilan » et écrasait `dernier-prompt`.
 const SCRIPT = `
 const fs = require('node:fs');
+const path = require('node:path');
 const prompt = process.argv[2];
+if (path.basename(path.dirname(process.cwd())) !== 'lecons') process.exit(0);
 fs.writeFileSync(process.argv[3], prompt);
 fs.mkdirSync('lessons', { recursive: true });
 const suite = prompt.includes("Suite du Bilan") && /"objectifs": (\\[.*?\\])/.exec(prompt);

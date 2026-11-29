@@ -858,3 +858,11 @@ a.programme-matiere:hover, a.programme-attendu:hover { background:color-mix(in s
 .programme-attendu .station { margin-top:.1rem; }
 .programme-attendu-texte { display:flex; flex-direction:column; min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .programme-attendu-texte small { color:var(--doux); }
+/* Rubrique Programme de la Vue parent (#284) : une matière par dépliant, filet de sa couleur, rangées du Programme. */
+.programme-parent-matiere { margin-top:.6rem; padding:0 .5rem; background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:14px; }
+.programme-parent-matiere summary { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .8rem; cursor:pointer; padding:.4rem 0; }
+.programme-parent-matiere summary strong { overflow-wrap:anywhere; }
+.programme-parent-matiere[open] { padding-bottom:.8rem; }
+.programme-parent .programme-theme h5 { margin:0; }
+.programme-parent .programme-attendu-texte .actions-parent button { min-height:2.75rem; }
+.programme-parent .programme-attendu { padding:.5rem .6rem; gap:.4rem .6rem; }

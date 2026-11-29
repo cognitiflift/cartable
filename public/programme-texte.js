@@ -16,4 +16,12 @@ export const TEXTES_PROGRAMME = {
   retourMatieres: '← Mes matières',
   vuEnClasse: 'Vu en classe',
   choisis: 'Choisi pour toi',
+  // Vue parent (#284) : rubrique Programme et épingles « Choisi pour toi ».
+  epingler: '📌 Épingler',
+  retirerEpingle: 'Retirer l’épingle',
+  introParent: 'Épingle jusqu’à trois attendus par matière : ils apparaissent en tête de son Programme, sous « Choisi pour toi ». Un attendu Retenu perd son épingle.',
+  videParent: 'Pas encore de programme pour son niveau.',
 };
+
+// Nom accessible du bouton d'épingle : sans emoji, avec l'attendu qu'il touche (plusieurs boutons pareils par matière).
+export const libelleEpingle = ({ texte, epingle }) => `${epingle ? 'Retirer l’épingle' : 'Épingler'} : ${texte}`;

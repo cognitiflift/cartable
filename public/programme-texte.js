@@ -1,20 +1,17 @@
 // Textes de l'écran Programme (#280), sans DOM : partagés par l'appli et testés à part. Ni note, ni pourcentage, ni
 // comparaison : un résumé en nombres d'attendus, et l'état de chaque attendu dit en mots à côté de sa station.
 
+import { pluriel } from './vers-acquis-texte.js';
+import { nomDuJour } from './jours.js';
+
 export const LIBELLES_ETAT_ATTENDU = { 'pas-commence': 'pas commencé', 'a-confirmer': 'à confirmer', atteint: 'atteint', retenu: 'Retenu' };
 
 // « 4 sur 15 · 1 Retenu » ; rien après le total tant qu'aucun attendu n'est Retenu.
 export const texteResume = ({ total = 0, atteints = 0, retenus = 0 } = {}) =>
-  `${atteints} sur ${total}${retenus ? ` · ${retenus} Retenu${retenus > 1 ? 's' : ''}` : ''}`;
+  `${atteints} sur ${total}${retenus ? ` · ${pluriel(retenus, 'Retenu')}` : ''}`;
 
-// « vu le lundi 23/11 » pour le jour AAAA-MM-JJ d'un attendu « Vu en classe » (#283) ; midi local, à l'abri des
-// changements d'heure.
-const JOURS_SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-export function texteVuLe(jour) {
-  const d = new Date(`${jour}T12:00`);
-  const deux = (n) => String(n).padStart(2, '0');
-  return `vu le ${JOURS_SEMAINE[d.getDay()]} ${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
-}
+// « vu le lundi 23/11 » pour le jour AAAA-MM-JJ d'un attendu « Vu en classe » (#283).
+export const texteVuLe = (jour) => `vu le ${nomDuJour(jour)} ${jour.slice(8, 10)}/${jour.slice(5, 7)}`;
 
 export const TEXTES_PROGRAMME = {
   bouton: '🗺️ Mon programme',

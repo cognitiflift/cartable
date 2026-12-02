@@ -19,7 +19,7 @@ export function rendreSchema(q, { quandPrete, figure = null }) {
   const valider = validation({ quandPrete, reponse: () => (places.includes(null) ? null : [...places]), rafraichir });
   if (figure) figure.hidden = false;
   const dessin = figure ? trousDeFigure(figure) : {};
-  const sur = q.trous.map((id) => dessin[id] ?? null);
+  const emplacementsDuDessin = q.trous.map((id) => dessin[id] ?? null);
 
   const toucherEmplacement = (i) => {
     if (valider.fige) return;
@@ -27,12 +27,12 @@ export function rendreSchema(q, { quandPrete, figure = null }) {
     choisie = null;
     rafraichir();
   };
-  const cases = q.trous.map((_, i) => {
+  const boutonsEmplacements = q.trous.map((_, i) => {
     const bouton = el('button', { type: 'button', className: 'kit-trou' });
     bouton.addEventListener('click', () => toucherEmplacement(i));
     return bouton;
   });
-  sur.forEach((s, i) => {
+  emplacementsDuDessin.forEach((s, i) => {
     if (!s) return;
     s.marque.classList.add('kit-schema-vide');
     s.marque.addEventListener('click', () => toucherEmplacement(i));
@@ -51,11 +51,11 @@ export function rendreSchema(q, { quandPrete, figure = null }) {
   function rafraichir() {
     q.trous.forEach((_, i) => {
       const mot = places[i] === null ? null : mots[places[i]];
-      cases[i].textContent = `${numero(i)} ${mot ?? '…'}`;
-      cases[i].setAttribute('aria-label', `Emplacement ${i + 1} : ${mot ?? 'vide'}`);
-      cases[i].disabled = valider.fige;
-      if (sur[i]?.cible) sur[i].cible.textContent = mot ?? numero(i);
-      sur[i]?.marque.classList.toggle('kit-schema-place', mot !== null);
+      boutonsEmplacements[i].textContent = `${numero(i)} ${mot ?? '…'}`;
+      boutonsEmplacements[i].setAttribute('aria-label', `Emplacement ${i + 1} : ${mot ?? 'vide'}`);
+      boutonsEmplacements[i].disabled = valider.fige;
+      if (emplacementsDuDessin[i]?.cible) emplacementsDuDessin[i].cible.textContent = mot ?? numero(i);
+      emplacementsDuDessin[i]?.marque.classList.toggle('kit-schema-place', mot !== null);
     });
     for (const b of boutonsMots) {
       const j = Number(b.dataset.index);
@@ -69,7 +69,7 @@ export function rendreSchema(q, { quandPrete, figure = null }) {
   return {
     zone: el('div', { className: 'kit-quiz-reponses' },
       figure ? el('div', { className: 'kit-revoir' }, figure) : null,
-      el('div', { className: 'kit-schema-emplacements' }, ...cases),
+      el('div', { className: 'kit-schema-emplacements' }, ...boutonsEmplacements),
       el('div', { className: 'kit-trous-banque' }, ...boutonsMots),
       valider.bouton),
     // La figure est dans la zone : question.js ne la remontre pas derrière « Revoir ».
@@ -83,8 +83,8 @@ export function rendreSchema(q, { quandPrete, figure = null }) {
       }
       q.trous.forEach((_, i) => {
         const classe = mots[places[i]] === q.textes[i] ? 'kit-bonne' : 'kit-fausse';
-        cases[i].classList.add(classe);
-        sur[i]?.marque.classList.add(classe);
+        boutonsEmplacements[i].classList.add(classe);
+        emplacementsDuDessin[i]?.marque.classList.add(classe);
       });
     },
   };

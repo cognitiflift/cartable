@@ -8,6 +8,7 @@ import { quizDeLaPage, questionsIgnoreesDeLaPage, ajouterReponsesDuQuiz, questio
 import { questionsRepetees } from '../lib/repetees.js';
 import { corriger, lireQuiz, reponseAttendue } from '../public/kit/v1/quiz-logique.js';
 import { texteDeQuestion } from '../public/kit/v1/lecture-logique.js';
+import { textesDeTrousDeLaPage } from '../public/kit/v1/figure.js';
 
 const QUIZ = {
   objectifs: [1],
@@ -92,6 +93,8 @@ class Noeud {
   click() { if (!this.disabled) for (const f of this.ecouteurs.click ?? []) f(); }
   descendants() { return this.enfants.filter((e) => typeof e === 'object').flatMap((e) => [e, ...e.descendants()]); }
   querySelectorAll() { return this.descendants().filter((e) => e.className); }
+  cloneNode() { return this; }
+  removeAttribute() {}
   querySelector(balise) { return this.descendants().find((e) => e.tagName === balise.toUpperCase()) ?? null; }
 }
 const texteSvg = (classe, texte) => { const t = new Noeud('text'); t.className = classe; t.textContent = texte; return t; };
@@ -142,4 +145,21 @@ test('Schéma à trous : le rendu masque les textes marqués dans la copie, se r
   } finally {
     delete globalThis.document;
   }
+});
+
+test('Schéma à trous : la page et le serveur lisent les mêmes textes à retrouver (parité)', () => {
+  // Les mêmes SVG, en HTML pour le serveur (textesDeTrous) et en DOM factice pour la page (textesDeTrousDeLaPage).
+  const cas = {
+    'text marqué': { svg: '<text class="kit-place-a">cratère</text>', noeuds: () => [texteSvg('kit-place-a', 'cratère')] },
+    'g marqué': { svg: '<g class="kit-place-a"><text>chambre   magmatique </text></g>', noeuds: () => { const g = new Noeud('g'); g.className = 'kit-place-a'; g.enfants.push(texteSvg('', 'chambre   magmatique ')); return [g]; } },
+    'marque absente': { svg: '<text>cratère</text>', noeuds: () => [texteSvg('', 'cratère')] },
+    'texte vide': { svg: '<text class="kit-place-a">  </text>', noeuds: () => [texteSvg('kit-place-a', '  ')] },
+  };
+  for (const [nom, { svg, noeuds }] of Object.entries(cas)) {
+    const serveur = textesDeTrous(extraireFigure(`<figure class="kit-figure" id="f"><svg>${svg}</svg></figure>`, 'f'));
+    const figure = new Noeud('figure'); figure.className = 'kit-figure'; figure.enfants.push(...noeuds());
+    const doc = { getElementById: (id) => (id === 'f' ? figure : null) };
+    assert.deepEqual(textesDeTrousDeLaPage(doc, 'f'), serveur, nom);
+  }
+  assert.equal(textesDeTrousDeLaPage({ getElementById: () => null }, 'f'), null);
 });

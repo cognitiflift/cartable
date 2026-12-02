@@ -2,6 +2,7 @@
 // Le rendu (boutons 🔊, synthèse vocale du navigateur) est dans lecture.js.
 import { estPartiel, typeDe } from './quiz-logique.js';
 import { motsDe } from './types/trous.js';
+import { etiquettesDe } from './types/schema.js';
 import { propositionsDe } from './types/etapes.js';
 
 // L'appli transmet le réglage du Profil à la page dans son adresse : `…/0002-le-magma.html?lecture=1`.
@@ -76,6 +77,7 @@ const LECTURES = {
   qcm: (q) => [liste('Les réponses', q.reponses)],
   explication: (q) => [liste('Les réponses', q.reponses)],
   trous: (q) => [phrase(q.segments.join('…')), liste('Les mots', motsDe(q))],
+  schema: (q) => [liste('Les étiquettes', etiquettesDe(q))],
   ordre: (q) => [liste('Les éléments', q.elements)],
   associer: (q) => [liste('À gauche', q.paires.map(([g]) => g)), liste('À droite', q.paires.map(([, d]) => d))],
   classer: (q) => [liste('Les catégories', q.categories.map((c) => c.nom)), liste('Les éléments', q.categories.flatMap((c) => c.elements))],

@@ -137,19 +137,25 @@ export function libelleRevoir({ legende = '', visuel = null } = {}) {
 
 // Une question écrite par le prof : { question } validée, ou { id?, raison } si elle est ignorée. Les champs communs
 // sont validés ici, ceux propres au type par son `valider` (types/index.js).
-function examinerQuestion(q) {
+// `contexte` : { pretest, textesDeFigure } (voir lireQuiz), pour les types qui lisent la page (`resoudre`).
+function examinerQuestion(q, contexte = {}) {
   if (!q || typeof q !== 'object') return { raison: 'ce n’est pas une question' };
   const [id, enonce] = [texte(q.id, ID_MAX), texte(q.enonce)];
   if (!id) return { raison: 'identifiant manquant' };
   const type = typeDe(q);
   if (typeof type !== 'string' || !Object.hasOwn(TYPES, type)) return { id, raison: `type inconnu « ${String(type).slice(0, ID_MAX)} »` };
   if (!enonce) return { id, raison: 'énoncé manquant' };
-  const champs = TYPES[type].valider(q);
+  let champs = TYPES[type].valider(q);
   if (!champs) return { id, raison: `question « ${type} » mal formée (voir son format dans LISEZMOI.md)` };
+  const figure = figureValide(q.figure);
+  if (TYPES[type].resoudre) {
+    const r = TYPES[type].resoudre(champs, { figure, lire: contexte.textesDeFigure, pretest: contexte.pretest === true });
+    if (!r.champs) return { id, raison: r.raison };
+    champs = r.champs;
+  }
   // Un énoncé qui commence par 🚀 marque une question bonus, même sans `bonus: true` (oubli constaté du prof) : elle
   // reste hors score. Le 🚀 est retiré de l'énoncé, le Kit l'affiche lui-même.
   const fusee = ROCKET.test(enonce);
-  const figure = figureValide(q.figure);
   return {
     question: {
       id,
@@ -179,21 +185,33 @@ function limiterMinoritaires({ questions, ignorees }) {
     ignorees: [...ignorees, ...enTrop.map((q) => ({ id: q.id, raison: raison(q) }))],
   };
 }
-const trierQuiz = (brut) => limiterMinoritaires(trierQuestions(brut, examinerQuestion));
+
+// Types `unique` (un par quiz, comme le schéma à trous) : le premier du quiz est gardé, les suivants ignorés.
+function limiterUniques({ questions, ignorees }) {
+  const vus = new Set();
+  const enTrop = questions.filter((q) => TYPES[q.type].unique === true && (vus.has(q.type) || !vus.add(q.type)));
+  return {
+    questions: questions.filter((q) => !enTrop.includes(q)),
+    ignorees: [...ignorees, ...enTrop.map((q) => ({ id: q.id, raison: `un seul format « ${q.type} » par quiz : les suivants sont ignorés` }))],
+  };
+}
+const trierQuiz = (brut, contexte) => limiterMinoritaires(limiterUniques(trierQuestions(brut, (q) => examinerQuestion(q, contexte))));
 
 // Quiz utilisable : questions mal formées, d'un type inconnu, en double (même id) ou d'un type minoritaire en trop
 // écartées. null s'il ne reste aucune question comptée dans le score (hors bonus).
-export function lireQuiz(donnees) {
-  const { questions } = trierQuiz(donnees?.questions);
+// `textesDeFigure(id)` (ajout, spec #287) : ce que la page apporte aux questions qui lisent une figure (schéma à trous) :
+// { <id de trou>: texte } de la figure `id`, ou null si la page n'en a pas. Sans lui, ces questions sont ignorées.
+export function lireQuiz(donnees, { textesDeFigure } = {}) {
+  const { questions } = trierQuiz(donnees?.questions, { pretest: donnees?.pretest === true, textesDeFigure });
   if (!questions.some((q) => !q.bonus)) return null;
   return { objectifs: numeros(donnees.objectifs), ...(donnees.pretest === true && { pretest: true }), questions };
 }
 
 // Questions du quiz que le Kit n'affiche pas, à signaler au prof (spec #48) : [{ id, raison }] (ou { position, raison }
 // sans identifiant lisible), dans l'ordre du quiz. Sans quiz lisible, [{ raison }].
-export function questionsIgnorees(donnees) {
+export function questionsIgnorees(donnees, { textesDeFigure } = {}) {
   if (!Array.isArray(donnees?.questions)) return [{ raison: 'quiz sans liste "questions"' }];
-  const { questions, ignorees } = trierQuiz(donnees.questions);
+  const { questions, ignorees } = trierQuiz(donnees.questions, { pretest: donnees.pretest === true, textesDeFigure });
   return questions.some((q) => !q.bonus) ? ignorees : [...ignorees, { raison: 'aucune question comptée dans le score (hors bonus) : le quiz ne s’affiche pas' }];
 }
 

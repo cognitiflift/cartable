@@ -1,6 +1,6 @@
 # Kit de l'appli, version 1
 
-Le Kit fournit à toute nouvelle Page de leçon le **quiz** et le **style de base**. Tu n'écris jamais ton propre quiz ni ta propre feuille de style de base : tu déclares seulement les questions, en JSON. Tu peux ajouter dans la Leçon des composants propres au sujet (atelier, schéma à compléter…) et un peu de style pour eux.
+Le Kit fournit à toute nouvelle Page de leçon le **quiz** et le **style de base**. Tu n'écris jamais ton propre quiz ni ta propre feuille de style de base : tu déclares seulement les questions, en JSON. Tu peux ajouter dans la Leçon un composant propre au sujet (simulateur, atelier, schéma à manipuler…) et un peu de style pour lui, selon la section « Composant sur mesure ».
 
 ## Utilisation
 
@@ -83,7 +83,7 @@ Un seul quiz par page, dans `<script type="application/json" id="cartable-quiz">
 
 Une question mal formée, ou d'un `type` inconnu, est ignorée : le reste du quiz s'affiche, et l'appli te la signale au tour suivant avec la raison. Il faut au moins une question hors bonus. Au plus 50 questions par quiz (les suivantes sont ignorées) ; un `id` de plus de 100 caractères ou un texte de plus de 500 caractères est coupé.
 
-Ajouts compatibles de la version 1 : « Je ne sais pas » (résultat `jeNeSaisPas`), l'`image` d'une question, la `figure` d'une question, les formats de rappel actif (résultats `type`, `points` et `detail`), la lecture à voix haute et les `raisons` des réponses fausses d'un QCM. Une page écrite avant eux s'affiche et s'enregistre comme avant ; un lecteur de résultats d'avant les ignore sans erreur (`choisie` et `bonne` restent du texte). Une évolution incompatible passerait par une version 2 (ADR 0004).
+Ajouts compatibles de la version 1 : « Je ne sais pas » (résultat `jeNeSaisPas`), l'`image` d'une question, la `figure` d'une question, les formats de rappel actif (résultats `type`, `points` et `detail`, schéma à trous compris), la lecture à voix haute et les `raisons` des réponses fausses d'un QCM. Une page écrite avant eux s'affiche et s'enregistre comme avant ; un lecteur de résultats d'avant les ignore sans erreur (`choisie` et `bonne` restent du texte). Une évolution incompatible passerait par une version 2 (ADR 0004).
 
 ## Formats de rappel actif
 
@@ -108,6 +108,43 @@ Pour le vocabulaire et les définitions. L'élève complète la phrase en toucha
 
 - `texte` : la phrase, chaque mot attendu entre crochets (1 à 10 trous, un mot ou un groupe de mots court par trou, sans crochet dedans).
 - `intrus` : au moins un mot de plus (au plus 10), plausible, différent des mots attendus. La banque mélange mots attendus et intrus.
+
+### Schéma à trous : `"type": "schema"`
+
+Pour retrouver les noms d'un schéma de la page. Réservé aux schémas où **la place d'un élément renseigne** (les parties d'un volcan, d'une cellule, une carte légendée) : pas pour une liste d'éléments sans lien avec leur place (prends « associer » ou « classer »). L'élève touche une étiquette, puis un emplacement du schéma ; il y a toujours plus d'étiquettes que d'emplacements.
+
+Marque chaque texte à retrouver dans le SVG de la figure par une classe `kit-place-<identifiant du trou>`, sur le `<text>` lui-même ou sur un `<g>` qui contient un `<text>` (le texte du trou est celui de ce `<text>`) :
+
+```html
+<figure class="kit-figure" id="schema-volcan">
+  <svg viewBox="0 0 340 300" role="img" aria-label="Coupe d'un volcan">
+    <text class="kit-place-cratere" x="170" y="55" font-size="16" text-anchor="middle" fill="currentColor">cratère</text>
+    <text class="kit-place-cheminee" x="200" y="150" font-size="16" fill="currentColor">cheminée</text>
+    <text class="kit-place-chambre" x="170" y="280" font-size="16" text-anchor="middle" fill="currentColor">chambre magmatique</text>
+  </svg>
+  <figcaption>Coupe d'un volcan</figcaption>
+</figure>
+```
+
+```json
+{
+  "id": "q4",
+  "type": "schema",
+  "enonce": "Place les noms sur le schéma du volcan.",
+  "figure": "schema-volcan",
+  "trous": ["cratere", "cheminee", "chambre"],
+  "intrus": ["nuage", "racine"],
+  "explication": "Le magma monte de la chambre par la cheminée jusqu'au cratère."
+}
+```
+
+- `figure` : l'`id` d'une figure du Kit de la page, dont le schéma porte les marques. La page elle-même reste intacte : le Kit masque les textes marqués dans une copie, où chaque emplacement porte un numéro.
+- `trous` : de 2 à 6 identifiants de trou, tous différents, tous marqués dans la figure. Les textes attendus sont lus dans la figure, pas répétés dans le quiz.
+- `intrus` : au moins une étiquette de plus (au plus 10), plausible, différente des autres intrus et des textes attendus. La banque mélange textes attendus et intrus.
+- Crédit partiel : la part des emplacements bien remplis (3 sur 4 = 0,75 question). « Je ne sais pas » montre le schéma complété.
+- Au plus **un par quiz**, **jamais dans le Pré-test**, et sans Variante (les Variantes restent réservées aux QCM). Une déclaration mal formée (figure introuvable, trou inconnu, trop ou pas assez de trous, intrus absents ou identiques) est ignorée et signalée au prof au tour suivant, avec sa raison.
+- Dans la Banque de Questions et les Révisions du jour, la Question garde la copie de la figure avec ses marques : elle se retravaille sans rouvrir la page, et la copie n'exécute aucun code et ne charge rien d'externe, comme toute figure.
+- Ajout compatible de la version 1 : une page écrite avant lui s'affiche comme avant.
 
 ### Remettre dans l'ordre : `"type": "ordre"`
 
@@ -328,6 +365,73 @@ Déclare-la en données, à l'endroit où elle doit s'afficher, juste sous le ti
 
 Règles : au plus **une Prédiction par partie et deux par page** ; jamais dans le Pré-test (le Kit l'y ignore) ni dans une page Revoir. Ne la répète pas dans le quiz. Une déclaration mal formée (identifiant absent ou en double, moins de 2 ou plus de 3 réponses, `bonne` hors liste, texte vide) est ignorée : la page reste utilisable. Quand l'élève répond, le Kit envoie à l'appli `{ "type": "cartable-prediction", "page", "id", "juste" }` ; l'appli le note comme événement daté, seulement pour les indicateurs du parent (Prédictions faites et justes). La Lecture à voix haute lit la Prédiction avec son propre bouton « 🔊 Écouter », puis sa révélation une fois montrée.
 
+## Composant sur mesure
+
+Ajout compatible de la version 1 : une page sans composant sur mesure s'affiche comme avant. Quand le sujet se comprend mieux en manipulant un modèle (**méthode, phénomène, proportion, processus** : tirer au hasard, faire varier une valeur, suivre les étapes d'un mécanisme), tu peux écrire un composant interactif propre au sujet, en plus du quiz du Kit.
+
+Règles d'usage : au plus **un par page** ; jamais dans le Pré-test ni dans une page Revoir ; seulement si manipuler apprend plus que lire (pas pour décorer). Il ne compte ni dans le score, ni dans les Étoiles, ni dans la Maîtrise, et n'entre pas dans la Banque de Questions : l'élève explore sans être noté. Ne le répète pas dans le quiz.
+
+Contrat :
+
+- Range ses fichiers (un script et, au besoin, une feuille de style) dans le dossier `composants/` de la Leçon, pour qu'ils suivent la Leçon.
+- Le script est un module qui fait `export default function monter(conteneur)`, où `conteneur` est l'élément conteneur que la page lui donne : il dessine et anime tout dans ce conteneur.
+- Pas de saisie libre (ni `<input>` texte ni `<textarea>` : l'élève touche des boutons ou des curseurs), pas d'appel réseau (ni `fetch`, ni contenu ni script externe), rien d'envoyé hors de la page.
+- Couleurs et polices par les variables `--kit-*` du Kit (voir « Style de base »), jamais écrites en dur ; de vrais `<button>`, et les résultats annoncés dans un élément `aria-live`. Aucune exigence de clavier ni de lecture à voix haute au-delà de cela.
+- **Aucune vérification** : tu ne peux pas le lancer et l'appli ne le contrôle pas, ne le masque pas et ne signale aucune erreur. Écris-le simple et relis-le. Chaque composant tourne dans son propre script : une erreur ne casse ni la page ni le quiz du Kit.
+
+Exemple complet, « Les chances dans Brawl Stars » : un bouton qui ouvre 10 Prix et en affiche les résultats, pour voir qu'une chance sur dix ne garantit rien. À reprendre comme modèle.
+
+Dans la page, à l'endroit où il s'affiche (juste sous le titre <h2> de la partie qu'il illustre) :
+```html
+<link rel="stylesheet" href="composants/tirage.css">
+<div id="tirage"></div>
+<script type="module">
+  import monter from "./composants/tirage.js";
+  monter(document.getElementById("tirage"));
+</script>
+```
+Le fichier composants/tirage.js :
+```js
+// Les chances dans Brawl Stars : une chance sur dix ne garantit rien en dix Prix.
+export default function monter(conteneur) {
+  conteneur.className = "tirage";
+  conteneur.innerHTML =
+    '<p class="tirage-texte">Chaque Prix a 1 chance sur 10 de contenir un Brawler rare.</p>' +
+    '<button type="button" class="tirage-bouton">Ouvre 10 Prix</button>' +
+    '<ol class="tirage-liste" aria-live="polite"></ol>' +
+    '<p class="tirage-bilan" aria-live="polite"></p>';
+  const bouton = conteneur.querySelector(".tirage-bouton");
+  const liste = conteneur.querySelector(".tirage-liste");
+  const bilan = conteneur.querySelector(".tirage-bilan");
+  bouton.addEventListener("click", () => {
+    liste.textContent = "";
+    let rares = 0;
+    for (let i = 1; i <= 10; i++) {
+      const rare = Math.random() < 0.1;
+      if (rare) rares++;
+      const ligne = document.createElement("li");
+      ligne.textContent = "Prix " + i + " : " + (rare ? "Brawler rare !" : "rien de rare");
+      if (rare) ligne.className = "tirage-rare";
+      liste.appendChild(ligne);
+    }
+    bilan.textContent = rares === 0
+      ? "Aucun Brawler rare en 10 Prix : une chance sur dix ne garantit rien."
+      : rares + " Brawler" + (rares > 1 ? "s" : "") + " rare" + (rares > 1 ? "s" : "") + " en 10 Prix. Recommence : le nombre change à chaque fois.";
+    bouton.textContent = "Ouvre 10 autres Prix";
+  });
+}
+```
+Le fichier composants/tirage.css (variables --kit-* uniquement) :
+```css
+.tirage { background: var(--kit-carte); border: 1px solid var(--kit-bord); border-radius: 12px; padding: 1rem; font-family: var(--kit-police); color: var(--kit-texte); }
+.tirage-bouton { background: var(--kit-accent-fort); color: var(--kit-sur-accent); border: 0; border-radius: 8px; padding: 0.75rem 1.25rem; font: inherit; font-weight: 700; min-height: 44px; cursor: pointer; }
+.tirage-liste { padding-left: 1.5rem; }
+.tirage-rare { color: var(--kit-juste); font-weight: 700; }
+.tirage-bilan { color: var(--kit-doux); }
+```
+
+**Promotion au Kit.** Un composant qui a servi dans au moins deux Leçons, ou que le parent décide de promouvoir plus tôt, est promu dans le Kit : à la main, hors séance, jamais par le prof ni par l'appli. On le recopie dans le Kit avec ses tests et sa documentation, et il se déclare alors en données, comme la Prédiction. C'est un ajout compatible de la version 1 : les pages existantes ne changent pas.
+
 ## Lecture à voix haute
 
 Quand le Profil de l'élève l'active, le Kit ajoute un bouton « 🔊 Écouter la page » en haut de la page et un bouton « 🔊 Écouter » sous l'énoncé de chaque question ; chacun devient « ⏹ Arrêter » pendant la lecture. Une question est lue avec ses propositions (dans l'ordre alphabétique, jamais la réponse attendue) puis, une fois corrigée, avec sa correction, la raison de la réponse fausse choisie s'il y en a une, et son explication. Tu n'as rien à écrire : le Kit s'en charge (`lecture.js`, logique dans `lecture-logique.js`), avec la synthèse vocale du navigateur et une voix de l'appareil (française si elle existe), sans que rien ne sorte de l'appareil.
@@ -348,4 +452,4 @@ Quand le Profil de l'élève l'active, l'appli ajoute `?espacement=1` à l'adres
 
 La page prend le style de l'appli (le plan du réseau) : fond gris froid, cartes blanches, Overpass pour les titres et Atkinson Hyperlegible Next pour le texte, servies par l'appli, en clair comme en sombre. La couleur de la Catégorie est celle de la ligne de la Leçon à l'accueil. Ce changement d'apparence est entré dans la version 1 : les pages déjà écrites le prennent sans changement.
 
-Si tu ajoutes un peu de style pour un composant propre au sujet, reprends les variables du Kit au lieu d'écrire des couleurs ou des polices : `--kit-fond`, `--kit-carte`, `--kit-texte`, `--kit-doux`, `--kit-bord` ; `--kit-accent` (couleur de la Catégorie), `--kit-accent-fort` (la même, assez contrastée pour du texte ou un aplat sous `--kit-sur-accent`), `--kit-accent-doux` (sa teinte de fond) ; `--kit-juste`, `--kit-faux` et leurs fonds `--kit-juste-fond`, `--kit-faux-fond` ; `--kit-police` (texte) et `--kit-police-titre` (titres). Pas de bordure latérale pour mettre un bloc en valeur : un fond teinté et un filet complet, comme l'encart.
+Si tu ajoutes un peu de style pour un composant sur mesure, reprends les variables du Kit au lieu d'écrire des couleurs ou des polices : `--kit-fond`, `--kit-carte`, `--kit-texte`, `--kit-doux`, `--kit-bord` ; `--kit-accent` (couleur de la Catégorie), `--kit-accent-fort` (la même, assez contrastée pour du texte ou un aplat sous `--kit-sur-accent`), `--kit-accent-doux` (sa teinte de fond) ; `--kit-juste`, `--kit-faux` et leurs fonds `--kit-juste-fond`, `--kit-faux-fond` ; `--kit-police` (texte) et `--kit-police-titre` (titres). Pas de bordure latérale pour mettre un bloc en valeur : un fond teinté et un filet complet, comme l'encart.

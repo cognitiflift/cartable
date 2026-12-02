@@ -2,6 +2,7 @@
 // que la question remontre sous son énoncé, repliée derrière un bouton « 👁 Revoir… » dans le quiz de page, ou dépliée
 // d'office. Le libellé du bouton vient de libelleRevoir (quiz-logique.js), d'après descriptionFigure.
 import { el } from './dom.js';
+import { idsDeTrous } from './figure-logique.js';
 
 let copies = 0; // pour donner à chaque copie un id unique, que son bouton désigne (aria-controls)
 
@@ -41,4 +42,32 @@ export function revoirFigure(copie, { libelle, deplie = false }) {
     bouton.setAttribute('aria-expanded', String(!copie.hidden));
   });
   return el('div', { className: 'kit-revoir' }, bouton, copie);
+}
+
+// Trous d'un schéma à trous (spec #287) dans une figure copiée : { <id de trou>: { marque, cible } } ; `marque` est
+// l'élément qui porte `kit-place-<id>`, `cible` le <text> dont le texte se masque (la marque elle-même, ou le premier
+// <text> qu'elle contient ; null s'il n'y en a pas).
+export function trousDeFigure(figure) {
+  const trous = {};
+  for (const marque of figure?.querySelectorAll('[class]') ?? []) {
+    for (const id of idsDeTrous(marque.getAttribute('class'))) {
+      if (id in trous) continue;
+      const cible = ['text', 'tspan'].includes(marque.tagName.toLowerCase()) ? marque : marque.querySelector('text');
+      trous[id] = { marque, cible };
+    }
+  }
+  return trous;
+}
+
+// Textes à retrouver de la figure `id` de la page `doc` : { <id de trou>: texte }, ou null sans cette figure du Kit.
+// Même résultat que textesDeTrous (figure-logique.js) sur la copie sûre : c'est ce que lit le serveur.
+export function textesDeTrousDeLaPage(doc, id) {
+  const copie = copieDeFigure(doc, id);
+  if (!copie) return null;
+  const textes = {};
+  for (const [trou, { cible }] of Object.entries(trousDeFigure(copie))) {
+    const t = cible?.textContent.replace(/\s+/g, ' ').trim();
+    if (t) textes[trou] = t;
+  }
+  return textes;
 }

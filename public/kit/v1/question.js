@@ -46,6 +46,7 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
   // la Confiance : chaque nouveau choix remplace le précédent. Les autres sont figés dès la réponse donnée.
   const modifiable = () => typeof rendu.annulerChoix === 'function';
   const rendu = (RENDUS[typeDe(q)] ?? RENDUS.qcm)(q, {
+    figure,
     quandPrete: (r) => {
       if (corrigee) return;
       reponse = r;
@@ -98,8 +99,9 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
     corrigerQuestion();
   });
   if (!souvenirDeclare) rendu.zone.append(neSaisPas);
-  const revoir = figure && revoirFigure(figure, { libelle: libelleRevoir(descriptionFigure(figure)), deplie: figureDepliee });
-  const image = !revoir && q.image && el('img', { className: 'kit-quiz-image', src: q.image.src, alt: q.image.alt });
+  const integree = figure && rendu.figureIntegree;
+  const revoir = figure && !integree && revoirFigure(figure, { libelle: libelleRevoir(descriptionFigure(figure)), deplie: figureDepliee });
+  const image = !revoir && !integree && q.image && el('img', { className: 'kit-quiz-image', src: q.image.src, alt: q.image.alt });
   if (image) image.addEventListener('error', () => image.remove(), { once: true });
   return el('fieldset', { className: `kit-quiz-question kit-quiz-${typeDe(q)}${q.bonus ? ' kit-bonus' : ''}` },
     el('legend', {}, legende, q.enonce),

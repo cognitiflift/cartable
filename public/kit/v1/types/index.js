@@ -14,10 +14,16 @@
 //   lireDetail?(brut) → `detail` validé (reçu par l'appli dans un résultat), ou null pour l'écarter.
 //   minoritaire?: true → sans bonne réponse vérifiable : ses questions restent moins nombreuses que les autres questions
 //                   comptées dans le score (celles en trop sont ignorées, voir lireQuiz).
+//   resoudre?(champs, { figure, lire, pretest }) → { champs } complétés d'après la page (`lire(idDeFigure)` : ce que la figure
+//                   apporte, ou null si elle est introuvable ; `pretest` : le quiz est un Pré-test), ou { raison } : la
+//                   question est alors ignorée avec cette raison. Absent : rien à lire dans la page. Le schéma à trous y lit
+//                   les textes à retrouver dans sa figure.
+//   unique?: true → au plus une question de ce type par quiz : les suivantes sont ignorées (voir lireQuiz).
 //   souvenirDeclare?: true → l'Élève dit lui-même s'il avait la réponse : ni Confiance ni « Je ne sais pas ».
 // La réponse de l'Élève (`choix` de messageScore, `choisie` d'une Révision du jour) est propre au type, en JSON.
 import { qcm } from './qcm.js';
 import { trous } from './trous.js';
+import { schema } from './schema.js';
 import { ordre } from './ordre.js';
 import { associer } from './associer.js';
 import { classer } from './classer.js';
@@ -28,6 +34,7 @@ import { explication } from './explication.js';
 export const TYPES = {
   qcm,
   trous,
+  schema,
   ordre,
   associer,
   classer,

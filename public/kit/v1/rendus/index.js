@@ -1,9 +1,11 @@
 // Kit v1 — registre des rendus par type de question (spec #48), pendant DOM de ../types/index.js. Chaque rendu vit
 // dans son propre fichier de ce dossier.
 //
-// Un rendu est une fonction (question validée, { quandPrete }) → { zone, figer(), montrerCorrection(correction) } :
+// Un rendu est une fonction (question validée, { quandPrete, figure }) → { zone, figer(), montrerCorrection(correction), figureIntegree? } :
 //   zone : l'élément où l'Élève répond (question.js y ajoute « Je ne sais pas » à la fin, sauf pour un type
 //     `souvenirDeclare`, qui n'a pas non plus de Confiance : il est corrigé dès sa réponse) ;
+//   figure : la copie de la figure que désigne la question, ou null (un rendu qui la travaille, comme le schéma à trous, la
+//     range dans sa zone et le dit par `figureIntegree: true` : question.js ne la remontre alors pas derrière « Revoir ») ;
 //   quandPrete(reponse) : à appeler quand l'Élève a donné sa réponse (propre au type, celle que corriger reçoit) ;
 //     question.js demande alors la Confiance (et fige la question, sauf pour un rendu qui a annulerChoix) ;
 //   figer() : plus aucune modification possible (après la réponse ou « Je ne sais pas ») ;
@@ -18,6 +20,7 @@
 // Tout se fait avec des boutons : au toucher et au clavier, sans saisie de texte (ADR 0002).
 import { rendreQcm } from './qcm.js';
 import { rendreTrous } from './trous.js';
+import { rendreSchema } from './schema.js';
 import { rendreOrdre } from './ordre.js';
 import { rendreAssocier } from './associer.js';
 import { rendreClasser } from './classer.js';
@@ -28,6 +31,7 @@ import { rendreExplication } from './explication.js';
 export const RENDUS = {
   qcm: rendreQcm,
   trous: rendreTrous,
+  schema: rendreSchema,
   ordre: rendreOrdre,
   associer: rendreAssocier,
   classer: rendreClasser,

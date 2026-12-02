@@ -7,7 +7,7 @@ import { lireQuiz, messageScore, inviterADeviner } from './quiz-logique.js';
 import { el, rendreQuestion } from './question.js';
 import { lectureActivee } from './lecture-logique.js';
 import { ajouterLecturePage } from './lecture.js';
-import { copieDeFigure } from './figure.js';
+import { copieDeFigure, textesDeTrousDeLaPage } from './figure.js';
 import { appliquerEspacement } from './espacement.js';
 import { montrerPredictions } from './prediction.js';
 
@@ -20,7 +20,7 @@ function demarrer() {
   let quiz = null;
   if (source) {
     try {
-      quiz = lireQuiz(JSON.parse(source.textContent));
+      quiz = lireQuiz(JSON.parse(source.textContent), { textesDeFigure: (id) => textesDeTrousDeLaPage(document, id) });
     } catch (e) {
       console.error('Kit : quiz illisible', e);
     }

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, consigneQuestionsFragiles } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, consigneQuestionsFragiles, EXEMPLE_COMPOSANT } from '../lib/agent.js';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const profil = { pseudo: 'Zoé', age: 11, niveau: 'Primaire 6' };
@@ -367,6 +368,42 @@ test('Préambule de relais : après un Pré-test, ses résultats par question et
 });
 
 // « Remettre dans l'ordre » (#130) : réservé aux suites à un seul ordre juste, une fois par quiz au plus, hors Pré-test.
+test('consignes : composant sur mesure (contrat, règles d\'usage, exemple complet), et la documentation du Kit dit la même chose', () => {
+  const consignes = consignesLecon(profil);
+  const debut = consignes.indexOf('\nComposant sur mesure (facultatif)');
+  assert.ok(debut >= 0, 'rubrique absente');
+  // La rubrique contient son exemple sur plusieurs lignes : elle va jusqu'à la consigne suivante.
+  const rubrique = consignes.slice(debut, consignes.indexOf('\nEn mathématiques', debut));
+  // Où il vit et comment la page le charge.
+  assert.match(rubrique, /composants\//);
+  assert.match(rubrique, /<script type="module">/);
+  // Contrat de module : un conteneur reçu, ni saisie libre, ni réseau, jetons du Kit.
+  assert.match(rubrique, /export default function/);
+  assert.match(rubrique, /élément conteneur/);
+  assert.match(rubrique, /saisie libre/);
+  assert.match(rubrique, /réseau/);
+  assert.match(rubrique, /--kit-/);
+  // Règles d'usage.
+  assert.match(rubrique, /au plus un par page/);
+  assert.match(rubrique, /jamais dans le Pré-test ni dans une page Revoir/);
+  assert.match(rubrique, /méthode, phénomène, proportion, processus/);
+  assert.match(rubrique, /ni dans le score, ni dans les Étoiles, ni dans la Maîtrise/);
+  assert.match(rubrique, /Aucune vérification/);
+  // Exemple complet : le tirage au sort « ouvre 10 Prix ».
+  assert.ok(rubrique.includes(EXEMPLE_COMPOSANT), 'exemple absent de la consigne');
+  assert.match(EXEMPLE_COMPOSANT, /Ouvre 10 Prix/);
+  assert.match(EXEMPLE_COMPOSANT, /aria-live/);
+  assert.doesNotMatch(EXEMPLE_COMPOSANT, /#[0-9a-fA-F]{3,8}\b|fetch\(|<input|<textarea/);
+  // La fin de la consigne du Kit renvoie à la rubrique au lieu d'autoriser sans cadre.
+  assert.match(consignes, /rubrique « Composant sur mesure \(facultatif\) »/);
+  // La documentation du Kit porte la même section et le même exemple.
+  const doc = fs.readFileSync(path.join(DOSSIER_KIT, 'v1', 'LISEZMOI.md'), 'utf8');
+  assert.match(doc, /^## Composant sur mesure$/m);
+  assert.ok(doc.includes(EXEMPLE_COMPOSANT), 'exemple absent de la documentation du Kit');
+  assert.match(doc, /au plus \*\*un par page\*\*/);
+  assert.match(doc, /promu/i);
+});
+
 test('consignes : « ordre » réservé aux suites à un seul ordre juste, au plus une fois par quiz, et pas en tête des formats', () => {
   const rappel = consignesLecon(profil).split('\n').find((l) => l.startsWith('Rappel actif'));
   assert.ok(rappel.includes(FORMATS_RAPPEL_ACTIF.join(' ; ')), rappel);

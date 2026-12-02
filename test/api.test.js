@@ -5111,16 +5111,37 @@ test('Objectif du jour : son Étoile s\'ajoute à celle de la Révision du jour 
   await appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants: gestesToutesLesMinutes('2026-11-03T10:00:00.000Z', 10) }, le(LENDEMAIN));
   const etoiles = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles;
   const avant = await etoiles();
-  await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN);
+  // Révision de Leçon ou série en cours : l'Objectif atteint rapporte son Étoile dès la réponse, une seule fois.
+  const reponse = (await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN)).data;
+  assert.equal(reponse.recompenses.objectifDuJour, true);
   const fin = (await terminerRevision(slug, LENDEMAIN)).data;
   assert.equal(fin.recompenses.etoile, true);
-  assert.equal(fin.recompenses.objectifDuJour, true);
+  assert.equal(fin.recompenses.objectifDuJour, undefined);
   assert.equal(await etoiles(), avant + 2);
   // Le même jour, une autre série : ni l'une ni l'autre Étoile.
   await repondreRevision(slug, lecon, 'q2', 1, '2026-11-03T16:00:00.000Z');
   const encore = (await terminerRevision(slug, '2026-11-03T16:00:00.000Z')).data;
   assert.equal(encore.recompenses.etoile, false);
   assert.equal(encore.recompenses.objectifDuJour, undefined);
+});
+
+test('Révision : une Étoile toutes les 5 bonnes réponses, en plus de celle de la série terminée, sans rétroactivité ni doublon', async () => {
+  const { slug, lecons: [lecon] } = await eleveRevisions('Cinq-Bonnes', 1);
+  await appel(`/api/eleves/${slug}`, 'PUT', { objectifMode: 'minutes', objectifMinutes: 30 }); // l'Objectif du jour reste hors jeu
+  const etoiles = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles;
+  const avant = await etoiles();
+  const gagnees = [];
+  // Une fausse (ne compte pas), puis 5 justes : l'Étoile arrive à la 5e juste, pas avant.
+  assert.equal((await repondreRevision(slug, lecon, 'q1', 1, LENDEMAIN)).data.recompenses, undefined);
+  for (let i = 1; i <= 5; i++) gagnees.push((await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN)).data.recompenses?.etoileBonnes === true);
+  assert.deepEqual(gagnees, [false, false, false, false, true]);
+  assert.equal(await etoiles(), avant + 1);
+  // Les 5 suivantes en donnent une autre ; les événements notent chaque total une fois.
+  for (let i = 1; i <= 5; i++) await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN);
+  assert.deepEqual((await evenementsDe(slug)).filter((e) => e.type === 'cinq-bonnes').map((e) => e.total), [5, 10]);
+  // L'Étoile de la série terminée s'ajoute.
+  assert.equal((await terminerRevision(slug, LENDEMAIN)).data.recompenses.etoile, true);
+  assert.equal(await etoiles(), avant + 3);
 });
 
 // Bulletin (#244) : dépôt, relevé en arrière-plan (tâche « bulletin », Coût compté), relecture, historique et Matières à soutenir.

@@ -33,7 +33,7 @@ import { lireCalques } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
-import { totauxRecompenses, etoileObjectifARecevoir } from './lib/recompenses.js';
+import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
@@ -1143,6 +1143,28 @@ async function nouvelleDepuisProposition(slug, titre, brut, maintenant) {
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: proposition.titre, premier: true, maintenant });
 }
 
+// Récompenses d'une réponse en révision, Révision du jour ou Révision de Leçon : une Étoile toutes les 5 bonnes réponses
+// (événement `cinq-bonnes`), et l'Étoile de l'Objectif du jour s'il vient d'être atteint (une par jour, comme à la fin
+// d'une page ou d'une série). Renvoie null sans nouveauté : { etoileBonnes?, objectifDuJour?, paliers?, annonce?,
+// nouvellesCartesLigne? }.
+async function recompensesDeReponseDeRevision(slug, maintenant, juste) {
+  let etoileBonnes = false;
+  if (juste === true) {
+    const [lecons, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug)]);
+    const total = totalCinqBonnesARecevoir(lecons, evenements);
+    if (total !== null) {
+      await noterEvenement(slug, { type: 'cinq-bonnes', date: new Date(maintenant).toISOString(), total });
+      etoileBonnes = true;
+    }
+  }
+  const objectifDuJour = await noterObjectifDuJour(slug, maintenant);
+  if (!etoileBonnes && !objectifDuJour) return null;
+  const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+  const paliers = nouveauxBadges.map(({ id, palier, jour }) => ({ id, palier, jour }));
+  const annonce = phraseBadges(nouveauxBadges);
+  return { ...(etoileBonnes && { etoileBonnes }), ...(objectifDuJour && { objectifDuJour }), ...(paliers.length && { paliers }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) };
+}
+
 // Révision du jour menée jusqu'au bout (#94) : enregistre l'événement daté et renvoie les récompenses nouvelles
 // (`etoile` : la première de la journée rapporte une Étoile ; `paliers` : Paliers de Badge nouveaux) et le nombre
 // d'Étoiles de Révision du jour de l'Élève. Le serveur ne sait pas quelle série a été servie : il faut au moins une
@@ -1209,7 +1231,8 @@ async function api(req, res, segments) {
       const reponse = await store.repondreEnRevision(slug, corps, { maintenant });
       await noterEvenement(slug, { type: 'revision', date: new Date(maintenant).toISOString(), lecon: corps.lecon, juste: reponse.juste });
       varierQuestions(slug, corps.lecon);
-      return json(res, 200, reponse);
+      const recompenses = await recompensesDeReponseDeRevision(slug, maintenant, reponse.juste);
+      return json(res, 200, { ...reponse, ...(recompenses && { recompenses }) });
     }
   } else if (r2 === 'signalements' && !id) {
     // Signaler une Question (#146), en quiz de page ou en Révision du jour : une raison de la liste fermée du Kit, jamais

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recompensesDeLEleve, totauxRecompenses, etoileObjectifARecevoir } from '../lib/recompenses.js';
+import { recompensesDeLEleve, totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir } from '../lib/recompenses.js';
 
 // Dates en heure locale : les jours de l'Élève sont ceux de sa machine (voir lib/jour.js).
 const a = (jour, heure = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, heure).getTime(); };
@@ -42,4 +42,15 @@ test('Étoile de l\'Objectif du jour (#243) : une au plus par jour, en plus de c
   assert.deepEqual(recompensesDeLEleve(contexte).etoiles, ['2026-11-02', '2026-11-02', '2026-11-03']);
   assert.equal(etoileObjectifARecevoir(evenements, a('2026-11-03', 20)), false);
   assert.equal(etoileObjectifARecevoir(evenements, a('2026-11-04', 9)), true);
+});
+
+test('Étoile des 5 bonnes réponses en révision : une par événement `cinq-bonnes`, due au multiple de 5 pas encore noté', () => {
+  const juste = (juste) => ({ date: iso('2026-11-03', 10), juste, origine: 'revision' });
+  const lecons = [{ questions: [{ journal: [juste(true), juste(true), juste(false)] }] }, { questions: [{ journal: [juste(true), juste(true)] }] }];
+  assert.equal(totalCinqBonnesARecevoir(lecons, []), null, '4 bonnes réponses : pas encore');
+  const cinq = [{ questions: [{ journal: [juste(true), juste(true), juste(true), juste(true), juste(true), juste(false)] }] }];
+  assert.equal(totalCinqBonnesARecevoir(cinq, []), 5);
+  assert.equal(totalCinqBonnesARecevoir(cinq, [{ type: 'cinq-bonnes', date: iso('2026-11-03', 10), total: 5 }]), null, 'déjà notée');
+  const evenements = [{ type: 'cinq-bonnes', date: iso('2026-11-03', 10), total: 5 }, { type: 'cinq-bonnes', date: iso('2026-11-03', 10), total: 5 }, { type: 'cinq-bonnes', date: iso('2026-11-04', 9), total: 10 }];
+  assert.deepEqual(recompensesDeLEleve({ lecons: [], evenements, maintenant: a('2026-11-04') }).etoiles, ['2026-11-03', '2026-11-04']);
 });

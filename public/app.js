@@ -1772,7 +1772,8 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
   const annonces = (recompenses) => [
     ...[
       recompenses?.etoile && '⭐ Nouvelle Étoile : Révision du jour terminée !',
-      recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // seulement en fin de série (#243)
+      recompenses?.etoileBonnes && '⭐ Nouvelle Étoile : 5 bonnes réponses en révision !',
+      recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // en fin de série ou dès la réponse qui l'atteint (#243)
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
@@ -1824,8 +1825,10 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
           signaler: (raison) => api(`eleves/${profil.slug}/signalements`, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, raison } }),
           quandCorrigee: async ({ choisie, sur }) => {
             try {
-              await api(url, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, choisie, sur, variante: q.variante } });
+              const { recompenses: gagnees } = await api(url, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, choisie, sur, variante: q.variante } });
               repondues++;
+              // Étoile des 5 bonnes réponses, Objectif du jour atteint : annoncés tout de suite, sous la correction.
+              ensuite.before(...annonces(gagnees));
               ensuite.hidden = false;
             } catch (e) { erreur.textContent = e.message; }
           },

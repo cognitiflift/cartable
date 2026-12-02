@@ -419,6 +419,19 @@ test('consignes : « ordre » réservé aux suites à un seul ordre juste, au pl
   assert.match(ordre, /pas les mêmes éléments qu'une question "ordre" d'une page précédente/);
 });
 
+// « Schéma à trous » (#287) : réservé aux schémas où la place d'un élément renseigne, un par quiz au plus, hors Pré-test.
+test('consignes : « schema » réservé aux schémas où la place renseigne, avec le marquage dans le SVG, au plus un, pas au Pré-test', () => {
+  const rappel = consignesLecon(profil).split('\n').find((l) => l.startsWith('Rappel actif'));
+  const schema = FORMATS_RAPPEL_ACTIF.find((f) => f.startsWith('"schema"'));
+  assert.ok(schema && rappel.includes(schema), FORMATS_RAPPEL_ACTIF.join('\n'));
+  assert.match(schema, /la place d'un élément renseigne/);
+  assert.match(schema, /jamais pour une liste d'éléments sans lien avec leur place/);
+  assert.match(schema, /class="kit-place-<identifiant du trou>"/);
+  assert.match(schema, /2 à 6 identifiants de trou[^;]*1 à 10/);
+  assert.match(schema, /Au plus un par quiz, jamais dans le Pré-test/);
+  assert.doesNotMatch(schema, /;/);
+});
+
 test('consigne du premier tour : pas de question « ordre » dans le Pré-test, plutôt un QCM ou « classer »', () => {
   for (const mode of ['libre', 'revision']) assert.match(consignePremierTour(mode), /pas de question "ordre" dans le Pré-test[^.]*QCM ou "classer"/i);
 });

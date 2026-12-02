@@ -150,6 +150,14 @@
 .kit-trous-banque { display: flex; flex-wrap: wrap; gap: .5rem; }
 .kit-quiz-reponse.kit-mot:disabled { opacity: .45; }
 
+/* Schéma à trous : la figure dont les textes marqués sont des emplacements, leur liste, puis la banque d'étiquettes. */
+.kit-schema-emplacements { display: flex; flex-wrap: wrap; gap: .5rem; }
+.kit-schema-vide { cursor: pointer; }
+.kit-schema-vide, .kit-schema-vide text { fill: var(--kit-accent); font-weight: 700; }
+.kit-schema-vide.kit-schema-place, .kit-schema-vide.kit-schema-place text { fill: var(--kit-texte); }
+.kit-schema-vide.kit-bonne, .kit-schema-vide.kit-bonne text { fill: var(--kit-juste); }
+.kit-schema-vide.kit-fausse, .kit-schema-vide.kit-fausse text { fill: var(--kit-faux); }
+
 /* Remettre dans l'ordre : une liste d'éléments, chacun avec ses flèches. */
 .kit-ordre { list-style: decimal; margin: 0; padding-left: 1.6rem; display: flex; flex-direction: column; gap: .5rem; }
 .kit-ordre-element { display: flex; gap: .4rem; align-items: center; }

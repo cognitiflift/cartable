@@ -233,6 +233,31 @@ export function figuresLuesDuKit(html) {
   return typeof html === 'string' ? [...figuresBrutes(html, () => true)] : [];
 }
 
+// Trous d'un schéma à trous (spec #287) : un texte du SVG se marque par `class="kit-place-<id du trou>"`, sur le <text>
+// lui-même ou sur un <g> qui contient un <text> (le premier est le texte du trou). La classe passe la liste blanche.
+export const CLASSE_TROU_RE = /^kit-place-([A-Za-z][\w-]*)$/;
+export const idsDeTrous = (classes) => String(classes ?? '').split(/\s+/).map((c) => CLASSE_TROU_RE.exec(c)?.[1]).filter(Boolean);
+const texteDe = (n) => (typeof n === 'string' ? n : (n?.enfants ?? []).map(texteDe).join(''));
+const premierTexte = (n) => (typeof n !== 'object' || !n ? null
+  : ['text', 'tspan'].includes(n.balise) ? n : (n.enfants ?? []).map(premierTexte).find(Boolean) ?? null);
+
+// Textes à retrouver d'une copie de figure (arbre d'extraireFigure) : { <id de trou>: texte }, blancs resserrés ; {}
+// sans trou ; un trou sans texte n'y figure pas. null si `copie` n'est pas une figure.
+export function textesDeTrous(copie) {
+  if (!copie || typeof copie !== 'object') return null;
+  const textes = {};
+  const parcourir = (n) => {
+    if (!n || typeof n !== 'object') return;
+    for (const id of idsDeTrous(n.attributs?.class)) {
+      const t = texteDe(premierTexte(n)).replace(/\s+/g, ' ').trim();
+      if (t && !(id in textes)) textes[id] = t;
+    }
+    (n.enfants ?? []).forEach(parcourir);
+  };
+  parcourir(copie);
+  return textes;
+}
+
 // Adresse sous laquelle l'appli sert l'image rapatriée `src` (`../images/<fichier>`) de la Leçon `lecon` de l'Élève
 // `eleve` (server.js) ; acceptée par la liste blanche (IMAGE_SERVIE_RE).
 export const adresseDImageServie = (eleve, lecon, src) =>

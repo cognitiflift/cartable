@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lireQuiz, libelleRevoir, corriger, messageScore, melanger, lireResultats, questionsIgnorees, reponseAttendue, JE_NE_SAIS_PAS, RAISONS_SIGNALEMENT, raisonSignalement, MESSAGE_SIGNALEMENT, inviterADeviner, INVITATION_A_DEVINER } from '../public/kit/v1/quiz-logique.js';
 import fs from 'node:fs/promises';
+import { extraireFigure, textesDeTrous } from '../public/kit/v1/figure-logique.js';
 
 const quiz = {
   objectifs: [1],
@@ -163,6 +164,93 @@ test('Kit : le bouton « Revoir » dit ce qu’on revoit quand la figure le lais
     [{}, '👁 Revoir'],
   ];
   for (const [figure, attendu] of cas) assert.equal(libelleRevoir(figure), attendu, JSON.stringify(figure));
+});
+
+// Schéma à trous (spec #287, lot A) : les textes à retrouver sont marqués dans le SVG de la figure de la page.
+const PAGE_SCHEMA = `<figure class="kit-figure" id="volcan"><svg viewBox="0 0 100 50">
+  <text class="kit-place-cratere" x="50" y="5">cratère</text>
+  <g class="kit-place-cheminee"><rect x="1" y="1" width="5" height="5"/><text x="40" y="25">  cheminée
+  </text></g>
+  <text class="kit-place-chambre" x="50" y="45">chambre magmatique</text><text class="kit-place-lave" x="9" y="9">lave</text><text x="1" y="49">sans marque</text>
+</svg><figcaption>Schéma d'un volcan</figcaption></figure>`;
+const textesDeFigure = (id) => textesDeTrous(extraireFigure(PAGE_SCHEMA, id));
+const schema = {
+  id: 's1', type: 'schema', enonce: 'Place les noms sur le schéma du volcan.', figure: 'volcan',
+  trous: ['cratere', 'cheminee', 'chambre'], intrus: ['nuage', 'racine'], explication: 'Le magma monte de la chambre au cratère.',
+};
+const lireSchema = (q = schema, donnees = {}) => lireQuiz({ objectifs: [1], questions: [quiz.questions[0], q], ...donnees }, { textesDeFigure });
+
+test('Kit : un schéma à trous lit ses textes dans la figure de la page ; il a plus d’étiquettes que de trous', () => {
+  const q = lireSchema().questions[1];
+  assert.equal(q.type, 'schema');
+  assert.equal(q.figure, 'volcan');
+  assert.deepEqual(q.trous, ['cratere', 'cheminee', 'chambre']);
+  assert.deepEqual(q.textes, ['cratère', 'cheminée', 'chambre magmatique']); // blancs resserrés, <g> lu par son <text>
+  assert.deepEqual(q.intrus, ['nuage', 'racine']);
+});
+
+test('Kit : un schéma à trous mal formé est ignoré, avec sa raison', () => {
+  const cas = [
+    [{ ...schema, trous: ['cratere'] }, /mal formée/], // moins de 2 trous
+    [{ ...schema, trous: ['cratere', 'cheminee', 'chambre', 'a', 'b', 'c', 'd'] }, /mal formée/], // plus de 6
+    [{ ...schema, trous: ['cratere', 'cratere'] }, /mal formée/],
+    [{ ...schema, intrus: [] }, /mal formée/], // on trouverait par élimination
+    [{ ...schema, intrus: undefined }, /mal formée/],
+    [{ ...schema, intrus: ['nuage', 'nuage'] }, /mal formée/],
+    [{ ...schema, intrus: Array.from({ length: 11 }, (_, i) => `i${i}`) }, /mal formée/],
+    [{ ...schema, intrus: ['cratère'] }, /intrus est identique/],
+    [{ ...schema, trous: ['cratere', 'inconnu'] }, /trou « inconnu » absent/],
+    [{ ...schema, figure: 'absente' }, /figure « absente » introuvable/],
+    [{ ...schema, figure: undefined }, /mal formée/],
+  ];
+  for (const [q, raison] of cas) {
+    const donnees = { objectifs: [1], questions: [quiz.questions[0], q] };
+    assert.equal(lireQuiz(donnees, { textesDeFigure }).questions.length, 1, JSON.stringify(q));
+    assert.match(questionsIgnorees(donnees, { textesDeFigure })[0].raison, raison, JSON.stringify(q));
+  }
+  // Sans la page, un schéma ne peut pas être lu.
+  assert.equal(lireQuiz({ questions: [quiz.questions[0], schema] }).questions.length, 1);
+});
+
+test('Kit : le schéma à trous est refusé dans le Pré-test et limité à un par quiz', () => {
+  const pretest = { pretest: true, questions: [quiz.questions[0], schema] };
+  assert.equal(lireQuiz(pretest, { textesDeFigure }).questions.length, 1);
+  assert.match(questionsIgnorees(pretest, { textesDeFigure })[0].raison, /Pré-test/);
+  const deux = { questions: [quiz.questions[0], schema, { ...schema, id: 's2' }] };
+  assert.deepEqual(lireQuiz(deux, { textesDeFigure }).questions.map((q) => q.id), ['q1', 's1']);
+  assert.match(questionsIgnorees(deux, { textesDeFigure })[0].raison, /un seul format « schema »/);
+});
+
+test('Kit : corriger un schéma à trous donne juste, faux ou un crédit partiel (2 sur 3, 3 sur 4)', () => {
+  const q = lireSchema({ ...schema, trous: ['cratere', 'cheminee', 'chambre'] }).questions[1];
+  // Étiquettes avant mélange : les textes dans l'ordre des trous, puis les intrus.
+  const juste = corriger(q, [0, 1, 2]);
+  assert.equal(juste.juste, true);
+  assert.equal(juste.bonne, '1 : cratère · 2 : cheminée · 3 : chambre magmatique');
+  assert.deepEqual(juste.detail, { places: ['cratère', 'cheminée', 'chambre magmatique'] });
+  const partiel = corriger(q, [0, 1, 3]);
+  assert.equal(partiel.juste, false);
+  assert.equal(partiel.points, 2 / 3);
+  assert.equal(partiel.choisie, '1 : cratère · 2 : cheminée · 3 : nuage');
+  assert.equal(corriger(q, [3, 4, 0]).points, 0);
+  for (const r of [[0, 0, 1], [0, 1, 9], [0, 1], 'x', null]) assert.equal(corriger(q, r).choisie, null, JSON.stringify(r));
+  assert.deepEqual(reponseAttendue(q), [0, 1, 2]);
+  // 3 trous sur 4 justes : 0,75.
+  const quatre = lireSchema({ ...schema, trous: ['cratere', 'cheminee', 'chambre', 'lave'] }).questions[1];
+  assert.equal(corriger(quatre, [0, 1, 2, 3]).juste, true);
+  assert.equal(corriger(quatre, [0, 1, 2, 4]).points, 0.75);
+});
+
+test('Kit : le résultat d’un schéma à trous porte son type, ses points et ses places', () => {
+  const q = lireSchema().questions[1];
+  const message = messageScore(lireSchema(), { q1: 0, s1: [0, 1, 3] }, 'p.html');
+  const r = message.questions.find((x) => x.id === 's1');
+  assert.equal(r.type, 'schema');
+  assert.equal(r.points, 2 / 3);
+  assert.deepEqual(r.detail, { places: ['cratère', 'cheminée', 'nuage'] });
+  const [lu] = lireResultats([r]);
+  assert.deepEqual(lu.detail, { places: ['cratère', 'cheminée', 'nuage'] });
+  assert.equal(q.type, 'schema');
 });
 
 // Formats de rappel actif (spec #48, ticket #70) : texte à trous avec banque de mots, remettre dans l'ordre.

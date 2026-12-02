@@ -83,7 +83,7 @@ Un seul quiz par page, dans `<script type="application/json" id="cartable-quiz">
 
 Une question mal formée, ou d'un `type` inconnu, est ignorée : le reste du quiz s'affiche, et l'appli te la signale au tour suivant avec la raison. Il faut au moins une question hors bonus. Au plus 50 questions par quiz (les suivantes sont ignorées) ; un `id` de plus de 100 caractères ou un texte de plus de 500 caractères est coupé.
 
-Ajouts compatibles de la version 1 : « Je ne sais pas » (résultat `jeNeSaisPas`), l'`image` d'une question, la `figure` d'une question, les formats de rappel actif (résultats `type`, `points` et `detail`), la lecture à voix haute et les `raisons` des réponses fausses d'un QCM. Une page écrite avant eux s'affiche et s'enregistre comme avant ; un lecteur de résultats d'avant les ignore sans erreur (`choisie` et `bonne` restent du texte). Une évolution incompatible passerait par une version 2 (ADR 0004).
+Ajouts compatibles de la version 1 : « Je ne sais pas » (résultat `jeNeSaisPas`), l'`image` d'une question, la `figure` d'une question, les formats de rappel actif (résultats `type`, `points` et `detail`, schéma à trous compris), la lecture à voix haute et les `raisons` des réponses fausses d'un QCM. Une page écrite avant eux s'affiche et s'enregistre comme avant ; un lecteur de résultats d'avant les ignore sans erreur (`choisie` et `bonne` restent du texte). Une évolution incompatible passerait par une version 2 (ADR 0004).
 
 ## Formats de rappel actif
 
@@ -108,6 +108,43 @@ Pour le vocabulaire et les définitions. L'élève complète la phrase en toucha
 
 - `texte` : la phrase, chaque mot attendu entre crochets (1 à 10 trous, un mot ou un groupe de mots court par trou, sans crochet dedans).
 - `intrus` : au moins un mot de plus (au plus 10), plausible, différent des mots attendus. La banque mélange mots attendus et intrus.
+
+### Schéma à trous : `"type": "schema"`
+
+Pour retrouver les noms d'un schéma de la page. Réservé aux schémas où **la place d'un élément renseigne** (les parties d'un volcan, d'une cellule, une carte légendée) : pas pour une liste d'éléments sans lien avec leur place (prends « associer » ou « classer »). L'élève touche une étiquette, puis un emplacement du schéma ; il y a toujours plus d'étiquettes que d'emplacements.
+
+Marque chaque texte à retrouver dans le SVG de la figure par une classe `kit-place-<identifiant du trou>`, sur le `<text>` lui-même ou sur un `<g>` qui contient un `<text>` (le texte du trou est celui de ce `<text>`) :
+
+```html
+<figure class="kit-figure" id="schema-volcan">
+  <svg viewBox="0 0 340 300" role="img" aria-label="Coupe d'un volcan">
+    <text class="kit-place-cratere" x="170" y="55" font-size="16" text-anchor="middle" fill="currentColor">cratère</text>
+    <text class="kit-place-cheminee" x="200" y="150" font-size="16" fill="currentColor">cheminée</text>
+    <text class="kit-place-chambre" x="170" y="280" font-size="16" text-anchor="middle" fill="currentColor">chambre magmatique</text>
+  </svg>
+  <figcaption>Coupe d'un volcan</figcaption>
+</figure>
+```
+
+```json
+{
+  "id": "q4",
+  "type": "schema",
+  "enonce": "Place les noms sur le schéma du volcan.",
+  "figure": "schema-volcan",
+  "trous": ["cratere", "cheminee", "chambre"],
+  "intrus": ["nuage", "racine"],
+  "explication": "Le magma monte de la chambre par la cheminée jusqu'au cratère."
+}
+```
+
+- `figure` : l'`id` d'une figure du Kit de la page, dont le schéma porte les marques. La page elle-même reste intacte : le Kit masque les textes marqués dans une copie, où chaque emplacement porte un numéro.
+- `trous` : de 2 à 6 identifiants de trou, tous différents, tous marqués dans la figure. Les textes attendus sont lus dans la figure, pas répétés dans le quiz.
+- `intrus` : au moins une étiquette de plus (au plus 10), plausible, différente des autres intrus et des textes attendus. La banque mélange textes attendus et intrus.
+- Crédit partiel : la part des emplacements bien remplis (3 sur 4 = 0,75 question). « Je ne sais pas » montre le schéma complété.
+- Au plus **un par quiz**, **jamais dans le Pré-test**, et sans Variante (les Variantes restent réservées aux QCM). Une déclaration mal formée (figure introuvable, trou inconnu, trop ou pas assez de trous, intrus absents ou identiques) est ignorée et signalée au prof au tour suivant, avec sa raison.
+- Dans la Banque de Questions et les Révisions du jour, la Question garde la copie de la figure avec ses marques : elle se retravaille sans rouvrir la page, et la copie n'exécute aucun code et ne charge rien d'externe, comme toute figure.
+- Ajout compatible de la version 1 : une page écrite avant lui s'affiche comme avant.
 
 ### Remettre dans l'ordre : `"type": "ordre"`
 

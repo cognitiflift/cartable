@@ -160,33 +160,33 @@ test('Maîtrise : une Question dont la dernière réponse est ratée compte 0, j
   const ratee = { date: t, juste: false, jeNeSaisPas: true, origine: 'quiz' };
   // « Je ne sais pas » compte comme raté, même trois jours plus tard.
   assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 3 * JOUR, [qBanque([1], ratee)]), { pourcentage: 0, palier: 'à revoir' });
-  // Réussie le lendemain (Révision du jour) : elle compte de nouveau, 100 % ; la Question sue la veille ≈ 96 %.
+  // Réussie le lendemain (Révision du jour) : elle compte de nouveau, 100 % ; la Question sue la veille ≈ 94 %.
   const questions = [qBanque([1], juste(t)), qBanque([2], faux(t), juste(lendemain, { origine: 'revision' }))];
-  assert.deepEqual(maitriseAvec([score(100)], Date.parse(lendemain), questions), { pourcentage: 98, palier: 'bien en tête' });
+  assert.deepEqual(maitriseAvec([score(100)], Date.parse(lendemain), questions), { pourcentage: 97, palier: 'bien en tête' });
 });
 
 test('Maîtrise : une réponse juste en partie n’est pas ratée, elle suit l’oubli', () => {
   const t = '2026-10-01T10:00:00.000Z';
-  // Juste en partie → « difficile » (S = 1,18385) : trois jours plus tard, (1 + 19/81 × 3 / 1,18385)^-0,5 ≈ 79 %.
+  // Juste en partie → « difficile » (S = 1,2931, FSRS-6) : trois jours plus tard, la probabilité de se souvenir ≈ 83 %.
   const partielle = { date: t, juste: false, points: 0.5, origine: 'quiz' };
-  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 3 * JOUR, [qBanque([1], partielle)]), { pourcentage: 79, palier: 'à consolider' });
+  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 3 * JOUR, [qBanque([1], partielle)]), { pourcentage: 83, palier: 'bien en tête' });
 });
 
 test('Maîtrise : avec des Questions, elle baisse avec l’oubli, paliers 80 % et 50 % inchangés', () => {
   const t = '2026-10-01T10:00:00.000Z';
-  const questions = [qBanque([1], juste(t))]; // une réponse juste : stabilité FSRS-5 de 3,173 jours
+  const questions = [qBanque([1], juste(t))]; // une réponse juste : stabilité FSRS-6 de 2,3065 jours
   // Au bout d'une stabilité, la probabilité de se souvenir vaut 90 %.
-  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 3.173 * JOUR, questions), { pourcentage: 90, palier: 'bien en tête' });
-  // Au bout de 30 jours : (1 + 19/81 × 30 / 3,173)^-0,5 ≈ 56 %.
-  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 30 * JOUR, questions), { pourcentage: 56, palier: 'à consolider' });
-  // Au bout d'un an : ≈ 20 %.
+  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 2.3065 * JOUR, questions), { pourcentage: 90, palier: 'bien en tête' });
+  // Au bout de 30 jours : ≈ 67 %.
+  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 30 * JOUR, questions), { pourcentage: 67, palier: 'à consolider' });
+  // Au bout d'un an : ≈ 46 %.
   assert.equal(maitriseAvec([score(100)], Date.parse(t) + 365 * JOUR, questions).palier, 'à revoir');
 });
 
 test('Maîtrise : une Question ratée et pas encore réussie ne remonte pas avec le temps', () => {
   const t = '2026-10-01T10:00:00.000Z';
-  // Trois jours plus tard : sue (S = 3,173) ≈ 90 %, ratée 0 % ; moyenne ≈ 45 %.
-  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 3 * JOUR, [qBanque([1], juste(t)), qBanque([2], faux(t))]), { pourcentage: 45, palier: 'à revoir' });
+  // Trois jours plus tard : sue (S = 2,3065) ≈ 88 %, ratée 0 % ; moyenne ≈ 44 %.
+  assert.deepEqual(maitriseAvec([score(100)], Date.parse(t) + 3 * JOUR, [qBanque([1], juste(t)), qBanque([2], faux(t))]), { pourcentage: 44, palier: 'à revoir' });
 });
 
 test('Maîtrise : sans Questions (anciennes Leçons), même calcul qu’avant', () => {

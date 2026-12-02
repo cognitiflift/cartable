@@ -85,13 +85,13 @@ const rev = (date, juste) => ({ date, juste, origine: 'revision' });
 const avecJournal = (journal) => ({ objectifs: [], scores: [], questions: [{ contenu: {}, journal }] });
 
 test('Calibration : probabilité prédite avant chaque réponse en Révision du jour, comparée au résultat, par tranches', () => {
-  // Réponse du quiz le 1er (1re réponse), puis révisions : 2 jours après (prédit ~ 90 %), 40 jours après (prédit bas).
+  // Réponse du quiz le 1er (1re réponse), puis révisions : 2 jours après (prédit ~ 91 %), 40 jours après (prédit ~ 79 %, la courbe de FSRS-6 est plate).
   const journal = [{ date: A(10, 1), juste: true, origine: 'quiz' }, rev(A(10, 3), true), rev(A(11, 12), false)];
   const { calibration } = indicateurs([], { maintenant: maintenant30, du: '2026-10-01', au: '2026-11-30', lecons: [avecJournal(journal)] });
   assert.deepEqual(calibration.map((t) => [t.de, t.a]), [[0, 60], [60, 70], [70, 80], [80, 90], [90, 100]]);
-  assert.deepEqual(calibration.map((t) => t.reponses), [0, 1, 0, 0, 1]);
-  assert.deepEqual(calibration[1], { de: 60, a: 70, reponses: 1, justes: 0, predit: 69, pourcentage: 0 });
-  assert.deepEqual(calibration[4], { de: 90, a: 100, reponses: 1, justes: 1, predit: 93, pourcentage: 100 });
+  assert.deepEqual(calibration.map((t) => t.reponses), [0, 0, 1, 0, 1]);
+  assert.deepEqual(calibration[2], { de: 70, a: 80, reponses: 1, justes: 0, predit: 79, pourcentage: 0 });
+  assert.deepEqual(calibration[4], { de: 90, a: 100, reponses: 1, justes: 1, predit: 91, pourcentage: 100 });
 });
 
 test('Calibration : tranche vide sans pourcentage ; réponse hors période et première réponse écartées', () => {
@@ -103,24 +103,24 @@ test('Calibration : tranche vide sans pourcentage ; réponse hors période et pr
 });
 
 // Planificateur de mémoire (#161) : celui qui sert et la comparaison, exposés dans les indicateurs.
-test('Planificateur : FSRS-5 sans assez de réponses en Révision du jour, avec la comparaison exposée', () => {
+test('Planificateur : FSRS-6 par défaut, avec la comparaison exposée', () => {
   const journal = [{ date: A(10, 1), juste: true, origine: 'quiz' }, rev(A(10, 3), true)];
   const { planificateur } = indicateurs([], { maintenant: maintenant30, lecons: [avecJournal(journal)] });
-  assert.equal(planificateur.utilise, 'fsrs5');
+  assert.equal(planificateur.utilise, 'fsrs6');
   assert.equal(planificateur.reponses, 1);
   assert.equal(planificateur.seuil, SEUIL_REPONSES);
   assert.ok(planificateur.fsrs5.perte > 0 && planificateur.fsrs6.perte > 0);
   assert.deepEqual(indicateurs([], { maintenant: maintenant30 }).planificateur,
-    { utilise: 'fsrs5', reponses: 0, seuil: SEUIL_REPONSES, fsrs5: { perte: null }, fsrs6: { perte: null } });
+    { utilise: 'fsrs6', reponses: 0, seuil: SEUIL_REPONSES, fsrs5: { perte: null }, fsrs6: { perte: null } });
 });
 
-test('Planificateur : FSRS-6 une fois le seuil atteint s\'il prédit mieux ; la calibration le suit', () => {
-  // Réponse du quiz le 1er, puis une révision juste le 31 : FSRS-6 y prédit mieux (voir test/memoire-fsrs6.test.js).
-  const journal = [{ date: A(10, 1), juste: true, origine: 'quiz' }, rev(A(10, 31), true)];
+test('Planificateur : FSRS-5 une fois le seuil atteint s\'il prédit mieux ; la calibration le suit', () => {
+  // Réponse du quiz le 1er, puis une révision fausse le 31 : FSRS-5 y prédit mieux (voir test/memoire-fsrs6.test.js).
+  const journal = [{ date: A(10, 1), juste: true, origine: 'quiz' }, rev(A(10, 31), false)];
   const lecons = Array.from({ length: SEUIL_REPONSES }, () => avecJournal(journal));
   const { planificateur, calibration } = indicateurs([], { maintenant: maintenant30, du: '2026-10-01', au: '2026-11-30', lecons });
-  assert.equal(planificateur.utilise, 'fsrs6');
-  assert.ok(planificateur.fsrs6.perte < planificateur.fsrs5.perte);
-  const predit = 100 * probabiliteDeRappel(30, 2.3065, 'fsrs6');
+  assert.equal(planificateur.utilise, 'fsrs5');
+  assert.ok(planificateur.fsrs5.perte < planificateur.fsrs6.perte);
+  const predit = 100 * probabiliteDeRappel(30, 3.173, 'fsrs5');
   assert.ok(Math.abs(calibration.find((t) => t.reponses).predit - predit) <= 1);
 });

@@ -120,8 +120,9 @@ test('Objectif du jour (#243) : annoncé à la fin de la Révision du jour, jama
     await jusqua(() => cliquer(i < 5 ? 'Question suivante ▶️' : 'Continuer ▶️'), `suite après la question ${i}`);
   }
   await jusqua(annonceVisible, 'annonce en fin de série');
-  // Rien n'est bloqué : l'Élève peut continuer ou rentrer.
-  assert.ok(await cdp.evaluer(`[...document.querySelectorAll('button')].some((b) => b.textContent === '💪 Encore des questions' && !b.disabled)`));
+  // Rien n'est bloqué : l'Élève peut continuer ou rentrer. L'annonce vient dès la dernière réponse (#243), l'écran de fin
+  // ensuite : on attend ses boutons.
+  await jusqua(() => cdp.evaluer(`[...document.querySelectorAll('button')].some((b) => b.textContent === '💪 Encore des questions' && !b.disabled)`), 'écran de fin');
   assert.ok(await cliquer('← Mes leçons'));
   await jusqua(() => cdp.evaluer(`location.hash === '#/' && !!document.querySelector('.lecon a')`), 'accueil');
   assert.equal(await annonceVisible(), false, 'l’accueil ne la répète pas');

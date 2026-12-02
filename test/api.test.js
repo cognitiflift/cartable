@@ -2209,8 +2209,8 @@ test('Mémoire des Questions : la Leçon expose probabilité de se souvenir et p
   const lire = async (maintenant) => (await appel(url, 'GET', undefined, { 'X-Cartable-Maintenant': maintenant })).data.questions;
 
   const [q1, q2] = await lire('2026-10-01T10:00:00.000Z');
-  // Juste et sûr → revue 3 jours plus tard ; « Je ne sais pas » → dès le lendemain.
-  assert.equal(q1.prochaineRevision, '2026-10-04T10:00:00.000Z');
+  // Juste et sûr → revue 2 jours plus tard ; « Je ne sais pas » → dès le lendemain.
+  assert.equal(q1.prochaineRevision, '2026-10-03T10:00:00.000Z');
   assert.equal(q2.prochaineRevision, '2026-10-02T10:00:00.000Z');
   assert.equal(q1.rappel, 1);
   // La probabilité baisse avec la date du serveur ; le journal n'a pas bougé (rien n'est rangé en double).
@@ -2470,11 +2470,11 @@ test('Maîtrise : une Leçon avec Questions suit leur probabilité de se souveni
   const ecrire = (banque) => fs.writeFile(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'questions.json'), JSON.stringify(banque));
   const lire = async (maintenant) => (await appel(url, 'GET', undefined, { 'X-Cartable-Maintenant': maintenant })).data;
 
-  // Une Question répondue juste une seule fois : stabilité 3,173 jours, donc 90 % au bout de 3,173 jours.
+  // Une Question répondue juste une seule fois : stabilité 2,3065 jours (FSRS-6), donc 90 % au bout de 2,3065 jours.
   await ecrire({ '0002-volcans.html#q1': question('q1', [{ date: '2026-10-02T10:00:00.000Z', juste: true, origine: 'quiz' }]) });
   const t = Date.parse('2026-10-02T10:00:00.000Z');
-  assert.deepEqual((await lire(new Date(t + 3.173 * JOUR_MS).toISOString())).maitrise, { pourcentage: 90, palier: 'bien en tête' });
-  assert.deepEqual((await lire(new Date(t + 30 * JOUR_MS).toISOString())).maitrise, { pourcentage: 56, palier: 'à consolider' });
+  assert.deepEqual((await lire(new Date(t + 2.3065 * JOUR_MS).toISOString())).maitrise, { pourcentage: 90, palier: 'bien en tête' });
+  assert.deepEqual((await lire(new Date(t + 30 * JOUR_MS).toISOString())).maitrise, { pourcentage: 67, palier: 'à consolider' });
   // Stabilité de quelques jours seulement : pas Retenu, même avec deux quiz réussis espacés.
   assert.equal((await lire('2026-10-03T10:00:00.000Z')).objectifs[0].retenu, false);
 
@@ -3354,11 +3354,11 @@ test('Vue parent : les Questions fragiles (moins de 80 % de chances de s\'en sou
   const { slug } = await eleveRevisions('Parent-Questions', 0);
   const lecon = await avecFichier('objectifs', async () => (await appel(`/api/eleves/${slug}/lecons`, 'POST', { sujet: 'les volcans' })).data);
   await fs.writeFile(path.join(eleves, slug, 'lecons', lecon.id, 'questions.json'), JSON.stringify(banqueFragile()));
-  // Le 12 octobre : ratée 51 %, hésitante 71 %, sue une fois 85 %, bien sue 97 %.
+  // Le 12 octobre : ratée 61 %, hésitante 79 %, sue une fois 85 %, bien sue 97 %.
   const { data } = await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, le('2026-10-12T10:00:00.000Z'));
   assert.deepEqual(data.questionsFragiles, [
-    { lecon: lecon.id, titreLecon: 'Les volcans', page: '0002-volcans.html', id: 'ratee', enonce: 'Question ratée ?', pourcentage: 51 },
-    { lecon: lecon.id, titreLecon: 'Les volcans', page: '0002-volcans.html', id: 'hesitante', enonce: 'Question hésitante ?', pourcentage: 71 },
+    { lecon: lecon.id, titreLecon: 'Les volcans', page: '0002-volcans.html', id: 'ratee', enonce: 'Question ratée ?', pourcentage: 61 },
+    { lecon: lecon.id, titreLecon: 'Les volcans', page: '0002-volcans.html', id: 'hesitante', enonce: 'Question hésitante ?', pourcentage: 79 },
   ]);
 });
 
@@ -4678,36 +4678,36 @@ test('Prédiction : les indicateurs de la Vue parent comptent les Prédictions f
   assert.deepEqual(data.indicateurs.predictions, { faites: 2, justes: 1, pourcentage: 50 });
 });
 
-// FSRS-6 (#161) : adopté pour un Élève seulement s'il prédit mieux que FSRS-5 sur ses Révisions du jour, avec assez de réponses.
+// FSRS-6 (#161) : planificateur par défaut ; FSRS-5 ne le remplace que s'il prédit mieux sur les Révisions du jour de l'Élève, avec assez de réponses.
 const banqueDeRevisions = (nombre, juste) => Object.fromEntries(Array.from({ length: nombre }, (_, i) => [`0002-volcans.html#p${i}`, {
   id: `p${i}`, page: '0002-volcans.html',
   contenu: { enonce: `Planificateur ${i} ?`, reponses: ['a', 'b'], bonne: 0, explication: '' },
   journal: [{ date: '2026-10-01T10:00:00.000Z', juste: true, origine: 'quiz' }, { date: '2026-10-31T10:00:00.000Z', juste, origine: 'revision' }],
 }]));
 
-test('Planificateur : FSRS-5 pour un Élève sans assez de réponses en Révision du jour, comparaison exposée', async () => {
+test('Planificateur : FSRS-6 par défaut pour un Élève sans assez de réponses en Révision du jour, comparaison exposée', async () => {
   const { slug, lecons: [lecon] } = await eleveRevisions('Planif-Peu', 1);
   await fs.writeFile(path.join(eleves, slug, 'lecons', lecon.id, 'questions.json'), JSON.stringify(banqueDeRevisions(5, true)));
   const maintenant = le('2026-10-31T12:00:00.000Z');
   const { data } = await appel(`/api/eleves/${slug}/indicateurs`, 'GET', undefined, maintenant);
-  assert.equal(data.planificateur.utilise, 'fsrs5');
+  assert.equal(data.planificateur.utilise, 'fsrs6');
   assert.equal(data.planificateur.reponses, 5);
   assert.ok(data.planificateur.fsrs6.perte < data.planificateur.fsrs5.perte);
-  assert.equal((await appel(`/api/eleves/${slug}/lecons/${lecon.id}`, 'GET', undefined, maintenant)).data.planificateur, 'fsrs5');
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${lecon.id}`, 'GET', undefined, maintenant)).data.planificateur, 'fsrs6');
 });
 
-test('Planificateur : FSRS-6 pour un Élève dont il prédit mieux les réponses, sans migration, la mémoire le suit', async () => {
+test('Planificateur : FSRS-5 pour un Élève dont il prédit mieux les réponses, sans migration, la mémoire le suit', async () => {
   const { slug, lecons: [lecon] } = await eleveRevisions('Planif-Beaucoup', 1);
   const fichier = path.join(eleves, slug, 'lecons', lecon.id, 'questions.json');
   const maintenant = le('2026-10-31T12:00:00.000Z');
-  await fs.writeFile(fichier, JSON.stringify(banqueDeRevisions(5, true)));
+  await fs.writeFile(fichier, JSON.stringify(banqueDeRevisions(5, false)));
   const avant = (await appel(`/api/eleves/${slug}/lecons/${lecon.id}`, 'GET', undefined, maintenant)).data.questions.find((q) => q.id === 'p0');
-  await fs.writeFile(fichier, JSON.stringify(banqueDeRevisions(200, true)));
+  await fs.writeFile(fichier, JSON.stringify(banqueDeRevisions(200, false)));
   const { data } = await appel(`/api/eleves/${slug}/indicateurs`, 'GET', undefined, maintenant);
-  assert.equal(data.planificateur.utilise, 'fsrs6');
+  assert.equal(data.planificateur.utilise, 'fsrs5');
   assert.equal(data.planificateur.reponses, 200);
   const lue = (await appel(`/api/eleves/${slug}/lecons/${lecon.id}`, 'GET', undefined, maintenant)).data;
-  assert.equal(lue.planificateur, 'fsrs6');
+  assert.equal(lue.planificateur, 'fsrs5');
   // Le même journal, rejoué avec l'autre planificateur : une autre prochaine révision, sans aucune migration du fichier.
   assert.notEqual(lue.questions.find((q) => q.id === 'p0').prochaineRevision, avant.prochaineRevision);
   assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(fichier, 'utf8'))['0002-volcans.html#p0']), ['id', 'page', 'contenu', 'journal']);

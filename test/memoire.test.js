@@ -16,16 +16,16 @@ test('Note FSRS : faux ou « Je ne sais pas » → à revoir, juste pas sûr →
   assert.deepEqual([NOTES.aRevoir, NOTES.difficile, NOTES.bien], [1, 2, 3]);
 });
 
-test('Mémoire : une première réponse juste → stabilité initiale FSRS-5 « bien », revue 3 jours plus tard', () => {
+test('Mémoire : une première réponse juste → stabilité initiale FSRS-6 « bien », revue 2 jours plus tard', () => {
   const m = memoireDeQuestion([le(0, true)], { maintenant: a(0) });
-  assert.equal(m.stabilite, 3.173);
-  assert.equal(m.prochaineRevision, '2026-10-04T10:00:00.000Z');
+  assert.equal(m.stabilite, 2.3065);
+  assert.equal(m.prochaineRevision, '2026-10-03T10:00:00.000Z');
   assert.equal(m.rappel, 1);
 });
 
 test('Mémoire : la probabilité de se souvenir décroît avec le temps, et vaut 90 % après une stabilité', () => {
   const journal = [le(0, true)];
-  const rappels = [1, 3.173, 10, 30].map((j) => memoireDeQuestion(journal, { maintenant: a(j) }).rappel);
+  const rappels = [1, 2.3065, 10, 30].map((j) => memoireDeQuestion(journal, { maintenant: a(j) }).rappel);
   assert.ok(rappels[0] > rappels[1] && rappels[1] > rappels[2] && rappels[2] > rappels[3]);
   assert.ok(Math.abs(rappels[1] - 0.9) < 1e-9);
 });
@@ -86,7 +86,7 @@ test('Mémoire : juste mais pas sûr → révision plus tôt que juste et sûr',
 test('Mémoire : répondre deux fois le même jour consolide moins qu\'une vraie révision espacée', () => {
   const s = (journal) => memoireDeQuestion(journal, { maintenant: a(10) }).stabilite;
   const memeJour = s([le(0, true), le(0.01, true)]);
-  assert.ok(memeJour > 3.173, `${memeJour}`);
+  assert.ok(memeJour >= 2.3065, `${memeJour}`); // FSRS-6 : jamais en dessous de la stabilité d'une réponse réussie
   assert.ok(memeJour < s([le(0, true), le(3, true)]), `${memeJour}`);
 });
 
@@ -120,11 +120,11 @@ test('Date de contrôle : une révision prévue après la date est avancée à l
 });
 
 test('Date de contrôle : une révision prévue avant la veille n\'est pas déplacée', () => {
-  const journal = [enNovembre(1)]; // première réponse : revue 3 jours plus tard, le 4
+  const journal = [enNovembre(1)]; // première réponse : revue 2 jours plus tard, le 3
   const sans = memoireDeQuestion(journal, { maintenant: '2026-11-01T12:00:00' });
   const avec = memoireDeQuestion(journal, { maintenant: '2026-11-01T12:00:00', dateControle: '2026-11-20' });
   assert.equal(avec.prochaineRevision, sans.prochaineRevision);
-  assert.equal(jourLocal(avec.prochaineRevision), '2026-11-04');
+  assert.equal(jourLocal(avec.prochaineRevision), '2026-11-03');
 });
 
 test('Date de contrôle : en révisant chaque fois le jour prévu, une révision tombe la veille ou l\'avant-veille', () => {

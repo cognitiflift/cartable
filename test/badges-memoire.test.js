@@ -93,8 +93,9 @@ test('🏗️ Ça tient bon : le Retenu ne décroît pas avec le temps seul (il 
 });
 
 test('🛤️ Remis sur les rails : un Objectif oublié redevient Retenu, daté du jour où il l\'est de nouveau', () => {
-  const l = leconRetenue([['2026-12-01', true], ['2026-12-02', true], ['2027-02-01', false], ['2027-02-02', true]]);
-  assert.deepEqual(surprise('remis-sur-les-rails', { lecons: [l] }), unique('2027-02-02'));
+  const l = leconRetenue([['2026-12-01', true], ['2026-12-02', true], ['2027-02-01', false], ['2027-02-02', true], ['2027-02-04', true]]);
+  // FSRS-6 : après l'oubli, une réussite ne suffit plus (stabilité 3,7 jours), la seconde, deux jours après, rend le Retenu.
+  assert.deepEqual(surprise('remis-sur-les-rails', { lecons: [l] }), unique('2027-02-04'));
 });
 
 test('🛤️ Remis sur les rails : pas pour un Objectif jamais oublié, ni avant `depuis`', () => {

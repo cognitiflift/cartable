@@ -25,9 +25,10 @@ test('FSRS-6 : 21 paramètres par défaut et valeurs de référence de py-fsrs',
   assert.ok(Math.abs(probabiliteDeRappel(3, 7.075302513036296, 'fsrs6') - 0.9478100971047686) < 1e-9);
 });
 
-test('FSRS-6 : la rétention vaut 90 % après une stabilité, le planificateur par défaut reste FSRS-5', () => {
+test('FSRS-6 : la rétention vaut 90 % après une stabilité, le planificateur par défaut est FSRS-6, FSRS-5 reste disponible', () => {
   assert.ok(Math.abs(probabiliteDeRappel(5, 5, 'fsrs6') - 0.9) < 1e-12);
-  assert.equal(etatMemoire([le(0, true)]).stabilite, 3.173);
+  assert.equal(etatMemoire([le(0, true)]).stabilite, 2.3065);
+  assert.equal(etatMemoire([le(0, true)], 'fsrs5').stabilite, 3.173);
   assert.equal(memoireDeQuestion([le(0, true)], { maintenant: a(0), planificateur: 'fsrs6' }).stabilite, 2.3065);
   assert.equal(memoireDeQuestion([le(0, true)], { maintenant: a(0), planificateur: 'fsrs6' }).prochaineRevision, '2026-10-03T10:00:00.000Z');
 });
@@ -39,14 +40,14 @@ test('Perte logarithmique : sur les seules réponses de Révision du jour qui su
   assert.ok(Math.abs(c.fsrs6.perte - -Math.log(probabiliteDeRappel(3, 2.3065, 'fsrs6'))) < 1e-12);
 });
 
-test('Planificateur choisi : FSRS-5 sans assez de réponses, même si FSRS-6 prédit mieux', () => {
-  const c = comparerPlanificateurs(Array.from({ length: SEUIL_REPONSES - 1 }, () => [le(0, true), rev(30, true)]));
+test('Planificateur choisi : FSRS-6 sans assez de réponses, même si FSRS-5 prédit mieux', () => {
+  const c = comparerPlanificateurs(Array.from({ length: SEUIL_REPONSES - 1 }, () => [le(0, true), rev(30, false)]));
   assert.equal(c.reponses, SEUIL_REPONSES - 1);
-  assert.ok(c.fsrs6.perte < c.fsrs5.perte);
-  assert.equal(c.choisi, 'fsrs5');
+  assert.ok(c.fsrs5.perte < c.fsrs6.perte);
+  assert.equal(c.choisi, 'fsrs6');
 });
 
-test('Planificateur choisi : FSRS-6 dès le seuil de réponses s’il prédit mieux, FSRS-5 sinon', () => {
+test('Planificateur choisi : FSRS-6 par défaut, FSRS-5 dès le seuil de réponses s’il prédit mieux', () => {
   // 30 jours après une première réponse juste, FSRS-6 prédit 67 % de rappel, FSRS-5 56 %.
   const justes = comparerPlanificateurs(Array.from({ length: SEUIL_REPONSES }, () => [le(0, true), rev(30, true)]));
   assert.equal(justes.choisi, 'fsrs6');

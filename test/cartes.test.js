@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fusionnerCartes, reglerSon, ajouterCoutCarte, retournerCarte, commencerComposition, reprendreCompositions, terminerComposition, echouerComposition, generiquesEpuisees, prochaineAComposer, aRetourner, vueCartes, versionsDeCarte, versionActive, ajouterVersion, choisirVersion, vueParentCartes, demanderRegeneration, prochaineARegenerer, commencerRegeneration, terminerRegeneration, echouerRegeneration } from '../lib/cartes.js';
+import { meriteCarte, fusionnerCartes, reglerSon, ajouterCoutCarte, retournerCarte, commencerComposition, reprendreCompositions, terminerComposition, echouerComposition, generiquesEpuisees, prochaineAComposer, aRetourner, vueCartes, versionsDeCarte, versionActive, ajouterVersion, choisirVersion, vueParentCartes, demanderRegeneration, prochaineARegenerer, commencerRegeneration, terminerRegeneration, echouerRegeneration } from '../lib/cartes.js';
 
 const T0 = Date.parse('2026-11-10T12:00:00.000Z');
 const T1 = Date.parse('2026-11-11T12:00:00.000Z');
@@ -299,4 +299,15 @@ test('régénération : refusée pour une Leçon supprimée, possible pour une c
 test('régénération : un tour interrompu par un redémarrage est redemandé', () => {
   const f = reprendreCompositions(cycle(fichierAvecCarte()));
   assert.deepEqual(f.cartes.a.regeneration, { etat: 'demandee', essais: 1 });
+});
+
+test('une Leçon bien en tête mérite sa carte avec 3 Objectifs Retenus, pas avec 2', () => {
+  const six = (retenus) => lecon('d', 'bien en tête', { objectifs: Array.from({ length: 6 }, (_, i) => ({ retenu: i < retenus })) });
+  assert.equal(meriteCarte(six(2)), false);
+  assert.equal(meriteCarte(six(3)), true);
+  assert.equal(meriteCarte(lecon('d', 'à consolider', { objectifs: [{ retenu: true }, { retenu: true }, { retenu: true }] })), false);
+  assert.equal(meriteCarte(lecon('d', 'acquis')), true);
+  const premier = fusionnerCartes(null, { lecons: [], badges: badges(), maintenant: T0 }).fichier;
+  const { nouvelles } = fusionnerCartes(premier, { lecons: [six(3)], badges: badges(), maintenant: T1 });
+  assert.deepEqual(nouvelles, ['d']);
 });

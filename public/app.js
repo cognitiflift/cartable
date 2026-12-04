@@ -74,7 +74,7 @@ const pseudoCourant = () => localStorage.getItem('pseudo');
 // fois par Élève puis mis à jour par l'accueil et Mes badges (retenirRecompenses), pour ne pas le relire à chaque écran.
 let recompensesConnues = null; // { slug, etoiles, nouveau }
 const retenirRecompenses = (profil, { totaux, aRetourner }) => {
-  recompensesConnues = { slug: profil.slug, etoiles: totaux?.etoiles ?? 0, nouveau: contientNouveau(aRetourner) }; // « Nouveau » : tant qu'une carte attend (#187)
+  recompensesConnues = { slug: profil.slug, etoiles: totaux?.solde ?? totaux?.etoiles ?? 0, nouveau: contientNouveau(aRetourner) }; // « Nouveau » : tant qu'une carte attend (#187)
 };
 function barreNav(profil) {
   if (!profil) return nav.replaceChildren();
@@ -281,10 +281,18 @@ const SECTIONS_PARENT = [
       questionsSignalables.map((l) => h('details', {}, h('summary', {}, l.titreLecon),
         h('ul', {}, l.questions.map((q) => h('li', {}, insecables(q.enonce), h('br'), signalerParent(contexte, { ...q, lecon: l.lecon })))))))] },
   // Badges (#100) : ceux des 7 derniers jours et les totaux, en lecture seule (rien n'y change « Nouveau » dans Mes badges).
-  { titre: '🏅 Badges', bloc: 'retient', rendu: ({ badges: { recents, etoiles, fusees } }) => [
+  { titre: '🏅 Badges', bloc: 'retient', rendu: ({ badges: { recents, etoiles, fusees, solde } }) => [
     h('p', {}, `⭐ ${pluriel(etoiles, 'Étoile')} · 🚀 ${pluriel(fusees, 'Fusée')} en tout.`),
+    solde !== etoiles && h('p', { className: 'doux' }, `Solde d’Étoiles de l’Élève, ajustements compris : ${solde}.`),
     listeOuVide(recents.map((b) => h('li', {}, `${b.emoji} ${nomEtPalier(b)} · ${dateBadge(b.jour)}`)),
       'Aucun Badge ces 7 derniers jours.')] },
+  // Ajustements d'Étoiles (#291) : le parent en ajoute ou en retire, avec un commentaire ; le solde de l'Élève change, pas
+  // ses Étoiles gagnées ni ses Badges.
+  { titre: '⭐ Ajuster les Étoiles', bloc: 'aide', rendu: ({ badges: { solde }, ajustementsEtoiles = [] }, contexte) => [
+    h('p', { className: 'doux' }, `Pour récompenser hors de l’appli, ou « dépenser » des Étoiles dans la vraie vie. Solde actuel : ${solde}. Les Étoiles gagnées dans l’appli et les Badges ne changent pas.`),
+    formulaireEtoiles(contexte),
+    ajustementsEtoiles.length > 0 && h('ul', { className: 'ajustements-etoiles' }, ajustementsEtoiles.map((a) => h('li', {},
+      h('strong', {}, `${a.delta > 0 ? '+' : '−'}${Math.abs(a.delta)} ⭐`), ` · ${new Date(a.date).toLocaleDateString('fr-BE')} · ${a.commentaire}`)))] },
   { titre: '📆 Ces derniers jours', bloc: 'retient', rendu: ({ jours }) => !jours.some((j) => j.revisions || j.quiz)
     ? h('p', { className: 'doux' }, 'Aucune Révision du jour ni quiz de page ces 7 derniers jours.')
     : h('table', { className: 'vue-parent-jours' },
@@ -547,6 +555,23 @@ function epreuveParent(e, contexte) {
       h('p', {}, h('strong', {}, e.reussite), ' ', resultatsEpreuve(e)),
       h('p', { className: 'doux' }, NOTE_ANCIENNES_EPREUVES)],
     h('p', {}, h('span', { className: 'actions-parent' }, bouton, erreur)));
+}
+
+// Formulaire d'ajustement d'Étoiles (#291) : un nombre, un commentaire obligatoire, « Ajouter » ou « Retirer ».
+function formulaireEtoiles(contexte) {
+  const nombre = h('input', { type: 'number', min: '1', max: '1000', step: '1', value: '1', ariaLabel: 'Nombre d’Étoiles' });
+  const commentaire = h('input', { type: 'text', maxLength: 200, placeholder: 'Pourquoi ? (obligatoire)', ariaLabel: 'Commentaire', size: 28 });
+  const erreur = h('span', { className: 'erreur', role: 'alert' });
+  const envoyer = (signe) => async (e) => {
+    const bouton = e.currentTarget;
+    bouton.disabled = true;
+    erreur.textContent = '';
+    try { await api(`eleves/${contexte.slug}/parent/etoiles`, { method: 'POST', body: { delta: signe * Number(nombre.value), commentaire: commentaire.value } }); await contexte.recharger(); }
+    catch (err) { erreur.textContent = err.message; bouton.disabled = false; }
+  };
+  return h('p', { className: 'actions-parent' }, nombre, commentaire,
+    h('button', { className: 'secondaire', type: 'button', onclick: envoyer(1) }, 'Ajouter'),
+    h('button', { className: 'secondaire', type: 'button', onclick: envoyer(-1) }, 'Retirer'), erreur);
 }
 
 function actionParent(contexte, libelle, url, q, corps = () => ({})) {
@@ -1351,8 +1376,8 @@ async function ecranBadges(profil) {
     h('p', {}, retourAccueil()),
     h('div', { className: 'badges-tete' },
       h('h2', {}, 'Mes badges'),
-      totaux && h('p', { className: 'totaux-recompenses', title: 'Toutes tes Leçons et Révisions du jour' },
-        `⭐ ${pluriel(totaux.etoiles, 'Étoile')} · 🚀 ${pluriel(totaux.fusees, 'Fusée')}`)),
+      totaux && h('p', { className: 'totaux-recompenses', title: 'Toutes tes Leçons et Révisions du jour, avec les Étoiles ajoutées ou utilisées par ton parent' },
+        `⭐ ${pluriel(totaux.solde ?? totaux.etoiles, 'Étoile')} · 🚀 ${pluriel(totaux.fusees, 'Fusée')}`)),
     accueil && obtenues.length > 0 && h('p', { className: 'accueil-badges' }, 'Voici les badges que tu as déjà gagnés !'), // l'appli parle, pas le prof
     h('div', { className: 'badges-corps' }, calendrierJours(calendrier), collection));
 }

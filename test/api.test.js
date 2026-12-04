@@ -4419,7 +4419,7 @@ test('Badges : une série du jour commencée mais pas finie ne compte pas ; la p
 test('Mes badges : total d\'Étoiles et de Fusées, toutes Leçons et Révisions du jour confondues', async () => {
   const { slug, lecons } = await eleveRevisions('Badges-Totaux', 2);
   const url = `/api/eleves/${slug}/badges`;
-  assert.deepEqual((await appel(url, 'GET', undefined, le(BANQUE_DATE))).data.totaux, { etoiles: 0, fusees: 0 });
+  assert.deepEqual((await appel(url, 'GET', undefined, le(BANQUE_DATE))).data.totaux, { etoiles: 0, fusees: 0, solde: 0 });
   // Leçon 1 : une page réussie avec un Dépassement ; Leçon 2 : deux pages réussies ; une Révision du jour menée jusqu'au bout.
   const quiz = async (lecon, page, bonus) => {
     const corps = { score: 90, page, ...(bonus && { bonus: { reussies: 2, total: 3 } }) };
@@ -4432,7 +4432,7 @@ test('Mes badges : total d\'Étoiles et de Fusées, toutes Leçons et Révisions
   await repondreRevision(slug, lecons[0], 'q2', 1, LENDEMAIN);
   await terminerRevision(slug, LENDEMAIN);
   const vue = (await appel(url, 'GET', undefined, le(LENDEMAIN))).data;
-  assert.deepEqual(vue.totaux, { etoiles: 5, fusees: 1 }); // dont l'Étoile de l'Objectif du jour (#243)
+  assert.deepEqual(vue.totaux, { etoiles: 5, fusees: 1, solde: 5 }); // dont l'Étoile de l'Objectif du jour (#243)
   assert.equal(badgeDe(vue, 'curieux').palier, 'bronze');
   assert.equal(badgeDe(vue, 'etoiles').compte, 5);
 });
@@ -4459,7 +4459,7 @@ test('Vue parent : les Badges des 7 derniers jours (Palier et date) et le total 
       { id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze', jour: '2026-11-04' },
       { id: 'curieux', emoji: '🚀', nom: 'Curieux', palier: 'bronze', jour: '2026-11-04' },
     ],
-    etoiles: 4, // les pages 0002 et 0003 réussies, et l'Objectif du jour atteint les 3 et 4 (#243)
+    etoiles: 4, solde: 4, // les pages 0002 et 0003 réussies, et l'Objectif du jour atteint les 3 et 4 (#243)
     fusees: 1,
   });
   // Le fichier de Badges est intact : « Nouveau » reste pour Mes badges.
@@ -4474,7 +4474,7 @@ test('Vue parent : sans fichier de Badges, les Badges récents viennent de l\'hi
   // Scores sans Retour de quiz (historique d'avant les Badges) : 3 Jours travaillés, du 2 au 4 novembre.
   for (const jour of ['03', '04']) await appel(`/api/eleves/${slug}/lecons/${lecon.id}/scores`, 'POST', { score: 90, page: '0002-volcans.html' }, le(`2026-11-${jour}T12:00:00.000Z`));
   const { data } = await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, le('2026-11-10T12:00:00.000Z'));
-  assert.deepEqual(data.badges, { recents: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze', jour: '2026-11-04' }], etoiles: 1, fusees: 0 });
+  assert.deepEqual(data.badges, { recents: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze', jour: '2026-11-04' }], etoiles: 1, fusees: 0, solde: 1 });
   // Le 11 novembre, le 4 sort des 7 derniers jours (du 5 au 11).
   assert.deepEqual((await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, le('2026-11-11T12:00:00.000Z'))).data.badges.recents, []);
   assert.equal(await existe(path.join(eleves, slug, 'badges.json')), false);
@@ -5305,4 +5305,30 @@ test('Défi sans trou : 83 % avec une question à 0 point → raté, Revoir ; sa
   const bonus = await nouvelle();
   const avecBonus = await defi(bonus, [q('a', true), q('b', true), q('c', true), q('d', true), q('z', false, { bonus: true })]);
   assert.equal(avecBonus.messages.at(-1).retourQuiz.action, 'terminee');
+});
+
+// Vue parent : le parent ajoute ou retire des Étoiles à la main, avec un commentaire (le solde de l'Élève bouge, pas ses gains).
+test('Vue parent : ajuster les Étoiles d\'un Élève change son solde, garde un historique commenté et ne touche pas aux Étoiles gagnées', async () => {
+  const { slug } = await eleveRevisions('Parent-Etoiles', 1);
+  const url = `/api/eleves/${slug}/parent/etoiles`;
+  const solde = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux;
+  const avant = await solde();
+  assert.equal(avant.solde, avant.etoiles);
+  assert.equal((await appel(url, 'POST', { delta: 5, commentaire: '' }, le(LENDEMAIN))).status, 400);
+  assert.equal((await appel(url, 'POST', { delta: 0, commentaire: 'x' }, le(LENDEMAIN))).status, 400);
+  assert.equal((await appel(url, 'POST', { delta: -(avant.solde + 1), commentaire: 'Cinéma' }, le(LENDEMAIN))).status, 400, 'sous zéro');
+  assert.equal((await appel(url, 'POST', { delta: 200, commentaire: 'Bonne action' }, le(LENDEMAIN))).status, 200);
+  assert.equal((await appel(url, 'POST', { delta: -150, commentaire: 'Cinéma' }, le(LENDEMAIN))).status, 200);
+  assert.equal((await appel(url, 'POST', { delta: -100, commentaire: 'Trop' }, le(LENDEMAIN))).status, 400);
+
+  const apres = await solde();
+  assert.equal(apres.etoiles, avant.etoiles);
+  assert.equal(apres.solde, avant.etoiles + 50);
+  const vue = await vueParentDe(slug, LENDEMAIN);
+  assert.equal(vue.badges.solde, apres.solde);
+  assert.deepEqual(vue.ajustementsEtoiles, [
+    { date: LENDEMAIN, delta: -150, commentaire: 'Cinéma' },
+    { date: LENDEMAIN, delta: 200, commentaire: 'Bonne action' },
+  ]);
+  assert.equal((await appel(url, 'GET', undefined, le(LENDEMAIN))).status, 405);
 });

@@ -33,7 +33,7 @@ import { lireCalques } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
-import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir } from './lib/recompenses.js';
+import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
@@ -1276,6 +1276,15 @@ async function api(req, res, segments) {
       const signalement = await store.signalerQuestion(slug, corps, { maintenant, auteur: 'parent' });
       await noterEvenement(slug, { type: 'signalement', date: signalement.date, lecon: corps.lecon, raison: signalement.raison, auteur: 'parent' });
       return json(res, 200, signalement);
+    }
+  } else if (r2 === 'parent' && id === 'etoiles' && !r3) {
+    // Ajustement d'Étoiles (#291) : le parent en ajoute ou en retire, avec un commentaire. Un événement `etoiles-ajustees`
+    // change le solde de l'Élève, jamais ses Étoiles gagnées ni ses Badges. Écrit sans avaler l'erreur : le parent doit la voir.
+    if (m === 'POST') {
+      const [lecons, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug)]);
+      const { delta, commentaire } = validerAjustementEtoiles(await lireCorps(req), totauxRecompenses({ lecons, evenements, maintenant }).solde);
+      await store.enregistrerEvenement(slug, { type: 'etoiles-ajustees', date: new Date(maintenant).toISOString(), delta, commentaire });
+      return json(res, 200, { delta, commentaire });
     }
   } else if (r2 === 'parent' && id === 'retablissements' && !r3) {
     // Rétablir une Question signalée (#148) : le signalement est retiré, la mémoire se recalcule depuis le journal.

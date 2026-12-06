@@ -2,8 +2,9 @@
 // l'appli et testés à part.
 //
 // Une carte de ligne est celle que renvoie GET …/badges dans `cartesLigne` :
-// { lecon, titre, categorie, objectifs, jourAcquisition, etat, calques: { l1, l2, heros }, retourne, … }.
-// `calques` : trois chaînes SVG (viewBox 0 0 200 280), déjà filtrées par le serveur (une scène générique aussi).
+// { lecon, titre, categorie, objectifs, jourAcquisition, etat, calques: [3 à 5 SVG], ajout, intitules, style, idee, retourne, … }.
+// `calques` : de trois à cinq chaînes SVG (viewBox 0 0 200 280), du fond vers le héros, déjà filtrées par le serveur (une scène
+// générique aussi). Une carte d'un fichier ancien porte encore { l1, l2, heros } : elle se lit comme trois calques.
 
 export { cleCategorieCarte } from './categories-carte.js';
 
@@ -28,8 +29,11 @@ export const dosCarteLigne = (c, dire) => ({
 });
 
 // Les calques viennent toujours du serveur (carte prête ou scène générique composée par lib/carte-generique.js) : une carte
-// sans les trois calques est un défaut, qui échoue visiblement plutôt que de s'afficher dessinée autrement.
+// sans calques est un défaut, qui échoue visiblement plutôt que de s'afficher dessinée autrement. Rend toujours un tableau, du fond
+// vers le héros (le dernier).
 export function calquesDeCarte(c) {
-  if (c.calques?.l1 && c.calques?.l2 && c.calques?.heros) return c.calques;
+  const { calques } = c;
+  const liste = Array.isArray(calques) ? calques : calques?.l1 && calques?.l2 && calques?.heros ? [calques.l1, calques.l2, calques.heros] : null;
+  if (liste && liste.length >= 3 && liste.length <= 5 && liste.every((s) => typeof s === 'string' && s)) return liste;
   throw new Error(`Carte « ${c.titre} » sans calques : le serveur doit les fournir`);
 }

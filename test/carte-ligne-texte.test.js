@@ -30,14 +30,18 @@ test('Le libellé dit le nom, la Catégorie, la date et ce que la carte salue, s
   assert.equal(libelleCarteLigne(carte({ objectifs: 1 }), le), 'Carte de la ligne « Les volcans », Sciences : Leçon acquise le 2026-11-11, 1 Objectif Retenu.');
 });
 
-test('Les calques d\'une carte prête sont ceux de l\'agent, tels quels', () => {
-  const c = carte();
-  assert.deepEqual(calquesDeCarte(c), c.calques);
+test('Les calques d\'une carte prête sont ceux de l\'agent, en tableau du fond vers le héros ; un fichier ancien se lit comme trois calques', () => {
+  const nouveaux = ['<svg>1</svg>', '<svg>2</svg>', '<svg>3</svg>', '<svg>4</svg>', '<svg>h</svg>'];
+  assert.deepEqual(calquesDeCarte(carte({ calques: nouveaux })), nouveaux);
+  assert.deepEqual(calquesDeCarte(carte({ calques: nouveaux.slice(0, 3) })), nouveaux.slice(0, 3));
+  assert.deepEqual(calquesDeCarte(carte()), ['<svg>1</svg>', '<svg>2</svg>', '<svg>h</svg>']); // ancien format { l1, l2, heros }
 });
 
 test('Une carte sans les trois calques échoue visiblement : le serveur les fournit toujours, scène générique comprise', () => {
   assert.throws(() => calquesDeCarte(carte({ etat: 'generique', calques: null })), /sans calques/);
   assert.throws(() => calquesDeCarte(carte({ calques: { l1: '<svg/>', l2: '', heros: '<svg/>' } })), /sans calques/);
+  assert.throws(() => calquesDeCarte(carte({ calques: ['<svg/>', '<svg/>'] })), /sans calques/);
+  assert.throws(() => calquesDeCarte(carte({ calques: Array(6).fill('<svg/>') })), /sans calques/);
 });
 
 test('Le dos : cartouche de la Catégorie, nom, ce que la carte salue, date', () => {

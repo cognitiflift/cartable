@@ -26,11 +26,11 @@ import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, repar
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal, jourDe } from './lib/jour.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations } from './lib/preparation.js';
-import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, prochaineARegenerer, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
+import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
-import { lireCalques } from './lib/carte-svg.js';
+import { lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
@@ -198,7 +198,10 @@ function composerCartes(slug) {
         const redoBadge = prochainBadgeARegenerer(f);
         if (redoBadge) return [commencerRegenerationBadge(f, redoBadge), { badge: redoBadge }];
         const id = prochaineAComposer(f);
-        return [id ? commencerComposition(f, id) : f, { carte: id && f.cartes[id] }];
+        if (id) return [commencerComposition(f, id), { carte: f.cartes[id] }];
+        // La Régénération automatique (#303) passe en dernier : après les tâches de Séance, les régénérations demandées et les compositions.
+        const auto = prochaineAutoARegenerer(f);
+        return [auto ? commencerRegeneration(f, auto) : f, { carte: auto && f.cartes[auto], regeneration: Boolean(auto) }];
       });
       if (badge) { await regenererUnBadge(slug, badge); continue; }
       if (!carte) break;
@@ -213,15 +216,17 @@ function composerCartes(slug) {
 // réponse illisible ou une panne est un échec de la tentative. Le Coût du tour, réussi ou non, est rattaché à la Leçon.
 // `regeneration` : le tour ajoute une version (#237) au lieu de composer la carte ; un échec n'ajoute jamais de scène générique.
 async function composerUneCarte(slug, carte, regeneration = false) {
-  let calques = null;
+  let dessin = null;
   const couts = []; // gardés aussi sur la carte : ils survivent à la suppression de la Leçon
   try {
-    const [titres, cwd] = await Promise.all([store.titresObjectifs(slug, carte.lecon), store.preparerDossierCarte(slug)]);
-    const { reponse, cout } = await lancerAgent({ cwd, prompt: promptCarte(carte, titres), consignes: consignesCarte(), tache: 'carte', teach: false });
+    const [titres, cwd, contexte, fichier] = await Promise.all([store.titresObjectifs(slug, carte.lecon), store.preparerDossierCarte(slug), store.contexteCarte(slug, carte.lecon), store.lireCartes(slug)]);
+    // MISSION.md, le dossier de la Leçon en lecture seule, les styles des 5 dernières cartes et le style imposé par le parent (#303).
+    const prompt = promptCarte(carte, titres, { mission: contexte.mission, dossier: contexte.dossier, derniersStyles: derniersStyles(fichier, carte.lecon), style: carte.regeneration?.style ?? null });
+    const { reponse, cout } = await lancerAgent({ cwd, prompt, consignes: consignesCarte(), tache: 'carte', teach: false, lectureSeule: contexte.dossier });
     await store.ajouterCoutLecon(slug, carte.lecon, cout).catch(() => {});
     couts.push(cout);
-    const lu = lireCalques(reponse, carte.lecon);
-    if (lu.ok) calques = lu.calques;
+    const lu = lireCarte(reponse, carte.lecon, titres);
+    if (lu.ok) dessin = lu;
     else console.error(`Carte de ${slug}/${carte.lecon} : calque refusé (${lu.erreurs.slice(0, 3).join(' ; ')})`);
   } catch (e) {
     console.error(`Carte de ${slug}/${carte.lecon} : ${e.message}`);
@@ -233,7 +238,7 @@ async function composerUneCarte(slug, carte, regeneration = false) {
   await store.viderDossierCarte(slug).catch(() => {});
   await store.modifierCartes(slug, (avant) => {
     const [reussir, echouer] = regeneration ? [terminerRegeneration, echouerRegeneration] : [terminerComposition, echouerComposition];
-    const composee = calques ? reussir(avant, carte.lecon, calques, Date.now()) : echouer(avant, carte.lecon, Date.now());
+    const composee = dessin ? reussir(avant, carte.lecon, dessin, Date.now()) : echouer(avant, carte.lecon, Date.now());
     return [couts.reduce((f, cout) => ajouterCoutCarte(f, carte.lecon, cout), composee), null];
   });
 }
@@ -1407,11 +1412,12 @@ async function api(req, res, segments) {
     // Régénérer une carte de ligne (#237) : un clic, sans confirmation ni plafond. Le tour part en arrière-plan (un seul à la
     // fois par Élève, après les tâches de Séance) et ajoute une version ; la réponse n'attend pas l'agent.
     if (m === 'POST') {
-      const { id: carte } = await lireCorps(req);
+      const { id: carte, style } = await lireCorps(req);
+      if (style !== undefined && style !== null && !STYLES_CARTE.includes(style)) throw new HttpError(400, `Style inconnu (${STYLES_CARTE.join(', ')})`);
       const existantes = (await store.leconsLues(slug, { maintenant })).map((l) => l.id);
       const { statut } = await store.modifierCartes(slug, (avant) => {
         if (!avant) return [avant, { statut: 'introuvable' }];
-        const r = demanderRegeneration(avant, carte, existantes);
+        const r = demanderRegeneration(avant, carte, existantes, style ?? undefined);
         return [r.fichier, r];
       });
       if (statut === 'introuvable') throw new HttpError(404, 'Carte introuvable');
@@ -1735,5 +1741,14 @@ for (const { slug } of await store.listerEleves()) {
   }
 }
 await store.reprendreCartes((f) => reprendreRegenerationsBadge(reprendreCompositions(f)));
+// Régénération automatique (#303) : une seule fois, pour les cartes de ligne de chaque Élève dont la Leçon existe encore.
+for (const { slug } of await store.listerEleves()) {
+  try {
+    const existantes = (await store.leconsLues(slug)).map((l) => l.id);
+    await store.modifierCartes(slug, (avant) => [demanderRegenerationsAuto(avant, existantes), null]);
+  } catch (e) {
+    console.error(`Régénération automatique des cartes de ${slug} : ${e.message}`);
+  }
+}
 for (const { slug } of await store.listerEleves()) composerCartes(slug); // les cartes restées « à composer »
 serveur.listen(PORT, HOST, () => console.log(messageDemarrage({ host: HOST, port: PORT, adressePublique: process.env.ADRESSE_PUBLIQUE })));

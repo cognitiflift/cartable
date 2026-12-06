@@ -41,6 +41,24 @@ colors:
   ligne-eps: "#dc2626"
   ligne-philo: "#4d7c0f"
   ligne-autre: "#4b5563"
+  il-nuit-1: "#0a0f2c"
+  il-nuit-2: "#1c2a7a"
+  il-ciel: "#3d63e6"
+  il-cyan: "#38d3ff"
+  il-violet: "#6d3fd9"
+  il-rose: "#ff5c8a"
+  il-crepuscule: "#ff7b4a"
+  il-or: "#ffbf2e"
+  il-or-clair: "#fff0b3"
+  il-or-fonce: "#b8741a"
+  il-herbe: "#2fbf6b"
+  il-herbe-fonce: "#0f7a43"
+  il-argent: "#c8d2e0"
+  il-argent-fonce: "#5f6d85"
+  il-blanc: "#ffffff"
+  il-encre: "#070914"
+  il-bleu-fr: "#1d47c9"
+  il-rouge-fr: "#e5383b"
   fond-sombre: "#0f1220"
   carte-sombre: "#1a1e30"
   texte-sombre: "#e8eaf3"
@@ -333,6 +351,10 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 - **Mots de Maîtrise** (`rouge`, `orange`, `vert`) : la couleur du texte des paliers « à revoir », « à consolider », « bien en tête », et de « Objectif du jour atteint ». Texte seulement, jamais en aplat.
 - **Paliers des Badges** (`palier-bronze`, `palier-argent`, `palier-or`, `palier-diamant`, `palier-unique`, et leurs variantes `-sombre`) : l'anneau de la pastille d'un Badge, sur un fond pâle de la même teinte (`color-mix(in srgb, var(--palier) 18%, var(--carte))`). Les valeurs claires sont foncées et les sombres éclaircies pour que l'anneau tienne 3:1 contre la carte et contre son fond. Jamais en aplat plein, jamais hors d'un Badge : la pastille, et sur la ligne d'un Badge l'anneau de ses stations atteintes.
 
+
+### Illustration
+- **Palette d'illustration** (`il-nuit-1`, `il-nuit-2`, `il-ciel`, `il-cyan`, `il-violet`, `il-rose`, `il-crepuscule`, `il-or`, `il-or-clair`, `il-or-fonce`, `il-herbe`, `il-herbe-fonce`, `il-argent`, `il-argent-fonce`, `il-blanc`, `il-encre`, `il-bleu-fr`, `il-rouge-fr`) : dix-huit couleurs saturées, pensées pour peindre le dessin d'une carte de ligne. Elles sont **identiques en clair et en sombre** (pas de variante `-sombre`) : une carte est une image, elle garde ses couleurs dans les deux thèmes. Dans un dessin, le filtre SVG (`lib/carte-svg.js`) n'accepte que ces jetons, les couleurs de ligne et celles de Palier ; les autres jetons de l'interface y sont refusés. Les éléments que l'appli dessine elle-même (cadre, titre, pastille, stations) restent en jetons d'interface.
+
 ### Neutral
 - **Gris froid du fond** (`fond`) : le fond de page, sur lequel les cartes se détachent.
 - **Blanc des cartes** (`carte`) : cartes de ligne, bandeau du jour, boutons secondaires, champs.
@@ -352,6 +374,8 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 **La règle du vert qui tient.** Un aplat vert signifie Retenu ou Acquis, rien d'autre. Le vert des mots de Maîtrise reste du texte.
 
 **La règle de la seule couleur du nouveau.** Ce qui est nouveau porte le jaune `nouveau`, et rien d'autre ne le porte en pastille.
+
+**La règle de la palette d'illustration.** Les jetons `il-*` ne servent qu'à peindre le dessin d'une carte (calques de l'agent, scène générique) : jamais pour du texte, un bouton, un fond d'écran ni un élément d'interface.
 
 ## Typography
 

@@ -64,7 +64,16 @@ const calques = {
   l2: svg('<path d="M0 150 L60 100 L120 150 Z" fill="var(--encre-noire)"/>'),
   heros: svg(refuse ? '<text x="1" y="1">volcan</text>' : '<path d="M40 200 L100 60 L230 200 Z" fill="var(--rouge)" class="pc-a-flamme" style="transform-origin:100px 200px"/>'),
 };
-console.log(JSON.stringify({ result: JSON.stringify(calques), session_id: 's-carte', is_error: false, total_cost_usd: 0.5, duration_ms: 1000, usage: { input_tokens: 10, output_tokens: 100 }, modelUsage: { 'claude-sonnet-test': { costUSD: 0.5 } } }));
+// Carte de ligne (prompt avec « Sujet : »), format du tour carte (#303) : style (imposé ou « moment »), calques, ajout, intitulés.
+// Le tour de Badge garde ses trois calques l1, l2, heros.
+const impose = /Style imposé : .(\\w+)/.exec(prompt)?.[1];
+const dessin = {
+  style: impose ?? 'moment', idee: impose === 'libre' ? 'Un phare dans la tempête' : null,
+  calques: [calques.l1.replace('var(--nuit)', 'var(--il-nuit-1)').replace('var(--ligne-sciences)', 'var(--il-crepuscule)'), svg('<path d="M0 150 L60 100 L120 150 Z" fill="var(--il-encre)"/>'), calques.heros.replace('var(--rouge)', 'var(--il-rouge-fr)')],
+  ajout: svg('<circle cx="30" cy="60" r="6" fill="var(--il-or)" class="pc-a-scintille"/>'), intitules: ['Cratères', 'Magma', 'Éruptions'],
+};
+const reponse = prompt.includes('Sujet : ') ? dessin : calques;
+console.log(JSON.stringify({ result: JSON.stringify(reponse), session_id: 's-carte', is_error: false, total_cost_usd: 0.5, duration_ms: 1000, usage: { input_tokens: 10, output_tokens: 100 }, modelUsage: { 'claude-sonnet-test': { costUSD: 0.5 } } }));
 `);
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, `#!/bin/sh
@@ -3839,8 +3848,9 @@ const eleveCarte = async (pseudo) => {
   return { slug, lecon, declencher, etat };
 };
 
-test('Carte de ligne : composée en arrière-plan par Sonnet, calques filtrés gardés, Coût rattaché à la Leçon', async () => {
+test('Carte de ligne : composée en arrière-plan par Opus, dessin filtré gardé, MISSION.md et dossier de la Leçon donnés, Coût rattaché à la Leçon', async () => {
   const { slug, lecon, declencher, etat } = await eleveCarte('Carte-Compose');
+  await fs.writeFile(path.join(eleves, slug, 'lecons', lecon.id, 'MISSION.md'), '# Mission\nComprendre pourquoi un volcan entre en éruption.');
   await avecFichier('carte-attendre', async () => {
     const vue = await declencher(); // la réponse n'attend pas la composition
     assert.equal(vue.cartesLigne[0].etat, 'a-composer');
@@ -3850,18 +3860,24 @@ test('Carte de ligne : composée en arrière-plan par Sonnet, calques filtrés g
   const carte = (await etat())[lecon.id];
   assert.equal(carte.etat, 'prete');
   assert.equal(carte.essais, 1);
-  assert.deepEqual(Object.keys(carte.calques), ['l1', 'l2', 'heros']);
-  assert.match(carte.calques.l1, new RegExp(`id="${lecon.id}-ciel"`));
+  assert.equal(carte.calques.length, 3);
+  assert.match(carte.calques[0], new RegExp(`id="${lecon.id}-ciel"`));
+  assert.deepEqual([carte.style, carte.idee, carte.intitules], ['moment', null, ['Cratères', 'Magma', 'Éruptions']]);
+  assert.match(carte.ajout, /var\(--il-or\)/);
+  assert.equal(carte.versions, undefined);
   const args = await fs.readFile(path.join(dossier, 'args-carte'), 'utf8');
-  assert.match(args, /--model\nsonnet\n/);
+  assert.match(args, /--model\nopus\n/);
   assert.match(args, /--effort\nmedium\n/);
-  assert.match(args, /--fallback-model\nhaiku\n/);
-  assert.doesNotMatch(args, /--add-dir/);
+  assert.match(args, /--fallback-model\nsonnet\n/);
+  assert.ok(args.includes(`--add-dir\n${path.join(eleves, slug, 'lecons', lecon.id)}\n`), 'dossier de la Leçon en lecture');
+  assert.match(args, /--disallowedTools\nBash,PowerShell,Write,Edit/);
   const prompt = await fs.readFile(path.join(dossier, 'prompt-carte'), 'utf8');
   assert.ok(prompt.includes(`Identifiant de la carte : ${lecon.id}`));
   assert.match(prompt, /Sujet : Les volcans/);
   assert.match(prompt, /var\(--ligne-sciences\)/);
   assert.match(prompt, /Nommer les parties d’un volcan ; Expliquer une éruption ; Situer trois volcans/);
+  assert.match(prompt, /Comprendre pourquoi un volcan entre en éruption/);
+  assert.doesNotMatch(prompt, /Style imposé/);
   // Le Coût du tour est rattaché à la Leçon, avec son type de tâche.
   const couts = (await appel(`/api/eleves/${slug}/couts`)).data;
   const lecture = couts.lecons.find((l) => l.id === lecon.id);
@@ -3893,7 +3909,8 @@ test('Carte de ligne : deux échecs donnent la scène générique, sans troisiè
   });
   assert.equal(await nbLancementsCartes(), 2);
   const carte = (await carteDe(slug))[lecon.id];
-  assert.deepEqual(Object.keys(carte.calques), ['l1', 'l2', 'heros']);
+  assert.equal(carte.calques.length, 4); // la scène générique : 4 plans de papier découpé
+  assert.equal(carte.style, 'papier');
   assert.deepEqual((await cartesDe(slug, '2026-10-03T11:00:00.000Z')).aRetourner.filter((c) => c.type === 'ligne'), [{ type: 'ligne', id: lecon.id }]); // retournable
   await pause();
   assert.equal(await nbLancementsCartes(), 2);
@@ -3965,6 +3982,21 @@ test('Régénérer : ajoute une version avec la même consigne, sans changer l\'
   const vue = (await appel(`/api/eleves/${slug}/parent`)).data.cartes.lignes[0];
   assert.deepEqual([vue.versions.length, vue.versionActive, vue.regeneration, vue.echecRegeneration], [2, 1, false, false]);
   assert.equal((await regenerer(slug, 'inconnue')).status, 404);
+});
+
+test('Régénérer avec un style imposé : le style part à l\'agent, la version le garde, un style inconnu est refusé', async () => {
+  const { slug, lecon, declencher, etat } = await eleveCarte('Carte-Regen-Style');
+  await declencher();
+  await etat();
+  const refuse = await appel(`/api/eleves/${slug}/parent/cartes/regeneration`, 'POST', { id: lecon.id, style: 'affiche' });
+  assert.equal(refuse.status, 400);
+  assert.deepEqual((await appel(`/api/eleves/${slug}/parent/cartes/regeneration`, 'POST', { id: lecon.id, style: 'libre' })).data, { statut: 'demandee' });
+  await sonderJusqua(() => versionsDe(slug, lecon.id), ([n, , r]) => n === 2 && !r, 'Version jamais ajoutée');
+  assert.match(await fs.readFile(path.join(dossier, 'prompt-carte'), 'utf8'), /Style imposé : `libre`/);
+  const carte = (await carteDe(slug))[lecon.id];
+  assert.deepEqual([carte.versions[1].style, carte.versions[1].idee, carte.versionActive], ['libre', 'Un phare dans la tempête', 1]);
+  const vue = (await appel(`/api/eleves/${slug}/parent`)).data.cartes.lignes[0];
+  assert.deepEqual(vue.versions.map((v) => [v.numero, v.style, v.idee]), [[1, 'moment', null], [2, 'libre', 'Un phare dans la tempête']]);
 });
 
 test('Régénérer : un tour à la fois, la carte est « en composition » dans la galerie le temps du tour', async () => {
@@ -5007,11 +5039,11 @@ test('Vue parent : rubrique Cartes et choix de la version active, retournement i
   assert.deepEqual(avant.map((c) => [c.lecon, c.statut, c.leconSupprimee, c.versionActive, c.versions.length]), [['sans-lecon', 'retournee', true, 1, 1]]);
   // Une deuxième version, ajoutée comme le fera la régénération (#237) : le fichier garde la 1.
   const { ajouterVersion } = await import('../lib/cartes.js');
-  await fs.writeFile(path.join(eleves, slug, 'cartes.json'), JSON.stringify(ajouterVersion(ancien, 'sans-lecon', svg(2), Date.parse('2026-10-05T10:00:00.000Z'))));
+  await fs.writeFile(path.join(eleves, slug, 'cartes.json'), JSON.stringify(ajouterVersion(ancien, 'sans-lecon', { style: 'moment', idee: null, calques: Object.values(svg(2)), ajout: null, intitules: [] }, Date.parse('2026-10-05T10:00:00.000Z'))));
   const url = `/api/eleves/${slug}/parent/cartes/version`;
   assert.deepEqual((await appel(url, 'POST', { id: 'sans-lecon', version: 2 })).data, { statut: 'choisie' });
   const vue = (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le('2026-10-10T10:00:00.000Z'))).data.cartesLigne[0];
-  assert.deepEqual([vue.calques, vue.retourne], [svg(2), '2026-10-04T10:00:00.000Z']);
+  assert.deepEqual([vue.calques, vue.retourne], [Object.values(svg(2)), '2026-10-04T10:00:00.000Z']);
   assert.deepEqual((await appel(url, 'POST', { id: 'sans-lecon', version: 1 })).data, { statut: 'choisie' }); // retour à la 1
   assert.equal((await lire())[0].versions.length, 2);
   assert.equal((await appel(url, 'POST', { id: 'sans-lecon', version: 9 })).status, 404);

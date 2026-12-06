@@ -1,16 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sceneGenerique } from '../lib/carte-generique.js';
-import { lireCalques, CALQUES } from '../lib/carte-svg.js';
+import { lireCarte } from '../lib/carte-svg.js';
 
 const CATEGORIES = ['Français', 'Mathématiques', 'Sciences', 'Histoire', 'Géographie', 'Langues', 'Arts', 'Autre'];
 
-test('la scène générique passe le filtre, pour chaque Catégorie et une Catégorie inconnue', () => {
+test('la scène générique : 4 plans de papier découpé, palette d\'illustration, qui passent le filtre de la carte, pour chaque Catégorie et une Catégorie inconnue', () => {
   for (const categorie of [...CATEGORIES, 'Cuisine', undefined]) {
     const scene = sceneGenerique({ lecon: '2026-11-10-les-volcans', categorie });
-    const r = lireCalques(JSON.stringify(scene), '2026-11-10-les-volcans');
+    assert.equal(scene.calques.length, 4);
+    assert.equal(scene.style, 'papier');
+    assert.equal(scene.ajout, null);
+    const r = lireCarte(JSON.stringify(scene), '2026-11-10-les-volcans');
     assert.equal(r.ok, true, `${categorie} : ${r.erreurs}`);
-    assert.deepEqual(Object.keys(scene), CALQUES);
+    const tout = scene.calques.join('');
+    assert.match(tout, /var\(--il-/);
+    assert.doesNotMatch(tout, /var\(--(nuit|sur-nuit|encre-noire)\)/); // aucun jeton d'interface dans un dessin
   }
 });
 
@@ -21,14 +26,14 @@ test('même Leçon, même carte ; une autre Leçon donne une autre scène', () =
 });
 
 test('la couleur de la scène suit la Catégorie', () => {
-  assert.match(sceneGenerique({ lecon: 'x', categorie: 'Géographie' }).l1, /var\(--ligne-geographie\)/);
-  assert.match(sceneGenerique({ lecon: 'x', categorie: 'Numérique' }).l1, /var\(--ligne-numerique\)/);
-  assert.match(sceneGenerique({ lecon: 'x', categorie: 'Cuisine' }).l1, /var\(--ligne-autre\)/);
+  assert.match(sceneGenerique({ lecon: 'x', categorie: 'Géographie' }).calques[0], /var\(--ligne-geographie\)/);
+  assert.match(sceneGenerique({ lecon: 'x', categorie: 'Numérique' }).calques[0], /var\(--ligne-numerique\)/);
+  assert.match(sceneGenerique({ lecon: 'x', categorie: 'Cuisine' }).calques[0], /var\(--ligne-autre\)/);
 });
 
 test('aucun disque du héros ne sort du cadre : sur « Mon réseau » à 390 px, il flottait à côté de la carte', () => {
   for (const lecon of ['x', 'a-1', '2026-11-10-les-volcans', 'zzz', 'volcans', 'troie']) {
-    const { heros } = sceneGenerique({ lecon, categorie: 'Sciences' });
+    const heros = sceneGenerique({ lecon, categorie: 'Sciences' }).calques.at(-1);
     for (const [, cx, r] of heros.matchAll(/<circle cx="([\d.-]+)"[^>]*\br="([\d.]+)"/g).map((m) => [m[0], Number(m[1]), Number(m[2])])) {
       assert.ok(cx - r >= 0 && cx + r <= 200, `disque de centre ${cx} et de rayon ${r} hors du cadre (${lecon})`);
     }
@@ -36,7 +41,13 @@ test('aucun disque du héros ne sort du cadre : sur « Mon réseau » à 390 px,
 });
 
 test('le héros déborde du cadre et la zone basse reste calme', () => {
-  const { heros, l2 } = sceneGenerique({ lecon: 'x', categorie: 'Sciences' });
-  assert.match(heros, /-\d|\b2[1-9]\d\b/); // une coordonnée hors du cadre 0–200
-  assert.doesNotMatch(l2, /<(circle|path|rect|ellipse)[^>]*\by="(1[89]\d|2\d\d)"/); // rien d'important entre y 180 et 280
+  const { calques } = sceneGenerique({ lecon: 'x', categorie: 'Sciences' });
+  assert.match(calques.at(-1), /-\d|\b2[1-9]\d\b/); // une coordonnée hors du cadre 0–200
+  assert.doesNotMatch(calques[1], /<(circle|path|rect|ellipse)[^>]*\by="(1[89]\d|2\d\d)"/); // rien d'important entre y 180 et 280
+});
+
+test('papier découpé : chaque colline est doublée de son ombre décalée', () => {
+  const { calques } = sceneGenerique({ lecon: 'x', categorie: 'Sciences' });
+  assert.equal((calques[1].match(/<path /g) ?? []).length, 2);
+  assert.match(calques.at(-1), /fill="var\(--il-encre\)" opacity="0\.4"/);
 });

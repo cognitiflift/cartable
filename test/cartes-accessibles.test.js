@@ -38,7 +38,7 @@ test('Cartes : le dessin (scène générique, art des Badges) est masqué aux le
   const scene = sceneGenerique({ lecon: 'l1', categorie: 'Sciences' });
   const familles = IDS_FAMILLES.map((id) => artDeBadge({ id, nom: id, palier: 'or' }, 3));
   // La scène générique vient du serveur : son svg est masqué par le div de calque (vérifié plus bas), pas par un attribut.
-  for (const svg of Object.values(scene)) assert.doesNotMatch(svg, /<(title|desc|text)\b/);
+  for (const svg of scene.calques) assert.doesNotMatch(svg, /<(title|desc|text)\b/);
   for (const svg of familles.flatMap((a) => [a.l1, a.l2, a.heros])) {
     assert.match(svg, /^<svg [^>]*aria-hidden="true"[^>]*focusable="false"/);
     assert.doesNotMatch(svg, /<(title|desc|text)\b/);

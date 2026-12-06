@@ -24,6 +24,9 @@
   --palier-bronze:#9a5a24; --palier-argent:#6b7684; --palier-or:#9a7206; --palier-diamant:#1f7fb3; --palier-unique:#8e44ad;
   --ligne-francais:#c2410c; --ligne-mathematiques:#2f6fed; --ligne-sciences:#0f8a6a; --ligne-histoire:#8a5a14;
   --ligne-geographie:#0e7490; --ligne-langues:#9333ea; --ligne-arts:#db2777; --ligne-numerique:#4f2fd0; --ligne-eps:#dc2626; --ligne-philo:#4d7c0f; --ligne-autre:#4b5563;
+  --il-nuit-1:#0a0f2c; --il-nuit-2:#1c2a7a; --il-ciel:#3d63e6; --il-cyan:#38d3ff; --il-violet:#6d3fd9; --il-rose:#ff5c8a; --il-crepuscule:#ff7b4a;
+  --il-or:#ffbf2e; --il-or-clair:#fff0b3; --il-or-fonce:#b8741a; --il-herbe:#2fbf6b; --il-herbe-fonce:#0f7a43;
+  --il-argent:#c8d2e0; --il-argent-fonce:#5f6d85; --il-blanc:#ffffff; --il-encre:#070914; --il-bleu-fr:#1d47c9; --il-rouge-fr:#e5383b;
   --espacement-lettres:.12em; --espacement-mots:.16em;
   --ombre-carte:0 1px 2px rgb(var(--ombre) / .06), 0 6px 18px rgb(var(--ombre) / .05); --ombre-bandeau:0 2px 10px rgb(var(--ombre) / .05);
   color-scheme:light dark; interpolate-size:allow-keywords;
@@ -36,6 +39,9 @@
   --palier-bronze:#d99a62; --palier-argent:#b6c0cb; --palier-or:#e8c04a; --palier-diamant:#6cc4ef; --palier-unique:#c792e6;
   --ligne-francais:#fb923c; --ligne-mathematiques:#7aa2ff; --ligne-sciences:#34d399; --ligne-histoire:#e0a75e;
   --ligne-geographie:#38bdf8; --ligne-langues:#c084fc; --ligne-arts:#f472b6; --ligne-numerique:#8e7cbf; --ligne-eps:#f87171; --ligne-philo:#a3e635; --ligne-autre:#9ca3af;
+  --il-nuit-1:#0a0f2c; --il-nuit-2:#1c2a7a; --il-ciel:#3d63e6; --il-cyan:#38d3ff; --il-violet:#6d3fd9; --il-rose:#ff5c8a; --il-crepuscule:#ff7b4a;
+  --il-or:#ffbf2e; --il-or-clair:#fff0b3; --il-or-fonce:#b8741a; --il-herbe:#2fbf6b; --il-herbe-fonce:#0f7a43;
+  --il-argent:#c8d2e0; --il-argent-fonce:#5f6d85; --il-blanc:#ffffff; --il-encre:#070914; --il-bleu-fr:#1d47c9; --il-rouge-fr:#e5383b;
   --espacement-lettres:.12em; --espacement-mots:.16em;
 } }
 * { box-sizing: border-box; }
@@ -615,6 +621,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .carte-parent .erreur.carte-parent-note { min-height:0; font-weight:600; }
 .carte-parent .regenerer, .badge-parent .regenerer { min-height:2.75rem; align-self:flex-start; }
 .carte-parent .regenerer:disabled, .badge-parent .regenerer:disabled { opacity:.7; cursor:progress; }
+.carte-parent .regenerer-style { align-self:flex-start; max-width:100%; }
 .versions-carte .version-en-composition, .versions-badge .version-en-composition { opacity:.85; }
 .badge-parent .erreur.carte-parent-note { min-height:0; font-weight:600; }
 .bloc-parent .versions-badge .paliers-badge li { padding-top:0; border-top:0; } /* les petites cartes d'une version n'héritent pas du filet de la version */

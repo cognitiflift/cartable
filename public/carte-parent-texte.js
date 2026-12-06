@@ -24,6 +24,15 @@ export function noteCarte(c) {
 
 export const titreVersions = (c) => `Versions (${c.versions.length})`;
 export const libelleVersion = (v) => `Version ${v.numero}`;
+
+// Style d'une version (#303) : moment, papier, musee ou libre ; une version ancienne n'en a pas.
+export const LIBELLES_STYLE = { moment: 'Le moment', papier: 'Papier découpé', musee: 'Pièce de musée', libre: 'Style libre' };
+// Le style dit sous la version, avec l'idée pour un style libre ; null pour une version ancienne.
+export const noteStyleVersion = (v) => (v.style ? [LIBELLES_STYLE[v.style] ?? v.style, v.style === 'libre' && v.idee ? `« ${v.idee} »` : null].filter(Boolean).join(' : ') : null);
+
+// Régénération avec un style imposé : « Au choix de l'agent » (aucun style transmis) par défaut.
+export const OPTIONS_STYLE = [{ valeur: '', libelle: 'Au choix de l’agent' }, ...Object.entries(LIBELLES_STYLE).map(([valeur, libelle]) => ({ valeur, libelle }))];
+export const libelleChoixStyle = (c) => `Style du nouveau dessin de la carte « ${c.titre} »`;
 export const libelleChoisir = (c, v) => `Utiliser la version ${v.numero} de la carte « ${c.titre} »`;
 export const libelleCarteParent = (c) => `Carte de la ligne « ${c.titre} », ${c.categorie}, ${pluriel(c.versions.length, 'version')}`;
 

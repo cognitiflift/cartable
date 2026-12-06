@@ -37,6 +37,14 @@ Règles de la composition (`server.js`, `composerCartes`) : une seule compositio
 
 Mesure (ticket #190) : les choix de cette mise à jour se jugent dans les indicateurs de la Vue parent (`lib/indicateurs.js`, `cartes`), lus dans le fichier de cartes et dans le Coût des tours « carte » : cartes composées contre scènes de repli, échecs de composition (essais perdus) et coût moyen d'une carte (échecs compris). Ils ne demandent aucun suivi de plus de l'Élève.
 
+### Mise à jour : le tour « carte » passe à Opus (spec #302, ticket #303)
+
+Le tour `carte` (carte de ligne) passe à **Opus, effort medium**, secours Sonnet, quel que soit le Profil : la carte se dessine une fois, se regarde longtemps, et sa qualité de dessin est ce que l'Élève retient. Le tour `carteBadge` ne change pas (Sonnet, effort medium). Le tour reçoit en plus MISSION.md, l'accès en lecture au dossier de la Leçon, les styles des cinq dernières cartes de l'Élève et le style imposé par le parent ; il vérifie sur le web les faits visuels dont il doute. Le surcoût se lit dans le Coût des tours « carte » (Vue parent).
+
+| Décision | Cadre | Solidité |
+| --- | --- | --- |
+| Tour « carte » sur Opus | Aucun cadre : décision de qualité de dessin, mesurée par le Coût d'un tour « carte » | Aucun cadre, hypothèse à mesurer |
+
 ## Considered Options
 
 - Un seul Modèle pour tout, celui du Profil : rejeté, il est soit trop faible pour les pages, soit trop cher pour les Propositions.

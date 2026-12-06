@@ -10,7 +10,7 @@ import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, c
 import { jouerCarillon } from '/carillon.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
-import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee } from '/carte-parent-texte.js';
+import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee } from '/carte-parent-texte.js';
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte } from '/carte-ligne-texte.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
@@ -396,12 +396,15 @@ function cartesParent(lignes, contexte) {
   const regenerer = (c) => {
     if (c.leconSupprimee) return null;
     const erreur = h('span', { className: 'erreur', role: 'alert' });
+    // Style imposé (#303) : « Au choix de l'agent » par défaut.
+    const choixStyle = h('select', { className: 'regenerer-style', ariaLabel: libelleChoixStyle(c), disabled: c.regeneration },
+      OPTIONS_STYLE.map(({ valeur, libelle }) => h('option', { value: valeur }, libelle)));
     const bouton = h('button', { className: 'secondaire regenerer', type: 'button', disabled: c.regeneration, ariaBusy: String(c.regeneration), ariaLabel: libelleRegenererCarte(c), onclick: async () => {
       bouton.disabled = true;
-      try { await api(`eleves/${contexte.slug}/parent/cartes/regeneration`, { method: 'POST', body: { id: c.lecon } }); await contexte.recharger(); }
+      try { await api(`eleves/${contexte.slug}/parent/cartes/regeneration`, { method: 'POST', body: { id: c.lecon, ...(choixStyle.value && { style: choixStyle.value }) } }); await contexte.recharger(); }
       catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
     } }, c.regeneration ? libelleRegenerationEnCours : libelleRegenerer);
-    return [bouton, erreur];
+    return [choixStyle, bouton, erreur];
   };
   const choisir = (c, v) => {
     const erreur = h('span', { className: 'erreur', role: 'alert' });
@@ -420,6 +423,7 @@ function cartesParent(lignes, contexte) {
     h('ul', { className: 'versions-carte' }, c.versions.map((v) => h('li', { className: v.active ? 'active' : '' },
       carteLigne({ ...c, calques: v.calques }),
       h('strong', {}, libelleVersion(v)),
+      noteStyleVersion(v) && h('span', { className: 'doux version-style' }, noteStyleVersion(v)),
       v.active ? h('span', { className: 'doux' }, 'Active') : choisir(c, v))),
     c.regeneration && h('li', { className: 'version-en-composition', role: 'status' },
       h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }), h('strong', {}, VERSION_EN_COMPOSITION), h('span', { className: 'doux' }, libelleRegenerationEnCours))));
@@ -1658,9 +1662,10 @@ function carteLigne(c) {
     style: `--ligne: var(--ligne-${cle})` },
   h('div', { className: 'cl-incl' },
     h('div', { className: 'cl-face cl-avant' },
-      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, calque('cl-l1', calques.l1), calque('cl-l2', calques.l2)),
+      // À plat, tant que le diorama n'est pas là : le fond, les calques du milieu l'un sur l'autre, puis le héros (le dernier).
+      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, calque('cl-l1', calques[0]), calques.slice(1, -1).map((svg) => calque('cl-l2', svg))),
       h('div', { className: 'cl-bord', ariaHidden: 'true' }),
-      calque('cl-heros', calques.heros),
+      calque('cl-heros', calques.at(-1)),
       h('div', { className: 'cl-texte', ariaHidden: 'true' }, h('span', { className: 'cl-titre' }, c.titre),
         h('span', { className: 'cl-bas' }, h('span', { className: 'cl-etiquette' }, c.categorie),
           h('span', { className: 'cl-crans cl-stations', style: `--nc:${nCrans}` }, crans, h('b', { className: 'cl-acquis' }, '✓')))),

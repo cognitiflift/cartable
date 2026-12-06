@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE jetable : cinq pistes « wow » pour la Carte de ligne, sur la vraie carte « Désiré Doué » de Milo
+     (version 1, calques l1 / l2 / héros tels que l'agent les a composés). ?variant=1…5, flèches ← → du clavier.
+     Ne pas fusionner dans main : la variante retenue sera réécrite proprement dans public/app.js et public/style.css. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartes wow</title>
+<style>
+@font-face { font-family:"Atkinson Hyperlegible Next"; font-weight:200 800; font-display:swap; src:url(polices/atkinson-latin.woff2) format("woff2"); }
+@font-face { font-family:"Overpass"; font-weight:100 900; font-display:swap; src:url(polices/overpass-latin.woff2) format("woff2"); }
+/* Jetons : ceux du thème sombre de public/style.css (la scène des cartes est toujours de nuit). */
+:root {
+  --police:"Atkinson Hyperlegible Next", system-ui, sans-serif; --police-titre:"Overpass", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --fond:#0f1220; --texte:#e8eaf3; --doux:#a6acc2; --carte:#1a1e30; --bord:#2c3248; --ombre:0 0 0;
+  --nuit:#14182b; --sur-nuit:#fff; --sur-nuit-doux:#a6acc2; --encre-noire:#000;
+  --accent:#b9c3ff; --sur-accent:#0f1220; --nouveau:#fcd34d; --sur-nouveau:#0f1220; --retenu:#34c463; --station-vide:#737a96; --troncon:#2f3550;
+  --rouge:#f58b8b; --orange:#f5b14c; --vert:#5ad98a;
+  --palier-bronze:#d99a62; --palier-argent:#b6c0cb; --palier-or:#e8c04a; --palier-diamant:#6cc4ef; --palier-unique:#c792e6;
+  --ligne-francais:#fb923c; --ligne-mathematiques:#7aa2ff; --ligne-sciences:#34d399; --ligne-geographie:#38bdf8; --ligne-langues:#c084fc; --ligne-arts:#f472b6; --ligne-autre:#9ca3af;
+  color-scheme:dark;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; min-height:100%; }
+body { font:17px/1.5 var(--police); background:radial-gradient(ellipse at 50% 30%, var(--carte), var(--fond) 70%) fixed, var(--fond); color:var(--texte); padding-bottom:6rem; overflow-x:hidden; }
+button { font:inherit; cursor:pointer; min-height:2.75rem; padding:.5rem 1rem; border-radius:10px; border:1px solid var(--bord); background:var(--carte); color:var(--texte); font-weight:700; }
+button:focus-visible, .carte:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+button.principal { background:var(--nouveau); color:var(--sur-nouveau); border-color:var(--nouveau); }
+
+/* Mise en page : la scène (la carte) et la fiche (l'idée). */
+.page { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 26rem); gap:2rem; align-items:center; max-width:1100px; min-height:calc(100dvh - 6rem); margin:0 auto; padding:2rem 1rem 0; }
+@media (max-width: 820px) { .page { grid-template-columns:1fr; gap:1.5rem; padding-top:1.2rem; } }
+.scene { display:flex; flex-direction:column; align-items:center; gap:1.2rem; perspective:900px; }
+.fiche h1 { margin:0 0 .2rem; font:800 1.9rem/1.1 var(--police-titre); letter-spacing:-.01em; text-wrap:balance; }
+.fiche .num { font:800 .8rem/1 var(--police-titre); letter-spacing:.1em; text-transform:uppercase; color:var(--nouveau); }
+.fiche p { margin:.6rem 0; color:var(--texte); }
+.fiche h2 { margin:1.1rem 0 .2rem; font:800 .85rem/1.2 var(--police-titre); letter-spacing:.08em; text-transform:uppercase; color:var(--doux); }
+.fiche ul { margin:.3rem 0; padding-left:1.1rem; }
+.fiche li { margin:.25rem 0; }
+.fiche .aide { font-size:.9rem; color:var(--doux); }
+.outils { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
+
+/* La carte : même gabarit que .carte-ligne-carte de l'appli (5 sur 7, cadre de ligne, titre, crans, reflet). */
+.carte { container-type:inline-size; --px:0; --py:0; --ligne:var(--ligne-autre); position:relative; width:min(78vw, 300px); aspect-ratio:5/7; border-radius:18px; color:var(--sur-nuit); touch-action:pan-y; -webkit-tap-highlight-color:transparent; cursor:pointer; }
+.incl { position:absolute; inset:0; transform-style:preserve-3d; transform:rotateY(calc(var(--px) * 12deg)) rotateX(calc(var(--py) * -12deg)); }
+.face { position:absolute; inset:0; border-radius:18px; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+.avant { box-shadow:0 18px 40px rgb(var(--ombre) / .55); }
+.cadre { position:absolute; inset:0; overflow:hidden; border-radius:18px; background:var(--nuit); }
+.calque { position:absolute; inset:0; pointer-events:none; }
+.calque svg { display:block; width:100%; height:100%; overflow:visible; }
+.l1 { transform:translate(calc(var(--px) * -5px), calc(var(--py) * -5px)) scale(1.06); }
+.l2 { transform:translate(calc(var(--px) * 8px), calc(var(--py) * 8px)); }
+.heros { transform:translate(calc(var(--px) * 16px), calc(var(--py) * 16px)); }
+.heros svg { filter:drop-shadow(0 .4rem .6rem rgb(var(--ombre) / .45)); }
+.bord { position:absolute; inset:0; border-radius:18px; box-shadow:inset 0 0 0 .32rem var(--ligne); pointer-events:none; }
+.texte { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:.8rem .85rem .7rem; border-radius:18px; background:linear-gradient(to bottom, rgb(var(--ombre) / .62), transparent 30%, transparent 78%, rgb(var(--ombre) / .55)); pointer-events:none; }
+.titre { font:800 1.15rem/1.15 var(--police-titre); text-shadow:0 1px 5px rgb(var(--ombre) / .7); }
+.bas { display:flex; align-items:flex-end; justify-content:space-between; gap:.4rem; }
+.etiq { font-size:.85rem; text-shadow:0 1px 5px rgb(var(--ombre) / .7); }
+.crans { display:flex; align-items:center; gap:.25rem; padding:.3rem .45rem; border-radius:999px; background:rgb(var(--ombre) / .55); }
+.crans i { width:.6rem; height:.6rem; border-radius:50%; background:var(--retenu); box-shadow:0 0 0 .1rem var(--sur-nuit); }
+.crans b { margin-left:.15rem; font:800 .8rem/1 var(--police-titre); }
+.reflet { position:absolute; inset:0; border-radius:18px; pointer-events:none; mix-blend-mode:soft-light; opacity:.45; background:radial-gradient(circle at calc(50% + var(--px) * 50%) calc(50% + var(--py) * 50%), var(--sur-nuit), transparent 55%); }
+.dos { transform:rotateY(180deg); display:flex; flex-direction:column; gap:.5rem; padding:1rem .9rem; background:var(--carte); color:var(--texte); box-shadow:inset 0 0 0 .32rem var(--ligne), 0 18px 40px rgb(var(--ombre) / .55); }
+.carte.retournee .incl { transform:rotateY(180deg); transition:transform .6s cubic-bezier(.2,.8,.2,1); }
+.cartouche { align-self:flex-start; padding:.3rem .5rem .22rem; border-radius:7px; background:var(--ligne); color:var(--nuit); font:800 .74rem/1 var(--police-titre); text-transform:uppercase; letter-spacing:.07em; }
+.dos strong { font:800 1.2rem/1.15 var(--police-titre); }
+.dos p { margin:0; font-size:.92rem; line-height:1.3; }
+.dos[hidden] { display:none; }
+.dos small { margin-top:auto; font-size:.8rem; color:var(--doux); }
+.pc-a-flotte { animation:pc-flotte 4.5s ease-in-out infinite; }
+.pc-a-scintille { animation:pc-scint 2.4s ease-in-out infinite; }
+@keyframes pc-flotte { 50% { transform:translateY(-.5rem); } }
+@keyframes pc-scint { 50% { opacity:.15; } }
+
+/* 1 · Diorama : vraie profondeur. Le héros et le texte sortent du plan de la carte (translateZ) ; ombre portée au sol. */
+.v1 .avant { transform-style:preserve-3d; }
+.v1 .incl { transform:rotateY(calc(var(--px) * 22deg)) rotateX(calc(var(--py) * -22deg)); }
+.v1 .l1 { transform:translate(calc(var(--px) * -16px), calc(var(--py) * -16px)) scale(1.14); filter:blur(.7px) saturate(1.2); }
+.v1 .l2 { transform:translate(calc(var(--px) * -5px), calc(var(--py) * -5px)) scale(1.05); }
+.v1 .heros { transform:translateZ(45px) scale(.88) translate(calc(var(--px) * 10px), calc(var(--py) * 10px)); }
+.v1 .heros svg { filter:drop-shadow(calc(var(--px) * -14px) calc(18px + var(--py) * -14px) 14px rgb(var(--ombre) / .6)); }
+.v1 .texte { transform:translateZ(34px); background:none; }
+.v1 .titre { font-size:1.35rem; }
+.v1 .bord { transform:translateZ(1px); box-shadow:inset 0 0 0 .32rem var(--ligne), inset 0 0 1.6rem rgb(var(--ombre) / .7); }
+.v1 .poussiere { position:absolute; inset:0; overflow:hidden; border-radius:18px; transform:translateZ(18px); pointer-events:none; }
+.v1 .poussiere i { position:absolute; width:4px; height:4px; border-radius:50%; background:var(--palier-or); opacity:.7; filter:blur(.5px); animation:flotte-air 7s ease-in-out infinite alternate; }
+@keyframes flotte-air { to { transform:translate(14px, -26px); opacity:.15; } }
+.sol { width:min(70vw, 260px); height:26px; margin-top:-.4rem; border-radius:50%; background:radial-gradient(closest-side, rgb(var(--ombre) / .7), transparent); transform:translateX(calc(var(--px) * -26px)) scaleX(calc(1 + var(--py) * .12)); }
+
+/* 2 · Feuille gravée : holographie arc-en-ciel découpée par un motif propre à la Leçon (sa ligne, ses 7 stations). */
+.v2 .bord { box-shadow:none; padding:.32rem; background:conic-gradient(from calc(var(--px) * 120deg + var(--py) * 60deg), var(--palier-or), var(--sur-nuit), var(--palier-or), var(--orange), var(--nouveau), var(--palier-or));
+  -webkit-mask:linear-gradient(var(--encre-noire) 0 0) content-box, linear-gradient(var(--encre-noire) 0 0); -webkit-mask-composite:xor; mask-composite:exclude; }
+.holo { position:absolute; inset:0; border-radius:18px; pointer-events:none; mix-blend-mode:color-dodge; opacity:.9;
+  background:repeating-linear-gradient(115deg, var(--ligne-arts) 0%, var(--nouveau) 5%, var(--ligne-sciences) 10%, var(--ligne-geographie) 15%, var(--ligne-langues) 20%, var(--ligne-arts) 25%);
+  background-size:400% 400%; background-position:calc(50% + var(--px) * 60%) calc(50% + var(--py) * 60%);
+  -webkit-mask-size:100% 100%; mask-size:100% 100%; }
+.holo-voile { position:absolute; inset:0; border-radius:18px; pointer-events:none; mix-blend-mode:overlay; opacity:.35;
+  background:linear-gradient(calc(115deg + var(--px) * 30deg), transparent 25%, var(--ligne-langues) 40%, var(--nouveau) 50%, var(--ligne-sciences) 60%, transparent 75%); background-size:250% 250%; background-position:calc(50% + var(--px) * 50%) 50%; }
+.eclat { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; pointer-events:none; opacity:0; transition:opacity .15s; }
+.eclat svg { width:100%; height:100%; }
+.edition { position:absolute; top:3.1rem; left:.85rem; padding:.22rem .45rem .15rem; border-radius:6px; font:800 .62rem/1 var(--police-titre); letter-spacing:.12em; text-transform:uppercase; color:var(--nuit);
+  background:linear-gradient(100deg, var(--palier-or), var(--sur-nuit) calc(50% + var(--px) * 40%), var(--palier-or)); }
+
+/* 3 · Scène vivante : la carte joue le moment de la Leçon, deux fois, puis se pose. */
+.v3 canvas.confettis { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.v3 .faisceau { mix-blend-mode:screen; }
+@keyframes flash-photo { 0%, 88%, 100% { opacity:0; } 92% { opacity:1; } }
+.flash { animation:flash-photo 2.2s linear infinite; opacity:0; }
+.v3.but .flash { animation-duration:.7s; }
+
+/* 4 · Cérémonie « coup d'envoi » : la ligne de la Leçon se parcourt avant que la carte se retourne. */
+.v4 .scene { position:relative; }
+.dos-cache { position:absolute; inset:0; display:grid; place-items:center; border-radius:18px; backface-visibility:hidden; -webkit-backface-visibility:hidden; transform:rotateY(180deg);
+  box-shadow:inset 0 0 0 .32rem var(--ligne), 0 0 calc(var(--charge, 0) * 70px) calc(var(--charge, 0) * 8px) var(--palier-or), 0 18px 40px rgb(var(--ombre) / .55);
+  background:repeating-linear-gradient(135deg, var(--nuit) 0 .8rem, color-mix(in srgb, var(--ligne) 35%, var(--nuit)) .8rem 1.6rem); }
+.medaillon { display:grid; place-items:center; width:4.4rem; height:4.4rem; border-radius:50%; background:var(--nuit); box-shadow:0 0 0 .22rem var(--nouveau); font-size:2.3rem; }
+.v4 .carte .incl { transform:rotateY(180deg); }
+.v4 .carte.ouverte .incl { transform:rotateY(calc(var(--px) * 12deg)) rotateX(calc(var(--py) * -12deg)); }
+.v4 .carte.tremble { animation:tremble .09s linear infinite; }
+@keyframes tremble { 25% { translate:-2px 1px; } 50% { translate:2px -1px; } 75% { translate:-1px -2px; } }
+.v4 .carte.revele .incl { animation:revele .9s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes revele { from { transform:rotateY(180deg) scale(1.05); } 60% { transform:rotateY(-8deg) scale(1.12); } to { transform:rotateY(0) scale(1); } }
+.v4 .carte.revele .l1 { animation:entre-l1 .5s .25s ease-out both; }
+.v4 .carte.revele .l2 { animation:entre-l2 .6s .35s cubic-bezier(.2,.8,.2,1) both; }
+.v4 .carte.revele .heros { animation:entre-heros .7s .55s cubic-bezier(.3,1.5,.5,1) both; }
+.v4 .carte.revele .texte { animation:entre-l1 .4s 1s ease-out both; }
+.v4 .carte.revele .crans i, .v4 .carte.revele .crans b { animation:allume .3s ease-out both; }
+@keyframes entre-l1 { from { opacity:0; } }
+@keyframes entre-l2 { from { opacity:0; transform:translateY(40%); } }
+@keyframes entre-heros { from { opacity:0; transform:translateY(-120%) scale(1.3); } }
+@keyframes allume { from { opacity:0; transform:scale(.2); } }
+.rayons { position:absolute; left:50%; top:calc(min(78vw, 300px) * .7); width:720px; height:720px; margin:-360px 0 0 -360px; border-radius:50%; pointer-events:none; opacity:var(--rayons, 0); transition:opacity .4s;
+  background:repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--palier-or) 40%, transparent) 0 6deg, transparent 6deg 18deg);
+  -webkit-mask:radial-gradient(closest-side, var(--encre-noire), transparent); mask:radial-gradient(closest-side, var(--encre-noire), transparent); animation:tourne 18s linear infinite; }
+@keyframes tourne { to { transform:rotate(360deg); } }
+.confettis-page { position:fixed; inset:0; width:100vw; height:100dvh; pointer-events:none; z-index:5; }
+.voile-blanc { position:fixed; inset:0; background:var(--sur-nuit); opacity:0; pointer-events:none; z-index:4; }
+.voile-blanc.eclair { animation:eclair-unique .55s ease-out; }
+@keyframes eclair-unique { 0% { opacity:0; } 15% { opacity:.55; } 100% { opacity:0; } }
+.metro { position:relative; display:flex; align-items:center; justify-content:space-between; width:min(92vw, 380px); padding:.4rem .2rem; }
+.metro::before { content:""; position:absolute; left:.8rem; right:.8rem; top:50%; height:.4rem; margin-top:-.2rem; border-radius:99px; background:var(--troncon); }
+.metro .trace { position:absolute; left:.8rem; top:50%; height:.4rem; margin-top:-.2rem; border-radius:99px; background:var(--ligne); width:calc((100% - 1.6rem) * var(--avance, 0)); transition:width .3s linear; }
+.metro .st { position:relative; width:1.1rem; height:1.1rem; border-radius:50%; background:var(--nuit); border:.22rem solid var(--station-vide); transition:transform .2s, background .2s, border-color .2s; }
+.metro .st.allumee { background:var(--retenu); border-color:var(--sur-nuit); transform:scale(1.35); }
+.metro .st.terminus { width:1.6rem; height:1.6rem; display:grid; place-items:center; font:800 .75rem/1 var(--police-titre); color:transparent; }
+.metro .st.terminus.allumee { background:var(--nouveau); color:var(--nuit); transform:scale(1.25); }
+.legende { min-height:3.6rem; text-align:center; }
+.legende .n { font:800 .75rem/1 var(--police-titre); letter-spacing:.12em; text-transform:uppercase; color:var(--doux); }
+.legende .t { font:800 1.3rem/1.2 var(--police-titre); }
+.legende .t.pop { animation:pop .35s cubic-bezier(.3,1.6,.5,1); }
+@keyframes pop { from { transform:scale(.6); opacity:0; } }
+
+/* 5 · La carte qui grandit : chaque Révision réussie longtemps après l'Acquisition ajoute à la scène. */
+.v5 .carte { --ligne:var(--palier-bronze); transition:--ligne .6s; }
+.v5[data-etape="2"] .carte { --ligne:var(--palier-argent); }
+.v5[data-etape="3"] .carte { --ligne:var(--palier-or); }
+.v5[data-etape="4"] .carte { --ligne:var(--palier-diamant); }
+.ajout { transform-box:fill-box; transform-origin:50% 100%; }
+.ajout.neuf { animation:pousse .9s cubic-bezier(.3,1.5,.5,1) both; }
+@keyframes pousse { from { opacity:0; transform:scale(.3); } }
+.etapes { display:grid; grid-template-columns:repeat(4, 1fr); gap:.35rem; width:min(92vw, 400px); }
+.etapes button { display:flex; flex-direction:column; align-items:center; gap:.15rem; padding:.45rem .2rem; font-size:.78rem; line-height:1.15; font-weight:600; }
+.etapes button span { font-size:1.1rem; }
+.etapes button[aria-pressed="true"] { border-color:var(--nouveau); background:color-mix(in srgb, var(--nouveau) 16%, var(--carte)); }
+.etapes button.atteinte:not([aria-pressed="true"]) { border-color:color-mix(in srgb, var(--nouveau) 45%, var(--bord)); }
+
+/* Barre de prototype (hors design) */
+.proto { position:fixed; left:50%; bottom:1rem; transform:translateX(-50%); z-index:10; display:flex; align-items:center; gap:.3rem; padding:.3rem; border-radius:999px; background:var(--sur-nuit); color:var(--nuit); box-shadow:0 8px 30px rgb(var(--ombre) / .6); max-width:calc(100vw - 2rem); }
+.proto button { min-width:2.75rem; border-radius:999px; background:var(--nuit); color:var(--sur-nuit); border:0; }
+.proto span { padding:0 .6rem; font:800 .9rem/1.1 var(--police-titre); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-a-flotte, .pc-a-scintille, .poussiere i, .flash, .rayons { animation:none !important; }
+}
+</style>
+</head>
+<body>
+<main class="page" id="page"></main>
+<div class="voile-blanc" id="eclair"></div>
+<nav class="proto" aria-label="Prototype">
+  <button type="button" id="prec" aria-label="Variante précédente">←</button>
+  <span id="nom"></span>
+  <button type="button" id="suiv" aria-label="Variante suivante">→</button>
+</nav>
+<script>
+// Calques de la version 1 de la carte « Désiré Doué » de Milo (eleves/milo/cartes.json), tels que l'agent les a composés.
+const CAL = {"l1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 280\"><defs><linearGradient id=\"2026-11-22-desire-doue-le-meilleur-footballeur-ciel\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"var(--nuit)\"/><stop offset=\"0.6\" stop-color=\"var(--ligne-autre)\" stop-opacity=\"0.55\"/><stop offset=\"1\" stop-color=\"var(--nuit)\"/></linearGradient><radialGradient id=\"2026-11-22-desire-doue-le-meilleur-footballeur-halo\" cx=\"0.5\" cy=\"0.5\" r=\"0.5\"><stop offset=\"0\" stop-color=\"var(--sur-nuit)\" stop-opacity=\"0.9\"/><stop offset=\"1\" stop-color=\"var(--sur-nuit)\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"200\" height=\"280\" fill=\"url(#2026-11-22-desire-doue-le-meilleur-footballeur-ciel)\"/><circle cx=\"160\" cy=\"60\" r=\"70\" fill=\"url(#2026-11-22-desire-doue-le-meilleur-footballeur-halo)\" opacity=\"0.6\"/><circle cx=\"40\" cy=\"150\" r=\"50\" fill=\"url(#2026-11-22-desire-doue-le-meilleur-footballeur-halo)\" opacity=\"0.25\"/><circle class=\"pc-a-scintille\" cx=\"110\" cy=\"30\" r=\"1.5\" fill=\"var(--sur-nuit)\"/><circle class=\"pc-a-scintille\" style=\"animation-delay:1.3s\" cx=\"60\" cy=\"70\" r=\"1.2\" fill=\"var(--sur-nuit)\"/><circle cx=\"185\" cy=\"20\" r=\"1.2\" fill=\"var(--sur-nuit)\"/><circle cx=\"130\" cy=\"90\" r=\"1\" fill=\"var(--sur-nuit)\"/></svg>", "l2": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 280\"><defs><linearGradient id=\"2026-11-22-desire-doue-le-meilleur-footballeur-herbe\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"var(--vert)\" stop-opacity=\"0.7\"/><stop offset=\"1\" stop-color=\"var(--vert)\" stop-opacity=\"0.25\"/></linearGradient></defs><path d=\"M0 120 L25 105 L175 105 L200 120 L200 150 L0 150 Z\" fill=\"var(--encre-noire)\" opacity=\"0.8\"/><path d=\"M0 150 L200 150 L200 125 L175 108 L25 108 L0 125 Z\" fill=\"var(--ligne-autre)\" opacity=\"0.35\"/><circle cx=\"20\" cy=\"128\" r=\"1.3\" fill=\"var(--orange)\"/><circle cx=\"45\" cy=\"124\" r=\"1.3\" fill=\"var(--sur-nuit)\"/><circle cx=\"70\" cy=\"128\" r=\"1.3\" fill=\"var(--accent)\"/><circle cx=\"100\" cy=\"124\" r=\"1.3\" fill=\"var(--sur-nuit)\"/><circle cx=\"130\" cy=\"128\" r=\"1.3\" fill=\"var(--orange)\"/><circle cx=\"158\" cy=\"124\" r=\"1.3\" fill=\"var(--sur-nuit)\"/><circle cx=\"182\" cy=\"128\" r=\"1.3\" fill=\"var(--accent)\"/><rect x=\"0\" y=\"150\" width=\"200\" height=\"130\" fill=\"url(#2026-11-22-desire-doue-le-meilleur-footballeur-herbe)\"/><path d=\"M0 175 H200 V195 H0 Z M0 215 H200 V240 H0 Z\" fill=\"var(--vert)\" opacity=\"0.25\"/><path d=\"M0 170 L200 170 M100 150 V280\" stroke=\"var(--sur-nuit)\" stroke-width=\"1\" opacity=\"0.4\"/><ellipse cx=\"100\" cy=\"200\" rx=\"50\" ry=\"18\" fill=\"none\" stroke=\"var(--sur-nuit)\" stroke-width=\"1\" opacity=\"0.4\"/><rect x=\"14\" y=\"60\" width=\"4\" height=\"60\" fill=\"var(--sur-nuit-doux)\"/><rect x=\"6\" y=\"50\" width=\"20\" height=\"12\" rx=\"2\" fill=\"var(--sur-nuit)\"/><rect x=\"182\" y=\"60\" width=\"4\" height=\"60\" fill=\"var(--sur-nuit-doux)\"/><rect x=\"174\" y=\"50\" width=\"20\" height=\"12\" rx=\"2\" fill=\"var(--sur-nuit)\"/><path d=\"M88 70 H112 C112 90 106 98 100 100 C94 98 88 90 88 70 Z\" fill=\"var(--palier-or)\"/><rect x=\"96\" y=\"100\" width=\"8\" height=\"8\" fill=\"var(--palier-or)\"/><path d=\"M88 76 C78 76 78 90 92 92 M112 76 C122 76 122 90 108 92\" fill=\"none\" stroke=\"var(--palier-or)\" stroke-width=\"2.5\"/><circle class=\"pc-a-scintille\" cx=\"100\" cy=\"58\" r=\"2\" fill=\"var(--palier-or)\"/></svg>", "heros": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 280\"><defs><radialGradient id=\"2026-11-22-desire-doue-le-meilleur-footballeur-ballon\" cx=\"0.35\" cy=\"0.3\" r=\"0.8\"><stop offset=\"0\" stop-color=\"var(--sur-nuit)\"/><stop offset=\"0.7\" stop-color=\"var(--sur-nuit)\"/><stop offset=\"1\" stop-color=\"var(--sur-nuit-doux)\"/></radialGradient></defs><path d=\"M-10 200 L40 190 M-10 225 L10 222 M-10 250 L30 244\" stroke=\"var(--accent)\" stroke-width=\"4\" stroke-linecap=\"round\" opacity=\"0.7\"/><ellipse cx=\"92\" cy=\"285\" rx=\"85\" ry=\"10\" fill=\"var(--encre-noire)\" opacity=\"0.4\"/><g class=\"pc-a-flotte\"><circle cx=\"80\" cy=\"225\" r=\"72\" fill=\"url(#2026-11-22-desire-doue-le-meilleur-footballeur-ballon)\" stroke=\"var(--encre-noire)\" stroke-width=\"3\"/><path d=\"M80 205 L99 219 L92 241 L68 241 L61 219 Z\" fill=\"var(--encre-noire)\"/><path d=\"M80 205 V176 M99 219 L125 208 M92 241 L104 264 M68 241 L56 264 M61 219 L35 208\" stroke=\"var(--encre-noire)\" stroke-width=\"2.5\" fill=\"none\"/><path d=\"M65 160 L95 160 L100 172 L80 180 L60 172 Z M128 196 L144 205 L146 222 L131 226 L122 210 Z M34 196 L18 206 L16 224 L31 228 L40 210 Z M56 264 L104 264 L112 290 L48 290 Z\" fill=\"var(--encre-noire)\"/><path d=\"M52 175 C62 165 78 160 94 163\" stroke=\"var(--sur-nuit)\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\" opacity=\"0.8\"/></g><circle class=\"pc-a-scintille\" cx=\"160\" cy=\"170\" r=\"2.5\" fill=\"var(--palier-or)\"/><circle class=\"pc-a-scintille\" style=\"animation-delay:1.1s\" cx=\"170\" cy=\"200\" r=\"1.8\" fill=\"var(--sur-nuit)\"/></svg>"};
+const OBJECTIFS = ['Rennes, puis le PSG', 'La finale de 2025', 'Son poste', 'Le meilleur ?', 'Défendre son choix', 'Comparer deux joueurs', 'Chez les Bleus'];
+const reduit = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const jeton = (n) => getComputedStyle(document.documentElement).getPropertyValue(`--${n}`).trim();
+let nettoyages = [];
+const plusTard = (f) => nettoyages.push(f);
+
+// ---------- La carte de base (gabarit de carteLigne) ----------
+function carte({ l1 = CAL.l1, l2 = CAL.l2, heros = CAL.heros, dansCadre = '', surFace = '', classe = '' } = {}) {
+  return `<div class="carte ${classe}" tabindex="0" role="button" aria-label="Carte de ligne Désiré Doué">
+    <div class="incl">
+      <div class="face avant">
+        <div class="cadre"><div class="calque l1">${l1}</div><div class="calque l2">${l2}</div>${dansCadre}</div>
+        <div class="bord"></div>
+        <div class="calque heros">${heros}</div>
+        <div class="texte"><span class="titre">Désiré Doué</span>
+          <span class="bas"><span class="etiq">Autre</span><span class="crans">${OBJECTIFS.map((_, i) => `<i style="animation-delay:${1.1 + i * .08}s"></i>`).join('')}<b style="animation-delay:1.7s">✓</b></span></span></div>
+        ${surFace}
+        <div class="reflet"></div>
+      </div>
+      <div class="face dos"><span class="cartouche">Autre</span><strong>Désiré Doué</strong>
+        <p>Tous les Objectifs sont Retenus : la ligne est allée jusqu'au terminus.</p><small>Acquise le 6 décembre 2026</small></div>
+    </div></div>`;
+}
+
+// Inclinaison : pointeur, toucher, gyroscope ; au repos, la carte « respire » toute seule (sauf mouvement réduit).
+function inclinaison(el, { respire = true, auMouvement } = {}) {
+  let cible = { x: 0, y: 0 }, cur = { x: 0, y: 0 }, dernier = 0, raf;
+  const vise = (x, y) => { cible = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }; dernier = performance.now(); };
+  const pm = (e) => { const r = el.getBoundingClientRect(); vise(((e.clientX - r.left) / r.width - .5) * 2, ((e.clientY - r.top) / r.height - .5) * 2); };
+  el.addEventListener('pointermove', pm); el.addEventListener('pointerdown', pm);
+  el.addEventListener('pointerleave', () => { cible = { x: 0, y: 0 }; });
+  const gyro = (e) => { if (e.gamma == null) return; vise(e.gamma / 22, (e.beta - 40) / 22); };
+  window.addEventListener('deviceorientation', gyro);
+  const boucle = (t) => {
+    if (respire && !reduit() && t - dernier > 1800) cible = { x: Math.sin(t / 1600) * .55, y: Math.cos(t / 2100) * .35 };
+    const k = t - dernier < 1800 ? .25 : .05;
+    cur.x += (cible.x - cur.x) * k; cur.y += (cible.y - cur.y) * k;
+    if (reduit()) cur = { x: 0, y: 0 };
+    el.style.setProperty('--px', cur.x.toFixed(3)); el.style.setProperty('--py', cur.y.toFixed(3));
+    auMouvement?.(cur);
+    raf = requestAnimationFrame(boucle);
+  };
+  raf = requestAnimationFrame(boucle);
+  plusTard(() => { cancelAnimationFrame(raf); window.removeEventListener('deviceorientation', gyro); });
+}
+const boutonGyro = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'
+  ? `<button type="button" id="gyro">Activer le gyroscope</button>` : '';
+function brancherGyro() {
+  const b = $('#gyro'); if (!b) return;
+  b.onclick = async () => { try { await DeviceOrientationEvent.requestPermission(); b.textContent = 'Gyroscope actif'; b.disabled = true; } catch { b.textContent = 'Refusé'; } };
+}
+
+// Confettis en jetons, sur un canevas (partagé par 3 et 4).
+function confettis(canvas, { x, y, n = 80, force = 9, gravite = .25, couleurs = ['palier-or', 'nouveau', 'ligne-autre', 'sur-nuit', 'retenu', 'ligne-arts'] }) {
+  if (reduit()) return;
+  const ctx = canvas.getContext('2d'), dpr = devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect(); canvas.width = r.width * dpr; canvas.height = r.height * dpr; ctx.scale(dpr, dpr);
+  const cols = couleurs.map(jeton);
+  const p = Array.from({ length: n }, () => { const a = Math.random() * Math.PI * 2, v = force * (.4 + Math.random() * .8);
+    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - force * .5, r: Math.random() * 6, vr: (Math.random() - .5) * .4, w: 4 + Math.random() * 5, h: 6 + Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)], vie: 1 }; });
+  let raf;
+  const tic = () => {
+    ctx.clearRect(0, 0, r.width, r.height);
+    let vivants = 0;
+    for (const q of p) {
+      q.vx *= .985; q.vy = q.vy * .985 + gravite; q.x += q.vx; q.y += q.vy; q.r += q.vr; q.vie -= .006;
+      if (q.vie <= 0 || q.y > r.height + 20) continue; vivants++;
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.r); ctx.scale(1, Math.cos(q.r * 3)); ctx.globalAlpha = Math.min(1, q.vie * 2); ctx.fillStyle = q.c; ctx.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); ctx.restore();
+    }
+    if (vivants) raf = requestAnimationFrame(tic); else ctx.clearRect(0, 0, r.width, r.height);
+  };
+  raf = requestAnimationFrame(tic);
+  plusTard(() => cancelAnimationFrame(raf));
+}
+
+// Décor de stade réutilisé par 3 et 5 : faisceaux de projecteurs, foule qui photographie.
+const faisceaux = (cls = '') => `<g class="faisceau ${cls}"><polygon id="fg" points="16,56 30,280 105,280" fill="var(--sur-nuit)" opacity=".13"/><polygon id="fd" points="184,56 95,280 170,280" fill="var(--sur-nuit)" opacity=".13"/></g>`;
+function foule(n = 46, cls = '') {
+  let s = `<g class="${cls}">`;
+  for (let i = 0; i < n; i++) {
+    const x = 4 + Math.random() * 192, y = 112 + Math.random() * 32;
+    s += `<circle class="flash" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1 + Math.random() * 1.3).toFixed(1)}" fill="var(--sur-nuit)" style="animation-delay:${(Math.random() * 2.2).toFixed(2)}s"/>`;
+  }
+  return s + '</g>';
+}
+
+// ---------- Les cinq variantes ----------
+const VARIANTES = [
+{ nom: 'Diorama 3D', rendu() {
+  const poussiere = Array.from({ length: 14 }, () => `<i style="left:${(Math.random() * 100).toFixed(0)}%; top:${(20 + Math.random() * 75).toFixed(0)}%; animation-delay:-${(Math.random() * 7).toFixed(1)}s; opacity:${(.3 + Math.random() * .5).toFixed(2)}"></i>`).join('');
+  return { scene: carte({ classe: 'v1', surFace: `<div class="poussiere">${poussiere}</div>` }) + `<div class="sol"></div><div class="outils">${boutonGyro()}</div>`,
+    fiche: `<span class="num">Piste 1</span><h1>Le diorama</h1>
+    <p>La carte devient une petite boîte en profondeur : le ballon <b>sort</b> du cadre et flotte devant, le stade reste au fond, flou comme dans une photo. Sur tablette, on la penche avec le <b>gyroscope</b> ; posée, elle respire toute seule.</p>
+    <h2>Pourquoi ça fait « wow »</h2><ul><li>Le héros devant la vitre : l'effet « pop-out » des cartes premium.</li><li>Ombre au sol qui suit l'inclinaison.</li><li>Aucun geste à apprendre : on bouge la tablette.</li></ul>
+    <h2>Ce que ça demande</h2><ul><li>Appli seulement : CSS 3D (<code>translateZ</code>) et gyroscope sur les calques existants. <b>Toutes les cartes déjà gagnées en profitent</b>, sans recomposer.</li><li>Trousse inchangée (peut-être : conseiller un héros qui déborde du cadre).</li></ul>
+    <p class="aide">Bouge la souris sur la carte, ou attends : elle bouge seule.</p>` };
+}, apres() { inclinaison($('.carte'), { auMouvement: (c) => { const s = $('.sol'); s.style.setProperty('--px', c.x); s.style.setProperty('--py', c.y); } }); brancherGyro(); } },
+
+{ nom: 'Feuille gravée', rendu() {
+  const eclats = [[22, 30], [78, 18], [86, 62], [14, 70], [55, 46], [40, 88], [70, 84]].map(([x, y]) => `<div class="eclat" data-x="${x / 100}" data-y="${y / 100}" style="left:${x}%; top:${y}%"><svg viewBox="-10 -10 20 20"><path d="M0 -10 Q1 -1 10 0 Q1 1 0 10 Q-1 1 -10 0 Q-1 -1 0 -10Z" fill="var(--sur-nuit)"/></svg></div>`).join('');
+  return { scene: carte({ classe: 'v2', surFace: `<div class="holo"></div><div class="holo-voile"></div>${eclats}<span class="edition">Ligne n°5 · 06.12.26</span>` }) + `<div class="outils">${boutonGyro()}</div>`,
+    fiche: `<span class="num">Piste 2</span><h1>La feuille gravée</h1>
+    <p>Une feuille holographique, mais <b>gravée d'un motif propre à la Leçon</b> : le tracé de sa ligne avec ses 7 stations, les hexagones du ballon, les cercles du terrain. Invisible à plat, il s'allume en arc-en-ciel quand on penche la carte. Cadre doré qui tourne avec la lumière, éclats aux bons angles, et un numéro d'édition : « Ligne n°5 », la 5e carte de Milo.</p>
+    <h2>Pourquoi ça fait « wow »</h2><ul><li>Le moment « carte rare » qu'on montre aux copains, sans hasard ni rareté : chaque carte est unique par sa Leçon.</li><li>Le motif <b>raconte</b> la Leçon (les stations sont là, en filigrane).</li></ul>
+    <h2>Ce que ça demande</h2><ul><li>Appli : le motif est généré à partir des Objectifs (positions des stations) ; aucun appel à l'agent.</li><li>Option : un 4e calque « gravure » composé par l'agent (motifs du sujet), même filtre SVG.</li><li>Le numéro d'édition, l'ordre d'arrivée dans Mon réseau (pas un décompte).</li></ul>
+    <p class="aide">Penche la carte : le motif apparaît par bandes.</p>` };
+}, apres() {
+  const motif = motifGrave();
+  const h = $('.holo'); h.style.webkitMaskImage = h.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(motif)}")`;
+  const eclats = [...document.querySelectorAll('.eclat')];
+  inclinaison($('.carte'), { auMouvement: (c) => { const lx = .5 + c.x * .5, ly = .5 + c.y * .5;
+    for (const e of eclats) { const d = Math.hypot(e.dataset.x - lx, e.dataset.y - ly); e.style.opacity = Math.max(0, 1 - d / .22).toFixed(2); e.style.transform = `rotate(${(c.x * 90).toFixed(0)}deg) scale(${(.6 + Math.max(0, 1 - d / .22)).toFixed(2)})`; } } });
+  brancherGyro();
+} },
+
+{ nom: 'Scène vivante', rendu() {
+  const but = `<g id="but"><path d="M150 158 H196 V214" fill="none" stroke="var(--sur-nuit)" stroke-width="2.5"/><g id="filet" opacity=".55">${Array.from({ length: 7 }, (_, i) => `<line x1="${153 + i * 6.5}" y1="160" x2="${153 + i * 6.5}" y2="214" stroke="var(--sur-nuit)" stroke-width=".6"/>`).join('')}${Array.from({ length: 8 }, (_, i) => `<line x1="152" y1="${163 + i * 7}" x2="195" y2="${163 + i * 7}" stroke="var(--sur-nuit)" stroke-width=".6"/>`).join('')}</g><line x1="150" y1="158" x2="150" y2="216" stroke="var(--sur-nuit)" stroke-width="2.5"/></g>`;
+  const ballon = `<polyline id="trainee" fill="none" stroke="var(--palier-or)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><g id="balle"><circle r="10" fill="var(--sur-nuit)" stroke="var(--encre-noire)" stroke-width="1.5"/><path d="M0 -4 L4 -1 L2.5 4 L-2.5 4 L-4 -1Z" fill="var(--encre-noire)"/></g>`;
+  const halo = `<circle id="halo-coupe" cx="100" cy="82" r="34" fill="var(--palier-or)" opacity="0"/>`;
+  const onde = `<circle id="onde" cx="175" cy="188" r="0" fill="none" stroke="var(--nouveau)" stroke-width="3" opacity="0"/>`;
+  const l1 = CAL.l1.replace('</svg>', `${faisceaux()}${halo}</svg>`);
+  const l2 = CAL.l2.replace('</svg>', `${foule()}${but}${onde}${ballon}</svg>`);
+  return { scene: carte({ classe: 'v3', l1, l2, heros: '<svg></svg>', dansCadre: '<canvas class="confettis"></canvas>' }) + `<div class="outils"><button type="button" id="rejouer">Rejouer</button></div>`,
+    fiche: `<span class="num">Piste 3</span><h1>La scène vivante</h1>
+    <p>La carte ne flotte plus : elle <b>joue le moment</b> de la Leçon. Les projecteurs balaient, la tribune mitraille de flashs, le ballon file en courbe jusqu'au filet, qui se gonfle ; la coupe s'illumine et les confettis tombent. Deux fois, puis la carte se pose (pas de boucle sans fin).</p>
+    <h2>Pourquoi ça fait « wow »</h2><ul><li>Un petit film de 6 s, propre à chaque sujet : un volcan qui entre en éruption, une LED qui s'allume, un calendrier qui tourne…</li><li>Le récit vient de la Leçon (ici : la finale 2025).</li></ul>
+    <h2>Ce que ça demande</h2><ul><li>Trousse élargie : une <b>trajectoire</b> (un chemin que suit un objet), des classes <code>balaye</code>, <code>flash</code>, <code>impact</code>, et un moment-clé où l'appli lance confettis et onde.</li><li>Le filtre SVG accepte ces classes ; l'agent écrit toujours des formes, jamais du code.</li><li>Risque : plus de tentatives ratées ; garder la scène générique de repli.</li></ul>` };
+}, apres() {
+  const el = $('.carte'); inclinaison(el, { respire: false });
+  const chemin = document.createElementNS('http://www.w3.org/2000/svg', 'path'); chemin.setAttribute('d', 'M28 262 Q70 120 176 186');
+  const L = chemin.getTotalLength(), balle = $('#balle'), trainee = $('#trainee'), filet = $('#filet'), halo = $('#halo-coupe'), onde = $('#onde');
+  const fg = $('#fg'), fd = $('#fd'), canvas = $('.confettis');
+  let t0 = performance.now(), tours = 0, raf, joue = true, impact = false, pts = [];
+  const tic = (t) => {
+    const e = (t - t0) / 1000;
+    const a = Math.sin(e * 1.3) * 14; fg.setAttribute('transform', `rotate(${a.toFixed(1)} 16 56)`); fd.setAttribute('transform', `rotate(${(-a).toFixed(1)} 184 56)`);
+    if (joue) {
+      const vol = Math.min(1, Math.max(0, (e - .5) / 1.6)), k = vol * vol * (3 - 2 * vol);
+      const p = chemin.getPointAtLength(k * L); balle.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${(k * 720).toFixed(0)}) scale(${(1 - k * .35).toFixed(2)})`);
+      if (vol > 0 && vol < 1) { pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`); pts = pts.slice(-9); } else if (vol >= 1) pts = pts.slice(1);
+      trainee.setAttribute('points', pts.join(' '));
+      if (vol >= 1 && !impact) { impact = true; el.classList.add('but'); const r = canvas.getBoundingClientRect(); confettis(canvas, { x: r.width * .87, y: r.height * .67, n: 90, force: 6, gravite: .12 }); }
+      const ap = Math.max(0, e - 2.1);
+      filet.setAttribute('transform', impact ? `translate(${(Math.max(0, 1 - ap * 2.5) * Math.sin(ap * 30) * 3 + Math.max(0, 1 - ap * 3) * 5).toFixed(1)} 0)` : '');
+      onde.setAttribute('r', impact ? (ap * 90).toFixed(1) : 0); onde.setAttribute('opacity', impact ? Math.max(0, 1 - ap * 1.4).toFixed(2) : 0);
+      halo.setAttribute('opacity', impact ? (Math.min(.55, ap) * (1 - Math.max(0, ap - 2.5) / 2)).toFixed(2) : 0);
+      if (e > 5.6) { tours++; impact = false; el.classList.remove('but'); pts = []; if (tours < 2) t0 = t; else joue = false; }
+    }
+    raf = requestAnimationFrame(tic);
+  };
+  if (reduit()) { balle.setAttribute('transform', 'translate(176 186) scale(.65)'); halo.setAttribute('opacity', .35); }
+  else raf = requestAnimationFrame(tic);
+  $('#rejouer').onclick = () => { tours = 1; t0 = performance.now(); joue = true; impact = false; pts = []; };
+  plusTard(() => cancelAnimationFrame(raf));
+} },
+
+{ nom: 'Cérémonie coup d\'envoi', rendu() {
+  const metro = `<div class="metro" style="--ligne:var(--ligne-autre)"><div class="trace"></div>${OBJECTIFS.map(() => '<span class="st"></span>').join('')}<span class="st terminus">✓</span></div>`;
+  const dosCache = `<div class="dos-cache"><span class="medaillon">🚉</span></div>`;
+  return { scene: `<div class="rayons"></div>` + carte({ classe: 'v4' }).replace('<div class="face dos">', `${dosCache}<div class="face dos" hidden>`) + metro
+    + `<div class="legende" aria-live="polite"><div class="n">Nouvelle carte</div><div class="t">Touche la carte pour la retourner</div></div><div class="outils"><button type="button" id="rejouer" hidden>Rejouer</button><button type="button" id="son" aria-pressed="true">Son : oui</button></div>`,
+    fiche: `<span class="num">Piste 4</span><h1>Le coup d'envoi</h1>
+    <p>La cérémonie actuelle retourne la carte tout de suite. Ici, l'Élève <b>refait sa ligne</b> d'abord : un point parcourt les 7 stations, chacune s'allume avec son nom et une note qui monte, la carte se charge de lumière et tremble… au terminus « Acquis », éclair unique, la carte se retourne et ses couches se montent sous ses yeux : le stade, puis le ballon qui tombe, puis les stations du coin.</p>
+    <h2>Pourquoi ça fait « wow »</h2><ul><li>L'attente monte (effet « pack opening ») mais elle est <b>méritée</b> : on revoit ce qu'on a appris, pas un tirage.</li><li>Le récapitulatif des Objectifs, en 3 secondes, au moment le plus fort.</li></ul>
+    <h2>Ce que ça demande</h2><ul><li>Appli seulement (fonction <code>ceremonie</code>) : marche pour toutes les cartes, y compris celles qui attendent.</li><li>Un intitulé court par Objectif (≤ 25 caractères) : l'agent le donne avec les Objectifs, ou on tronque.</li><li>Accessibilité : un seul éclair, adouci ; tout apparaît d'emblée sous mouvement réduit.</li></ul>` };
+}, apres() {
+  const el = $('.carte'), sts = [...document.querySelectorAll('.metro .st')], leg = $('.legende'), metro = $('.metro'), rayons = $('.rayons'), canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { className: 'confettis-page' })); plusTard(() => canvas.remove());
+  const sonBtn = $('#son'); let son = true; sonBtn.onclick = () => { son = !son; sonBtn.ariaPressed = String(son); sonBtn.textContent = `Son : ${son ? 'oui' : 'non'}`; };
+  let audio;
+  const note = (f, d = .35, v = .12) => { if (!son) return; audio ??= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, audio.currentTime); g.gain.linearRampToValueAtTime(v, audio.currentTime + .01); g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + d); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + d); };
+  const GAMME = [523, 587, 659, 784, 880, 1047, 1175];
+  const minut = []; const apres = (ms, f) => minut.push(setTimeout(f, ms)); plusTard(() => minut.forEach(clearTimeout));
+  const legende = (n, t) => { leg.innerHTML = `<div class="n">${n}</div><div class="t pop">${t}</div>`; };
+  let ouverte = false;
+  const lancer = () => {
+    if (ouverte) return; ouverte = true;
+    if (reduit()) { sts.forEach((s) => s.classList.add('allumee')); metro.style.setProperty('--avance', 1); el.classList.add('ouverte'); legende('Acquise', 'Désiré Doué'); $('#rejouer').hidden = false; inclinaison(el, { respire: false }); return; }
+    const pas = 380;
+    OBJECTIFS.forEach((o, i) => apres(i * pas, () => {
+      metro.style.setProperty('--avance', i / 7); sts[i].classList.add('allumee'); legende(`Station ${i + 1}`, o); note(GAMME[i]);
+      el.querySelector('.dos-cache').style.setProperty('--charge', ((i + 1) / 7).toFixed(2)); rayons.style.setProperty('--rayons', ((i + 1) / 10).toFixed(2));
+    }));
+    apres(7 * pas, () => { metro.style.setProperty('--avance', 1); sts[7].classList.add('allumee'); legende('Terminus', 'Acquis ✓'); el.classList.add('tremble'); note(1319, .6); });
+    apres(7 * pas + 650, () => {
+      el.classList.remove('tremble'); $('#eclair').classList.remove('eclair'); void $('#eclair').offsetWidth; $('#eclair').classList.add('eclair');
+      el.querySelector('.dos-cache').style.setProperty('--charge', 0); rayons.style.setProperty('--rayons', .9);
+      el.classList.add('ouverte', 'revele'); [523, 659, 784, 1047].forEach((f) => note(f, 1.4, .07));
+      const r = el.getBoundingClientRect(); confettis(canvas, { x: r.left + r.width / 2, y: r.top + r.height / 2, n: 160, force: 14 });
+      legende('Nouvelle carte de ligne', 'Désiré Doué');
+    });
+    apres(7 * pas + 2200, () => { rayons.style.setProperty('--rayons', .25); el.classList.remove('revele'); inclinaison(el, { respire: false }); $('#rejouer').hidden = false; leg.querySelector('.t').insertAdjacentHTML('afterend', '<div class="aide">Tous les Objectifs sont Retenus : la ligne est allée jusqu\'au terminus.</div>'); });
+  };
+  el.addEventListener('click', lancer); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); lancer(); } });
+  $('#rejouer').onclick = () => afficher(index);
+} },
+
+{ nom: 'La carte qui grandit', rendu() {
+  return { scene: `<div class="hote"></div><div class="etapes" role="group" aria-label="Étapes de la carte">
+      <button type="button" data-e="1"><span>🥉</span>Acquise<br>6 déc.</button>
+      <button type="button" data-e="2"><span>🥈</span>Retenue<br>1 mois</button>
+      <button type="button" data-e="3"><span>🥇</span>Retenue<br>3 mois</button>
+      <button type="button" data-e="4"><span>💎</span>Légende<br>1 an</button></div>`,
+    fiche: `<span class="num">Piste 5</span><h1>La carte qui grandit</h1>
+    <p>La carte n'est pas finie le jour de l'Acquisition : <b>elle grandit chaque fois que la Leçon tient dans le temps</b>. Retenue un mois plus tard (Révision du jour réussie), le stade s'allume et la foule arrive ; trois mois, cadre or, la coupe brille et la carte devient holographique ; un an, cadre diamant et une étoile de champion au-dessus du ballon, comme sur un maillot.</p>
+    <h2>Pourquoi ça fait « wow »</h2><ul><li>Un « wow » qui revient plusieurs fois, et qu'on attend.</li><li>Il récompense <b>ce qui compte vraiment</b> : se souvenir longtemps (répétition espacée), pas seulement finir.</li><li>Jamais de perte : une étape gagnée reste (la carte est définitive).</li></ul>
+    <h2>Ce que ça demande</h2><ul><li>Appli : les seuils (1 mois, 3 mois, 1 an) lus dans la mémoire FSRS de la Leçon ; une mini-cérémonie à chaque étape.</li><li>Agent : rien de plus si les ajouts sont génériques (projecteurs, foule, holo, étoile) ; ou une consigne « étapes » qui compose 2 ajouts propres au sujet.</li><li>Cadre aux couleurs des Paliers : à distinguer des cartes de Badge.</li></ul>
+    <p class="aide">Touche les étapes pour voir la carte grandir.</p>` };
+}, apres() {
+  const page = $('#page'), hote = $('.hote'), btns = [...document.querySelectorAll('.etapes button')];
+  const lueur = `<circle cx="100" cy="82" r="38" fill="var(--palier-or)" opacity=".45" class="ajout neuf"/>`;
+  const etoile = (cx, d) => `<path class="ajout neuf pc-a-scintille" style="animation-delay:${d}s" d="M${cx} 34 l3.5 7.5 8 .9 -6 5.4 1.7 7.9 -7.2 -4.1 -7.2 4.1 1.7 -7.9 -6 -5.4 8 -.9Z" fill="var(--palier-or)" stroke="var(--sur-nuit)" stroke-width=".8"/>`;
+  let etape = 0;
+  const montrer = (e) => {
+    const neuf = (n) => e === n && e > etape;
+    let l1 = CAL.l1, l2 = CAL.l2, surFace = '';
+    if (e >= 2) { l1 = l1.replace('</svg>', `${faisceaux(neuf(2) ? 'ajout neuf' : '')}</svg>`); l2 = l2.replace('</svg>', `${foule(40, neuf(2) ? 'ajout neuf' : '')}</svg>`); }
+    if (e >= 3) { l2 = l2.replace('<path d="M88 70', `${neuf(3) ? lueur : lueur.replace(' neuf', '')}<path d="M88 70`); surFace += '<div class="holo"></div>'; }
+    if (e >= 4) l1 = l1.replace('</svg>', `${[etoile(100, .2)].map((s) => neuf(4) ? s : s.replace(' neuf', '')).join('')}</svg>`);
+    hote.innerHTML = carte({ l1, l2, surFace });
+    if (e >= 3) { const h = $('.holo'); h.style.opacity = e >= 4 ? '.75' : '.4'; h.style.webkitMaskImage = h.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(motifGrave())}")`; }
+    nettoyages.forEach((f) => f()); nettoyages = []; inclinaison($('.carte'));
+    if (e > etape && e > 1 && !reduit()) { const c = document.createElement('canvas'); c.className = 'confettis'; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; $('.cadre').append(c); requestAnimationFrame(() => { const r = c.getBoundingClientRect(); confettis(c, { x: r.width / 2, y: r.height * .35, n: 60, force: 5, gravite: .12 }); }); }
+    page.dataset.etape = e; page.classList.add('v5'); etape = e;
+    btns.forEach((b) => { const n = +b.dataset.e; b.ariaPressed = String(n === e); b.classList.toggle('atteinte', n <= e); });
+  };
+  btns.forEach((b) => b.onclick = () => montrer(+b.dataset.e));
+  montrer(1);
+  plusTard(() => { page.classList.remove('v5'); delete page.dataset.etape; });
+} },
+];
+
+// Motif gravé de la feuille : la ligne de la Leçon (7 stations + terminus), des hexagones de ballon, les cercles du terrain.
+function motifGrave() {
+  const pts = [[30, 238], [52, 200], [40, 160], [78, 132], [120, 150], [150, 112], [140, 72], [172, 44]];
+  let s = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 280' preserveAspectRatio='none'>`;
+  for (let y = 0; y < 300; y += 17) for (let x = (y / 17) % 2 ? 0 : 10; x < 210; x += 20) s += `<polygon points='${[0, 1, 2, 3, 4, 5].map((k) => `${(x + 6 * Math.cos(k * Math.PI / 3)).toFixed(1)},${(y + 6 * Math.sin(k * Math.PI / 3)).toFixed(1)}`).join(' ')}' fill='none' stroke='white' stroke-width='.6' opacity='.55'/>`;
+  for (let r = 20; r < 220; r += 22) s += `<circle cx='100' cy='300' r='${r}' fill='none' stroke='white' stroke-width='.8' opacity='.5'/>`;
+  s += `<polyline points='${pts.map((p) => p.join(',')).join(' ')}' fill='none' stroke='white' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>`;
+  pts.forEach(([x, y], i) => { s += `<circle cx='${x}' cy='${y}' r='${i === 7 ? 9 : 6}' fill='white'/>`; });
+  return s + '</svg>';
+}
+
+// ---------- Barre de prototype ----------
+let index = Math.max(0, Math.min(VARIANTES.length - 1, (+new URLSearchParams(location.search).get('variant') || 1) - 1));
+function afficher(i) {
+  nettoyages.forEach((f) => f()); nettoyages = [];
+  index = (i + VARIANTES.length) % VARIANTES.length;
+  const v = VARIANTES[index], { scene, fiche } = v.rendu();
+  $('#page').innerHTML = `<section class="scene v${index + 1}">${scene}</section><section class="fiche">${fiche}<p class="aide">Le dessin lui-même : <a href="designs.html" style="color:var(--accent)">5 dessins de base</a>.</p></section>`;
+  $('#nom').textContent = `${index + 1} / ${VARIANTES.length} · ${v.nom}`;
+  try { history.replaceState(null, '', `?variant=${index + 1}`); } catch { /* aperçu sans historique */ }
+  v.apres();
+}
+$('#prec').onclick = () => afficher(index - 1);
+$('#suiv').onclick = () => afficher(index + 1);
+addEventListener('keydown', (e) => { if (e.target.closest?.('input, textarea, [contenteditable]')) return; if (e.key === 'ArrowLeft') afficher(index - 1); if (e.key === 'ArrowRight') afficher(index + 1); });
+afficher(index);
+</script>
+</body>
+</html>

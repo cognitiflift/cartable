@@ -51,3 +51,13 @@ test('papier découpé : chaque colline est doublée de son ombre décalée', ()
   assert.equal((calques[1].match(/<path /g) ?? []).length, 2);
   assert.match(calques.at(-1), /fill="var\(--il-encre\)" opacity="0\.4"/);
 });
+
+test('le héros (cristal, ombre, orbe) reste dans le cadre de la carte, quelle que soit la Leçon', () => {
+  for (let i = 0; i < 200; i++) {
+    const { calques } = sceneGenerique({ lecon: `lecon-${i}`, categorie: 'maths' });
+    const heros = calques[3];
+    const xs = [...heros.matchAll(/points="([^"]+)"/g)].flatMap((m) => m[1].split(' ').map((p) => Number(p.split(',')[0])));
+    for (const m of heros.matchAll(/<circle cx="([\d.-]+)" cy="[\d.-]+" r="([\d.]+)"/g)) xs.push(Number(m[1]) - Number(m[2]), Number(m[1]) + Number(m[2]));
+    assert.ok(Math.min(...xs) >= 0 && Math.max(...xs) <= 200, `lecon-${i} : le héros sort du cadre (${Math.min(...xs)} à ${Math.max(...xs)})`);
+  }
+});

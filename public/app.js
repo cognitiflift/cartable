@@ -13,7 +13,7 @@ import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
 import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee, notesSaisons } from '/carte-parent-texte.js';
-import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond } from '/carte-ligne-texte.js';
+import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond, profondeurDeLAjout } from '/carte-ligne-texte.js';
 import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
 import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
@@ -1699,7 +1699,7 @@ function diorama(calques, calque) {
   const profondeurs = profondeursDuFond(calques.length);
   const fond = calques.slice(0, -1).map((svg, i) => {
     const el = calque(`cl-fond ${i === 0 ? 'cl-l1' : 'cl-l2'}`, svg);
-    el.style.cssText = `--k:${profondeurs[i].k}; --e:${profondeurs[i].e}`;
+    el.style.cssText = `--k:${profondeurs[i].k}; --e:${profondeurs[i].e}; --r:${i}`; // --r : le rang, qui échelonne l'entrée en cérémonie
     return el;
   });
   return { fond, heros: calque('cl-heros', calques.at(-1)) };
@@ -1819,7 +1819,7 @@ function couchesDeSaison(c, saison, pousse) {
   const classe = (a, base) => `${base}${a.saison === pousse ? ' pousse' : ''}`;
   const sous = [], devant = [];
   for (const a of ajoutsDeSaison(c, saison)) {
-    if (a.type === 'ajout') { const el = h('div', { className: classe(a, 'cl-calque cl-fond cl-ajout'), ariaHidden: 'true', innerHTML: c.ajout }); el.style.cssText = '--k:-3; --e:1'; sous.push(el); }
+    if (a.type === 'ajout') { const el = h('div', { className: classe(a, 'cl-calque cl-fond cl-ajout'), ariaHidden: 'true', innerHTML: c.ajout }); const { k, e } = profondeurDeLAjout(calquesDeCarte(c).length); el.style.cssText = `--k:${k}; --e:${e}`; sous.push(el); }
     else if (a.type === 'particules') sous.push(h('div', { className: classe(a, 'cl-poussiere'), ariaHidden: 'true' }, particulesDeLumiere(c.lecon ?? c.titre).map((p) => h('i', { style: `left:${p.gauche}%; bottom:${p.bas}%; width:${p.taille}rem; height:${p.taille}rem; animation-delay:${p.delai}s; --o:${p.opacite}` }))));
     else if (a.type === 'grave') { const el = h('div', { className: classe(a, 'cl-grave'), ariaHidden: 'true' }); el.style.setProperty('--motif', urlMotifGrave(c.objectifs)); devant.push(el); }
     else if (a.type === 'lisere') devant.push(h('div', { className: classe(a, 'cl-lisere'), ariaHidden: 'true' }));

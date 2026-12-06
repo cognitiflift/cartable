@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, calquesDeCarte, dosCarteLigne, profondeursDuFond } from '../public/carte-ligne-texte.js';
+import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, calquesDeCarte, dosCarteLigne, profondeursDuFond, profondeurDeLAjout } from '../public/carte-ligne-texte.js';
 
 const carte = (surcharge = {}) => ({
   lecon: 'b', titre: 'Les volcans', categorie: 'Sciences', objectifs: 3, jourAcquisition: '2026-11-11',
@@ -42,6 +42,13 @@ test('Une carte sans les trois calques échoue visiblement : le serveur les four
   assert.throws(() => calquesDeCarte(carte({ calques: { l1: '<svg/>', l2: '', heros: '<svg/>' } })), /sans calques/);
   assert.throws(() => calquesDeCarte(carte({ calques: ['<svg/>', '<svg/>'] })), /sans calques/);
   assert.throws(() => calquesDeCarte(carte({ calques: Array(6).fill('<svg/>') })), /sans calques/);
+});
+
+test('Diorama : l\'ajout d\'une Saison 2 se pose juste devant le calque de fond le plus proche, sans agrandissement', () => {
+  for (const n of [3, 4, 5]) {
+    const proche = profondeursDuFond(n).at(-1);
+    assert.deepEqual(profondeurDeLAjout(n), { k: proche.k + 1, e: 1 });
+  }
 });
 
 test('Diorama : chaque calque du fond a une profondeur fixe selon sa place, du plus lointain au plus proche', () => {

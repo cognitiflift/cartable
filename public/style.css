@@ -842,7 +842,7 @@ button.cg-fermer, button.cg-gyro, button.cg-fermer:hover, button.cg-gyro:hover {
 @keyframes cer-gerbe { 0% { opacity:1; transform:translate(0, 0) scale(1); } 100% { opacity:0; transform:translate(var(--dx), var(--dy)) scale(.2); } }
 .carte-ligne-carte.entree .cl-incl { animation:cer-retourne .45s ease-out backwards; }
 .entree .cl-l1 svg { animation:cer-entre .4s ease-out .4s backwards; }
-.entree .cl-l2 svg { animation:cer-entre .4s ease-out .7s backwards; }
+.entree .cl-l2 svg { animation:cer-entre .4s ease-out calc(.6s + var(--r, 1) * .1s) backwards; } /* un calque après l'autre : .7 s, .8 s, .9 s (le héros tombe à 1,3 s) */
 .entree .cl-heros svg { animation:cer-chute .6s cubic-bezier(.25, 1, .5, 1) 1.3s backwards; }
 .entree .cl-stations { animation:cer-entre .4s ease-out .95s backwards; }
 .entree .cl-stations i { animation:cer-allume .3s ease-out calc(1.1s + var(--i, 0) * min(.18s, calc(1.2s / var(--nc)))) backwards; }

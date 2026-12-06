@@ -41,6 +41,11 @@ export function calquesDeCarte(c) {
   throw new Error(`Carte « ${c.titre} » sans calques : le serveur doit les fournir`);
 }
 
+// La profondeur de l'ajout d'une Saison 2 (#306) : juste devant le calque de fond le plus proche, sans agrandissement.
+export function profondeurDeLAjout(nombreDeCalques) {
+  return { k: profondeursDuFond(nombreDeCalques).at(-1).k + 1, e: 1 };
+}
+
 // Le diorama : la profondeur de chaque calque du fond (tous sauf le héros, le dernier) est fixe selon sa place, du plus
 // lointain (qui glisse le plus, en sens inverse du héros, et déborde le plus) au plus proche. `k` : glissement en px par unité
 // d'inclinaison (-1 à 1) ; `e` : agrandissement qui garde le bord couvert pendant le glissement.

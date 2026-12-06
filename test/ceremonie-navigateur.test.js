@@ -379,6 +379,19 @@ test('Cérémonie : la carte retournée respire au repos, sans pointeur', { skip
   await jusqua(async () => (await inclinaison()) > 0.02, 'la carte s\'incline seule', 4000);
 });
 
+test('Cérémonie : les calques du fond entrent l\'un après l\'autre, chacun à son tour', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Montee');
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-ligne-carte.entree .cl-fond'), 'carte retournée');
+  const delais = await cdp.evaluer(`[...document.querySelectorAll('dialog[open] .cer-carte .entree .cl-fond:not(.cl-ajout) svg')].map((s) => parseFloat(getComputedStyle(s).animationDelay))`);
+  assert.ok(delais.length >= 3, 'trois calques de fond au moins');
+  assert.deepEqual([...delais].sort((a, b) => a - b), delais, 'dans l\'ordre du fond vers le héros');
+  assert.equal(new Set(delais).size, delais.length, 'chacun à son tour');
+});
+
 test('Cérémonie : sous mouvement réduit, la carte retournée reste à plat', { skip: raison, timeout: 30_000 }, async () => {
   const slug = await eleveAvecCarte('Cdp-Respire-Reduit');
   await ouvrirBadges(slug, { mouvementReduit: true });

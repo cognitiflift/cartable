@@ -125,7 +125,7 @@ test('Démarrage sur l’ancien format : questions marquées Point, sondage reti
 
   // Sondage à 1 question répondu : sa page est retirée, la question reste, marquée Point, historique gardé ; la Leçon dit « Commencer ».
   const s = await appel(`/lecons/${ids.sciences}`);
-  assert.deepEqual(s.pages, []);
+  assert.deepEqual([s.pages, s.messages], [[], []], 'sans page ni message : « Commencer »');
   assert.deepEqual(s.questions.map((q) => [q.id, q.point.role, q.point.semaine, q.journal.length]), [['s1', 'veille', semaineDe(Date.now()), 1]]);
 
   // Matière à soutenir : la page reste ; répondues, ses questions sortent de la révision avec leur historique.

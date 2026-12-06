@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -37,7 +37,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
@@ -773,6 +773,19 @@ async function questionsDeLaMatiere(slug, semaine, m, role, date) {
     if (await store.rattacherQuestionsDuPoint(slug, m.lecon, { semaine, categorie: m.categorie, role, date, nRetention: m.retention ? 1 : 0 })) return true;
   }
   return false;
+}
+
+// Première Séance d'une Leçon ouverte par le Point (#298) : sans Cadrage ni Pré-test, la consigne de la première page reçoit
+// la notion et le diagnostic du Point (questions réussies et ratées). Refusée si la Leçon n'a pas été ouverte par le Point
+// ou a déjà une page ou un message : elle poursuit alors sa suite habituelle.
+async function demarrerLeconDuPoint(slug, id, maintenant) {
+  const lecon = await store.lireLecon(slug, id, { maintenant });
+  if (!lecon.point) throw new HttpError(400, "Cette Leçon n'a pas été ouverte par le Point");
+  if (lecon.pages.length || lecon.messages?.length) throw new HttpError(409, 'Cette Leçon est déjà commencée');
+  const { categorie, notion } = lecon.point;
+  const diagnostic = blocResultatsDuPoint({ notion, ...resultatsDeQuestionsDuPoint(lecon.questions) });
+  const prompt = consigneDepartPoint({ categorie, notion, attendu: lecon.attendu?.texte ?? null, diagnostic });
+  return tourDeParole({ slug, id, prompt, affiche: `🚀 ${notion}`, premier: true, maintenant });
 }
 
 // Repérage du journal de classe : un tour de l'agent en arrière-plan (tâche `point`), qui écrit reperage.json dans le
@@ -1631,6 +1644,8 @@ async function api(req, res, segments) {
       return json(res, 200, lecon);
     } else if (r3 === 'rebonds' && m === 'POST') {
       return json(res, 200, await rebond(slug, id, await lireCorps(req), maintenant));
+    } else if (r3 === 'demarrage' && m === 'POST') {
+      return json(res, 200, await demarrerLeconDuPoint(slug, id, maintenant));
     } else if (r3 === 'messages' && m === 'POST') {
       const { texte } = await lireCorps(req);
       if (typeof texte !== 'string' || !texte.trim()) throw new HttpError(400, 'Message vide');

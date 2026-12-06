@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
-  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts, attenduDeLaNotion, marquerPreparation, diagnosticsDuPoint,
+  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts, attenduDeLaNotion, marquerPreparation, diagnosticsDuPoint, diagnosticDeNotion,
 } from '../lib/point-semaine.js';
 
 test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
@@ -27,8 +27,16 @@ test('questions du Point (#292) : toute matière vue a sa Leçon et une prépara
   const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', soutenir: [], matieres: [{ categorie: 'Français', notion: 'Le COD', etat: 'vu', lecon: 'cod' }] });
   assert.deepEqual(pointsDe(f)[0].matieres[0], { categorie: 'Français', notion: 'Le COD', questions: false, veille: true, lecon: 'cod', preparation: 'en-cours' });
   assert.equal(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'non-testee'))[0].matieres[0].preparation, 'non-testee');
-  assert.deepEqual(diagnosticsDuPoint(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'prete'))), [{ semaine: '2026-W48', categorie: 'Français', notion: 'Le COD', etat: 'en-attente' }]);
+  assert.deepEqual(diagnosticsDuPoint(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'prete'))), [{ semaine: '2026-W48', categorie: 'Français', notion: 'Le COD', lecon: 'cod', etat: 'en-attente', justes: 0, repondues: 0 }]);
   assert.deepEqual(diagnosticsDuPoint(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'non-testee'))).map((d) => d.etat), ['non-testee']);
+});
+
+test('diagnostic d’une notion (#296) : x justes sur y toutes réponses comptées, en attente sans réponse, non testée si non préparée', () => {
+  const q = (...juste) => ({ journal: juste.map((j) => ({ juste: j, origine: 'revision' })) });
+  assert.deepEqual(diagnosticDeNotion({ questions: [q(true), q(false), q(true, true)], preparation: 'prete' }), { etat: 'resultat', justes: 3, repondues: 4 });
+  assert.deepEqual(diagnosticDeNotion({ questions: [q(), q()], preparation: 'prete' }), { etat: 'en-attente', justes: 0, repondues: 0 });
+  assert.equal(diagnosticDeNotion({ questions: [], preparation: 'non-testee' }).etat, 'non-testee');
+  assert.equal(diagnosticDeNotion({ questions: [q(false)], preparation: 'prete' }).justes, 0);
 });
 
 test('consigne du sondage : une question, deux de plus après une erreur, rétention, questions de veille sans le dire', () => {

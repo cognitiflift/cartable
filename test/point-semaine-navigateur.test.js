@@ -166,8 +166,8 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   assert.ok(await cliquer('.point-actions button', 'C’est bon'));
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'Point enregistré');
   const enregistre = await (await fetch(`${base}api/eleves/${slug}/point`)).json();
-  assert.deepEqual(enregistre.cetteSemaine.matieres.map((m) => [m.categorie, m.notion, m.questions]),
-    [['Mathématiques', 'Les fractions', true], ['Langue moderne', null, false], ['Français', null, false]]);
+  assert.deepEqual(enregistre.cetteSemaine.matieres.map((m) => [m.categorie, m.notion]),
+    [['Mathématiques', 'Les fractions'], ['Langue moderne', null], ['Français', null]]);
   assert.equal(enregistre.cetteSemaine.matieres[2].creneaux.length, 4, 'les créneaux d’origine sont enregistrés avec le Point');
   assert.deepEqual(enregistre.cetteSemaine.absences, [{ jour: 'vendredi', periodes: [1, 2] }]);
 

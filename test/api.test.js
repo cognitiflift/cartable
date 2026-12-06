@@ -3916,6 +3916,20 @@ test('Carte de ligne : deux échecs donnent la scène générique, sans troisiè
   assert.equal(await nbLancementsCartes(), 2);
 });
 
+test('Carte de ligne : la scène générique n\'a pas d\'intitulés, la vue en donne la coupe du titre de chaque Objectif (#302)', async () => {
+  const { slug, lecon, declencher, etat } = await eleveCarte('Carte-Repli');
+  await avecFichier('carte-refusee', async () => {
+    await declencher();
+    assert.equal((await etat())[lecon.id].etat, 'generique');
+  });
+  const fichier = path.join(eleves, slug, 'cartes.json');
+  assert.deepEqual((await carteDe(slug))[lecon.id].intitules ?? [], []);
+  const vue = (await appel(`/api/eleves/${slug}/badges`)).data.cartesLigne.find((c) => c.lecon === lecon.id);
+  assert.deepEqual(vue.intitules, ['Nommer les parties d’un…', 'Expliquer une éruption', 'Situer trois volcans']);
+  assert.deepEqual((await appel(`/api/eleves/${slug}/cartes/ligne/${lecon.id}`)).data.carte.intitules, vue.intitules);
+  assert.deepEqual((await carteDe(slug))[lecon.id].intitules ?? [], [], `${fichier} : rien n'est écrit`);
+});
+
 test('Carte de ligne : une panne de l\'agent est un échec de la tentative, deux pannes donnent la scène générique', async () => {
   const { lecon, declencher, etat } = await eleveCarte('Carte-Panne');
   await avecFichier('carte-echouer', async () => {

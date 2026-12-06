@@ -31,7 +31,7 @@ import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendre
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
-import { lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
+import { intituleCourt, lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
@@ -1105,6 +1105,17 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   });
 }
 
+// Les cartes de ligne que le client dessine (#302) : une carte sans intitulés (scène générique, carte ancienne) en reçoit,
+// à la lecture seulement, la coupe du titre complet de chaque Objectif (comme `intituleCourt`) pour les stations du coup d'envoi.
+async function avecIntitulesDeRepli(slug, vue) {
+  const cartesLigne = await Promise.all(vue.cartesLigne.map(async (c) => {
+    if (c.intitules?.length || !c.calques) return c;
+    const titres = await store.titresObjectifs(slug, c.lecon);
+    return titres.length ? { ...c, intitules: titres.map((t) => intituleCourt('', t)) } : c;
+  }));
+  return { ...vue, cartesLigne };
+}
+
 // Badges (#95) : recalculés depuis tout l'historique de l'Élève à `maintenant`, puis fusionnés avec son fichier de Badges
 // (lib/badges.js), sans jamais en retirer. Renvoie { nouveaux, fichier, calcul, totaux, lecons, evenements } ;
 // `nouveaux` : Paliers gagnés par ce recalcul, [{ id, palier, jour }] (aucun au premier calcul, qui attribue d'office
@@ -1588,7 +1599,7 @@ async function api(req, res, segments) {
       const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await recalculerBadges(slug, maintenant);
       if (new URL(req.url, 'http://x').searchParams.get('ouverture') === '1') await store.modifierBadges(slug, (f) => [marquerVu(f, maintenant), null]);
       const jours = calendrier({ lecons, evenements, paliers: paliersObtenus(fichier, calcul), maintenant, objectif });
-      return json(res, 200, { ...vueMesBadges(fichier, calcul), ...vueCartes(cartes), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
+      return json(res, 200, { ...vueMesBadges(fichier, calcul), ...await avecIntitulesDeRepli(slug, vueCartes(cartes)), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
     }
   } else if (r2 === 'cartes' && id === 'retournement' && !r3) {
     // Retournement d'une carte (#183) : { type: 'ligne', id }, { type: 'palier', id, palier } ou { type: 'saison', id, saison } (#306) ; idempotent.
@@ -1607,7 +1618,7 @@ async function api(req, res, segments) {
     // État d'une carte de ligne (#197) : relu pendant l'attente de la cérémonie, sans recalcul ni composition. Les
     // calques ne sont montrés que pour une carte prête ou générique.
     if (m === 'GET') {
-      const carte = vueCartes(await store.lireCartes(slug)).cartesLigne.find((c) => c.lecon === r3);
+      const carte = (await avecIntitulesDeRepli(slug, vueCartes(await store.lireCartes(slug)))).cartesLigne.find((c) => c.lecon === r3);
       if (!carte) throw new HttpError(404, 'Carte introuvable');
       return json(res, 200, { carte });
     }

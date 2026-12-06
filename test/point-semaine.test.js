@@ -565,3 +565,30 @@ test('attendu de la notion confirmée (#282) : celui du repérage si l’Élève
   assert.equal(attenduDeLaNotion({ categorie: 'Sciences', notion: 'Distinguer chaleur et température' }, null, ATTENDUS), 's1-sciences-14');
   assert.equal(attenduDeLaNotion({ categorie: 'Mathématiques', notion: 'Distinguer chaleur et température' }, null, ATTENDUS), null);
 });
+
+test("Consigne des questions du Point : le format du QCM est écrit, et son exemple est accepté par l'appli", async () => {
+  const { consigneQuestionsPoint, EXEMPLE_QUESTION_POINT } = await import('../lib/point-semaine.js');
+  const { quizDuPoint } = await import('../lib/banque.js');
+  const consigne = consigneQuestionsPoint({ categorie: 'FHGES', notion: 'Les calendriers', role: 'veille' });
+  for (const champ of ['"enonce"', '"reponses"', '"bonne"', '"raisons"', '"explication"']) assert.match(consigne, new RegExp(champ));
+  const quiz = quizDuPoint({ objectifs: [], questions: [1, 2, 3, 4].map((i) => ({ ...EXEMPLE_QUESTION_POINT, id: `q${i}` })) });
+  assert.equal(quiz?.questions.length, 4);
+  // Le format deviné par l'agent sans le Kit (Point de Milo, 2026-W49) est refusé : c'est ce que la consigne évite.
+  assert.equal(quizDuPoint({ objectifs: [], questions: [{ id: 'q1', type: 'qcm', enonce: 'E ?', choix: ['a', 'b'], reponse: 0, explication: 'x' }] }), null);
+});
+
+test('Questions du Point : le contexte de l\'Élève et le Kit sont dans la consigne ; « schema » et « devoile » sont écartés', async () => {
+  const { consigneQuestionsPoint } = await import('../lib/point-semaine.js');
+  const { quizDuPoint } = await import('../lib/banque.js');
+  const consigne = consigneQuestionsPoint({ categorie: 'FHGES', notion: 'Les calendriers', role: 'veille', profil: { age: 12, niveau: 'Secondaire 1' }, lisezmoi: '/app/public/kit/v1/LISEZMOI.md' });
+  assert.match(consigne, /12 ans, en Secondaire 1/);
+  assert.match(consigne, /\/app\/public\/kit\/v1\/LISEZMOI\.md/);
+  assert.match(consigne, /"schema" ni "devoile"/);
+  const qcm = { type: 'qcm', enonce: 'E ?', reponses: ['a', 'b'], bonne: 0, explication: 'x' };
+  const devoile = { type: 'devoile', enonce: 'Définis une ère.', reponse: 'Une façon de compter les années', explication: 'x' };
+  // Un « devoile » valide pour le Kit (moins nombreux que les autres questions) est quand même écarté au Point.
+  const { lireQuiz } = await import('../public/kit/v1/quiz-logique.js');
+  const quiz = { objectifs: [], questions: [{ ...qcm, id: 'q1' }, { ...qcm, id: 'q2' }, { ...qcm, id: 'q3' }, { ...devoile, id: 'q4' }] };
+  assert.equal(lireQuiz(quiz).questions.length, 4);
+  assert.deepEqual(quizDuPoint(quiz)?.questions.map((q) => q.id), ['q1', 'q2', 'q3']);
+});

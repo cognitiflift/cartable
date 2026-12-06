@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -800,7 +800,8 @@ async function questionsDeLaMatiere(slug, semaine, m, role, date) {
   const attendu = lecon.attendu?.texte ?? null;
   const titres = await store.titresObjectifs(slug, m.lecon);
   const objectifs = titres.length ? titres : attendu ? [attendu] : [];
-  const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu, objectifs });
+  const profil = await store.lireEleve(slug);
+  const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu, objectifs, profil, lisezmoi: path.join(DOSSIER_KIT, 'v1', 'LISEZMOI.md') });
   for (let essai = 0; essai < 2; essai++) {
     const travail = await store.preparerPointDir(slug, m.lecon);
     try {
@@ -810,12 +811,15 @@ async function questionsDeLaMatiere(slug, semaine, m, role, date) {
         consignes,
         tache: 'questionsPoint', // Opus par la tâche : le Modèle du Profil n'entre pas ici (ADR 0005)
         teach: false,
+        kit: true, // la documentation du Kit, pour ses formats de question ; pas le skill teach : aucune page à écrire
       }).catch(async (e) => { if (e.cout) await store.ajouterCoutLecon(slug, m.lecon, e.cout); throw e; });
       await store.ajouterCoutLecon(slug, m.lecon, cout);
     } catch (e) {
       console.error(`Questions du Point de ${slug}/${m.categorie} (essai ${essai + 1}) : ${e.message}`);
     }
     if (await store.rattacherQuestionsDuPoint(slug, m.lecon, { semaine, categorie: m.categorie, role, date, nRetention: m.retention ? 1 : 0 })) return true;
+    // Tour fini sans question gardée (fichier absent, illisible ou d'un autre format) : sans cette ligne, l'échec est muet.
+    console.error(`Questions du Point de ${slug}/${m.categorie} (essai ${essai + 1}) : aucune question valide dans questions-point.json`);
   }
   return false;
 }

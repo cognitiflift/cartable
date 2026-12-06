@@ -107,7 +107,7 @@ after(async () => {
       if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
     }
   }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true });
+  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
 });
 
 test('Archivage à 390 px : menu ⋯ de 44 px, nommé, fermé par Échap ; ranger, annuler, ranger, restaurer, supprimer pour toujours', { skip: raison, timeout: 60_000 }, async () => {

@@ -103,7 +103,7 @@ after(async () => {
       if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
     }
   }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true });
+  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
 });
 
 async function ouvrirVueParent(largeur, mobile) {

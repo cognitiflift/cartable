@@ -37,6 +37,8 @@ case "$(basename "$PWD")" in
     exit 0;;
 esac
 printf '%s\\n----\\n' "$*" >> '${dossier}/prompts.txt'
+# Tour de Leçon : le fichier témoin « page » lui fait écrire une page (lessons/0001-page.html).
+[ -e '${dossier}/page' ] && { mkdir -p lessons; echo '<p>page</p>' > lessons/0001-page.html; }
 echo '{"result":"Bonjour !","session_id":"s-1","is_error":false'"$COUT"'}'
 `, { mode: 0o755 });
   serveur = await lancerServeur({ env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier, ELEVES_DIR: path.join(dossier, 'eleves'), CARTABLE_HORLOGE_INJECTABLE: '1', CARTABLE_PREPARATION: '0' } });
@@ -123,8 +125,13 @@ test('Lacune : une Page de leçon terminée de la Leçon fait disparaître l’e
 test('Lacune suivie : le tour du prof sur une Leçon qui a une page reçoit les questions du Point ratées et demande un exemple résolu, une seule fois', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Consigne', [['Français', 'Le COD']], [1]);
   const id = ids['Français'];
-  await fs.mkdir(path.join(dossier, 'eleves', slug, 'lecons', id, 'lessons'), { recursive: true });
-  await fs.writeFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'lessons', '0001-page.html'), '<p>page</p>');
+  await fs.writeFile(path.join(dossier, 'page'), '');
+  try {
+    const premier = await appel(`/api/eleves/${slug}/lecons/${id}/messages`, 'POST', { texte: 'Écris-moi une page' }, J2);
+    assert.equal(premier.status, 200, JSON.stringify(premier.data));
+  } finally {
+    await fs.rm(path.join(dossier, 'page'), { force: true });
+  }
   await fs.writeFile(path.join(dossier, 'prompts.txt'), '');
   const r = await appel(`/api/eleves/${slug}/lecons/${id}/messages`, 'POST', { texte: 'Je viens revoir ça' }, J2);
   assert.equal(r.status, 200, JSON.stringify(r.data));

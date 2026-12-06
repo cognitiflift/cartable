@@ -23,6 +23,7 @@ case "$(basename "$PWD")" in
   point)
     printf '%s\\n' "$(echo "$*" | tr '\\n' ' ')" >> '${dossier}'/args
     if [ -e '${dossier}/echec' ]; then echo '{"result":"raté","is_error":true'"$COUT"'}'; exit 1; fi
+    [ -e '${dossier}/lent' ] && sleep 0.4
     N=4; case "$*" in *rétention*) N=5;; esac
     printf '{"objectifs":[],"questions":[' > questions-point.json
     i=1; while [ $i -le $N ]; do
@@ -129,5 +130,21 @@ test('Deux échecs de suite : une relance, puis la matière est « non testée �
     assert.deepEqual(parent.diagnostics.map((d) => [d.categorie, d.etat]), [['Français', 'non-testee']]);
   } finally {
     await fs.rm(path.join(dossier, 'echec'), { force: true });
+  }
+});
+
+test('Le Point de la semaine suivante confirmé pendant la préparation de la précédente est préparé aussi', async () => {
+  await raz();
+  const slug = await eleve('QPoint-Enchaine');
+  await fs.writeFile(path.join(dossier, 'lent'), '');
+  try {
+    await confirmer(slug, [{ categorie: 'Mathématiques', notion: 'Les fractions', etat: 'vu' }, { categorie: 'Français', notion: 'Le COD', etat: 'vu' }]);
+    await confirmer(slug, [{ categorie: 'Sciences', notion: 'Les volcans', etat: 'vu' }], LUNDI_SUIVANT); // la boucle de W48 tourne encore
+    const suivante = await preparationFinie(slug, LUNDI_SUIVANT);
+    assert.equal(suivante.matieres.find((m) => m.notion).preparation, 'prete');
+    const precedente = (await appel(`/api/eleves/${slug}/point`, 'GET', undefined, LUNDI)).data.cetteSemaine;
+    assert.ok(precedente.matieres.every((m) => m.preparation === 'prete'));
+  } finally {
+    await fs.rm(path.join(dossier, 'lent'), { force: true });
   }
 });

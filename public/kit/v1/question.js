@@ -32,7 +32,9 @@ const messageCorrection = (correction) => {
 // d'une raison de RAISONS_SIGNALEMENT ; sans elle, pas de bouton « Signaler ».
 // `inviterADeviner` (ticket #153) : quiz de page hors Pré-test, une invitation à deviner avant les réponses et « Je ne
 // sais pas » en bouton secondaire ; sans lui (Révisions du jour, Pré-test), présentation d'avant.
-export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lecture = false, figure = null, figureDepliee = false, signaler = null, inviterADeviner = false } = {}) {
+// `messageRetour` (texte, ticket #295) : question du Point, un diagnostic et non un exercice : la correction se montre
+// comme pour toute question (bonne réponse, explication), mais ce texte fixe remplace le message « Bravo » / « Raté ».
+export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lecture = false, figure = null, figureDepliee = false, signaler = null, inviterADeviner = false, messageRetour = null } = {}) {
   let correction = null;
   const zoneSignaler = signaler ? el('div', { className: 'kit-signaler', hidden: true }) : null;
   const retour = el('div', { className: 'kit-quiz-retour', hidden: true });
@@ -66,14 +68,15 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
     neSaisPas.disabled = true;
     demande.remove();
     correction = corriger(q, reponse);
+    retour.hidden = false;
     rendu.montrerCorrection(correction);
     if (correction.jeNeSaisPas) neSaisPas.classList.add('kit-fausse');
     const partiel = estPartiel(correction);
-    retour.hidden = false;
-    retour.classList.add(correction.juste ? 'kit-juste' : partiel ? 'kit-partiel' : 'kit-faux');
+    // Un Retour neutre (question du Point) ne colore pas le verdict : la correction reste sur les réponses.
+    if (!messageRetour) retour.classList.add(correction.juste ? 'kit-juste' : partiel ? 'kit-partiel' : 'kit-faux');
     // `append` écrit « null » pour un null : on n'ajoute que ce qui existe.
     retour.append(
-      el('strong', {}, messageCorrection(correction)),
+      el('strong', {}, messageRetour ?? messageCorrection(correction)),
       ...(correction.raison ? [el('p', { className: 'kit-quiz-raison' }, correction.raison)] : []),
       ...(correction.explication ? [el('p', {}, correction.explication)] : []),
     );

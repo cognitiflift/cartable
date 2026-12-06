@@ -52,3 +52,16 @@ Le prof est un modèle de langage et l'appli ne valide que la forme des Question
 - Un événement daté `signalement` est noté pour les indicateurs.
 
 Écarté pour ce ticket : retirer la Question de la Banque (le journal serait perdu) ; un champ de texte libre (saisie libre écartée par l'ADR 0002).
+
+## Mise à jour : questions du Point (#292)
+
+Le Point de la semaine prépare d'avance, en arrière-plan, les questions de chaque matière vue (tâche `questionsPoint`, ticket #293). Elles entrent dans la Banque de Questions de la Leçon du chapitre, sans Page de leçon, avec un marqueur de Point (semaine, Catégorie, rôle, réserve).
+
+- Les questions du Point sont des Questions de la Banque, avec leur journal, mais servies une seule fois (au Point ou en Révision du jour) puis retirées.
+- Elles n'entrent jamais dans la mémoire FSRS de la Leçon, même quand la Leçon est travaillée ensuite.
+- Elles sont hors de la Maîtrise, de Retenu, des Questions dues et des Questions fragiles, comme une Question signalée (même exclusion, par le marqueur de Point).
+- Leurs réponses alimentent seulement le diagnostic et les alertes de veille ; celles de veille ne rendent pas un Objectif atteint, comme le Pré-test.
+
+Raison : ces questions servent à diagnostiquer, pas à mémoriser. Faire réviser une notion jamais travaillée, c'est la répéter quand l'Élève la sait déjà, ou l'échouer en boucle sans l'avoir apprise. La suite revient à la Leçon, dont le prof écrit ses propres Questions.
+
+Options écartées : les faire entrer dans la mémoire FSRS (révision d'une notion jamais travaillée) ; les y faire entrer une fois la Leçon travaillée (la Leçon a ses propres Questions) ; une banque à part, sans Leçon (la Leçon du chapitre est l'endroit naturel où combler une lacune).

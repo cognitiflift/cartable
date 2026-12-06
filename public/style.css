@@ -209,6 +209,11 @@ button.terminus:focus-visible { background:var(--carte); border-color:var(--lign
 .controle, .terminee { font-weight:700; font-size:.92rem; white-space:nowrap; }
 .etoiles, .fusees { white-space:nowrap; font-variant-numeric:tabular-nums; } .etoiles .vide { color:var(--doux); }
 /* Continuer : en contour à la couleur de la ligne ; plein seulement sur la Leçon en tête. */
+/* Lien en forme de bouton hors Leçon (le Point) : plein accent, ou secondaire (carte + filet), comme les `button`. */
+a.bouton-lien { display:inline-flex; align-items:center; min-height:2.75rem; padding:.5rem .8rem; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:var(--sur-accent); font-weight:700; text-decoration:none; }
+a.bouton-lien:hover { background:color-mix(in srgb, var(--accent) 88%, var(--texte)); }
+a.bouton-lien.secondaire { background:var(--carte); color:var(--texte); border-color:var(--bord); font-weight:600; }
+a.bouton-lien.secondaire:hover { background:color-mix(in srgb, var(--texte) 6%, var(--carte)); }
 a.bouton { display:inline-flex; align-items:center; min-height:2.75rem; padding:.55rem 1.15rem; border-radius:12px; background:var(--carte); color:var(--texte); box-shadow:inset 0 0 0 2px var(--ligne-fonce); font-weight:800; text-decoration:none; transition:background .15s, filter .15s, transform .15s; }
 a.bouton:hover { background:color-mix(in srgb, var(--ligne) 12%, var(--carte)); }
 a.bouton.plein { background:var(--ligne-fonce); color:var(--sur-ligne); box-shadow:none; }
@@ -553,6 +558,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .encart-action { margin-top:.2rem; color:var(--accent); font-weight:800; text-decoration:underline; text-underline-offset:3px; }
 .encart-point:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 /* Contrôle proche (#261) : en tête de l'accueil ; contour de 2px accent comme les Révisions du jour quand il reste à revoir. */
+.encarts-lacune { display:grid; gap:.6rem; }
 .encarts-controles { margin:0 0 1rem; }
 .encarts-controles .encart-point { margin:0; }
 .encart-controle:not(.pret) { border:2px solid var(--accent); }

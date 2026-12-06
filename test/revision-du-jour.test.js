@@ -59,3 +59,15 @@ test('Leçon archivée (#203) : ses Questions ne sont ni servies ni comptées da
   assert.equal(dues, 1);
   assert.deepEqual(questions.map((q) => q.lecon), ['b']);
 });
+
+test('Série de Révision du jour : les questions du Point passent après les questions dues, dans la place qui reste', () => {
+  const MAINTENANT = Date.parse(iso('2026-11-10'));
+  const due = (id) => ({ id, page: 'p.html', journal: [{ date: iso('2026-11-01'), juste: true, origine: 'quiz' }], prochaineRevision: iso('2026-11-09') });
+  const dePoint = (id) => ({ id, page: 'point-2026-W45.html', journal: [], point: { semaine: '2026-W45', categorie: 'Français', role: 'veille', date: iso('2026-11-02') } });
+  const pour = (nDues) => revisionsDuJour([{ id: 'l1', titre: 'L', questions: [...Array.from({ length: nDues }, (_, i) => due(`d${i}`)), ...['a', 'b', 'c', 'd'].map(dePoint)] }], { maintenant: MAINTENANT });
+  assert.deepEqual(pour(10).questions.filter((q) => q.point), [], 'dix questions dues remplissent la série');
+  const huit = pour(8).questions;
+  assert.deepEqual([huit.length, huit.filter((q) => q.point).length], [10, 2], 'le Point prend la place qui reste');
+  assert.deepEqual(huit.slice(0, 8).map((q) => q.point ?? false), Array(8).fill(false), 'les dues d\'abord');
+  assert.equal(pour(0).questions.length, 3, 'sans question due, 3 du Point au plus');
+});

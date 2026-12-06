@@ -25,7 +25,7 @@ import { J_AI_FINI } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, encartsLacune, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
@@ -239,7 +239,7 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
-  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences }) => [tendanceParent(tendance ?? []), absencesParent(absences ?? [])] },
+  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences, diagnostics }) => [tendanceParent(tendance ?? []), diagnosticsParent(diagnostics ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
   { titre: '🗺️ Programme', bloc: 'aide', rendu: (_agregats, contexte) => programmeParent(contexte, { h, api, station, styleLigne, insecables }) },
@@ -595,9 +595,11 @@ const motifSuspect = (m) => (m.type === 'reponse-fausse-sure'
   : `La Variante ${m.variante + 1} est ratée ${m.ratees} fois sur ${m.reponses}, la Question d’origine ${m.origine.ratees} sur ${m.origine.reponses}.`);
 
 // Tendance des Matières à soutenir (#247) : pour chacune, le dernier bulletin en tête, puis semaine par semaine la notion
-// vue au Point et son score, les notions fragiles, les interros photographiées et leurs erreurs, et ses Leçons par
+// vue au Point et son diagnostic, les notions fragiles, les interros photographiées et leurs erreurs, et ses Leçons par
 // chapitre. Un repère quand le Point est raté (sous 80 %) deux semaines de suite. Jamais de comparaison ni de note inventée.
 const semaineLisible = (semaine) => `Semaine ${Number(semaine.split('-W')[1])}`;
+// Le diagnostic d'une notion du Point (#296), en mots : « 3 justes sur 4 », « en attente » ou « non testée ». Aucune note.
+const texteDiagnostic = ({ etat, justes, repondues }) => (etat === 'resultat' ? `${pluriel(justes, 'juste')} sur ${repondues}` : etat === 'non-testee' ? 'non testée' : 'en attente');
 function tendanceParent(tendance) {
   if (!tendance.length) return h('p', { className: 'doux' }, 'Aucune Matière à soutenir : coche-en dans « Bulletin et Matières à soutenir » pour suivre leur tendance ici.');
   return h('div', { className: 'tendance-parent' }, tendance.map((m) => h('article', { className: 'tendance-matiere', style: styleLigne(m.categorie) },
@@ -612,8 +614,7 @@ function tendanceParent(tendance) {
         : h('p', { className: 'doux' }, 'Pas de bulletin enregistré pour cette matière.'),
       m.semaines.length
         ? h('dl', { className: 'tendance-semaines' }, m.semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.notion, h('br'),
-          w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
-            : h('span', {}, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))]))
+          h('span', { className: w.diagnostic.etat === 'resultat' ? '' : 'doux' }, texteDiagnostic(w.diagnostic)))]))
         : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.')],
     m.fragiles.length > 0 && [h('p', {}, h('strong', {}, 'Encore fragile en révision :')), h('ul', {}, m.fragiles.map((o) => avecLecon(o.texte, o)))],
     m.interros.length > 0 && [h('p', {}, h('strong', {}, 'Interros photographiées :')), h('ul', {}, m.interros.map((i) => h('li', {},
@@ -623,6 +624,20 @@ function tendanceParent(tendance) {
       h('ul', {}, m.lecons.map((l) => h('li', {}, h('a', { href: `#/apercu/${l.id}`, className: 'lien-lecon' }, l.titre), ' : Maîtrise ',
         l.palier ? PALIERS_DE_MAITRISE[l.palier].mot : 'pas encore évaluée',
         l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
+}
+
+// La Leçon suggérée après une lacune (#297) et son issue, sans reproche : « suivie » ou « pas suivie, expirée ».
+const texteSuggestion = ({ date, issue }) => `Leçon suggérée le ${new Date(date).toLocaleDateString('fr-BE')} : ${issue === 'suivie' ? 'suivie' : issue === 'expiree' ? 'pas suivie, expirée' : 'en cours'}`;
+
+// Diagnostic des questions du Point (#292, #296) de chaque matière vue, soutenue ou non, semaine par semaine : « x justes
+// sur y », « en attente » ou « non testée ». Ni note ni comparaison. Rien quand aucun Point n'a de questions préparées.
+function diagnosticsParent(diagnostics) {
+  if (!diagnostics.length) return null;
+  return h('section', { className: 'diagnostics-point' },
+    h('h5', {}, 'Questions du Point, matière par matière'),
+    h('dl', { className: 'tendance-semaines' }, diagnostics.map((d) => [h('dt', {}, semaineLisible(d.semaine)),
+      h('dd', { style: styleLigne(d.categorie) }, `${d.categorie} : ${d.notion}`, h('br'), h('span', { className: d.etat === 'resultat' ? '' : 'doux' }, texteDiagnostic(d)),
+        d.suggestion && [h('br'), h('span', { className: 'doux' }, texteSuggestion(d.suggestion))])])));
 }
 
 // Absences relevées au Point de la semaine (#268) : ce que le journal en dit, semaine par semaine, sans reproche ni
@@ -909,6 +924,13 @@ function ligneLecon(l, { ici = false, expliquer = null } = {}) {
     h('span', { className: `troncon${acquis ? ' fait' : ''}` }), terminus);
 }
 
+// Leçon ouverte par le Point (#298) et jamais commencée : sans page, elle ne dit ni Niveau ni mot de Maîtrise, et son
+// bouton est « Commencer ».
+const pasCommencee = (l) => Boolean(l.point) && !l.pages?.length;
+// Niveau et mot de Maîtrise d'une Leçon : rien tant qu'elle n'est pas commencée ; Acquis est dit par le terminus allumé, pas deux fois.
+const niveauDeLecon = (l) => !pasCommencee(l) && l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`);
+const motDeMaitrise = (l) => !pasCommencee(l) && l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise);
+
 function badgeMaitrise(maitrise) {
   if (!maitrise) return h('span', { className: 'maitrise' }, 'Pas encore évalué');
   const { classe, mot } = PALIERS_DE_MAITRISE[maitrise.palier];
@@ -940,9 +962,9 @@ function carteLecon(l, { enTete = false, cartes, archiver } = {}) {
     h('ul', {}, objectifs.map((o) => h('li', {}, station(o), h('span', {}, o.texte, h('small', {}, etatStation(o).libelle)))))) : null;
   const corps = h('div', { className: 'lecon-corps' },
     h('div', { className: 'lecon-tete' },
-      l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`),
+      niveauDeLecon(l),
       h('h4', {}, h('a', { href: adresse }, insecables(l.titre))),
-      l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise), // Acquis : dit par le terminus allumé, pas deux fois
+      motDeMaitrise(l),
       archiver && menuLecon(l, archiver)),
     ligneLecon(l, { ici: !!prochaineStation(l), expliquer: l.versAcquis && (() => montrerCheminVersAcquis(details)) }),
     h('div', { className: 'lecon-bas' },
@@ -950,7 +972,7 @@ function carteLecon(l, { enTete = false, cartes, archiver } = {}) {
       controleAVenir(l) && h('span', { className: 'controle' }, `📅 Contrôle ${texteControle(l.joursAvantControle)}`),
       l.terminee && h('span', { className: 'terminee' }, '🏁 Terminée'),
       recompensesLecon(l),
-      h('a', { className: `bouton${enTete ? ' plein' : ''}`, href: adresse }, 'Continuer')),
+      h('a', { className: `bouton${enTete ? ' plein' : ''}`, href: adresse }, pasCommencee(l) ? 'Commencer' : 'Continuer')),
     details);
   return h('article', { className: `lecon${enTete ? ' en-tete' : ''}${cartes ? ' avec-carte' : ''}`, style: styleLigne(l.categorie) },
     corps, cartes && emplacementCarteLecon(l, cartes));
@@ -1186,6 +1208,7 @@ async function ecranAccueil(profil) {
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
+    encartsLacune(lectures.point.valeur, { h }), // Leçons suggérées après une lacune au Point (#297)
     encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),
@@ -1783,10 +1806,21 @@ async function ecranRevisions(profil, lecon = null) {
     revisionsDuJour(profil, { lecon, fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
 }
 
+// Série « Mes questions de la semaine » (#295) : les questions du Point, une série d'environ 10 minutes, par la même zone
+// que les Révisions du jour. « Plus tard » rend l'accueil : chaque réponse est déjà enregistrée, le reste attend.
+async function ecranSeriePoint(profil) {
+  const suivi = suivreTempsActif(profil);
+  quitterEcran = () => suivi.arreter();
+  montrer(h('p', {}, retourAccueil()), h('h2', {}, TITRE_SERIE_POINT),
+    revisionsDuJour(profil, { point: true, fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
+}
+
 // Zone des Révisions du jour, sur leur écran ou pendant que le prof prépare une page (#49, US4). `fin` : bouton
 // ajouté au message de fin. `lecon` (id) : Révision de la Leçon (« Rejouer les questions ») : ses séries s'enchaînent
 // jusqu'à épuisement des Questions prêtes, sans Étoile ni « Encore des questions », puis sa ligne à jour.
-function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
+// `point` : la série du Point (#295) : questions de GET …/point/serie relue après chaque série (la relance s'y ajoute),
+// Retour « Noté ✔️, merci ! » avec correction, mêmes Étoiles que la Révision du jour, « Plus tard » au lieu de « Relire la page ».
+function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = false } = {}) {
   const url = `eleves/${profil.slug}/revisions`;
   const zone = h('section', { className: 'kit-quiz revisions' });
   const erreur = h('p', { className: 'erreur' });
@@ -1804,7 +1838,9 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
       ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne }) : null,
   ].filter(Boolean);
-  const fin = (suite, recompenses, l = null) => lecon ? [
+  const fin = (suite, recompenses, l = null) => point ? [
+    ...annonces(recompenses),
+    h('p', { className: 'bulle-prof' }, TEXTE_FIN_SERIE_POINT), h('p', {}, boutonFin)] : lecon ? [
     l && h('div', { className: 'revision-ligne', style: styleLigne(l.categorie) }, ligneLecon(l)),
     h('p', { className: 'bulle-prof' }, l?.maitrise?.palier === 'acquis' ? REJOUER.acquise : REJOUER.fin), h('p', {}, boutonFin)] : [
     ...annonces(recompenses),
@@ -1816,7 +1852,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
   const serie = async (suite = false, recompenses = null) => {
     erreur.textContent = '';
     let questions;
-    try { ({ questions } = await api(`${url}${lecon ? `?lecon=${encodeURIComponent(lecon)}` : suite ? '?suite=1' : ''}`)); } catch (e) { return (erreur.textContent = e.message); }
+    try { ({ questions } = await api(point ? `eleves/${profil.slug}/point/serie` : `${url}${lecon ? `?lecon=${encodeURIComponent(lecon)}` : suite ? '?suite=1' : ''}`)); } catch (e) { return (erreur.textContent = e.message); }
     if (!questions.length && lecon) { // Révision de la Leçon finie : la ligne relue montre où l'Élève en est.
       const l = await api(`eleves/${profil.slug}/lecons/${encodeURIComponent(lecon)}`).catch(() => null);
       return zone.replaceChildren(...garder(fin(suite, null, l)));
@@ -1830,22 +1866,24 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
         // Chaque Question de la série a sa réponse : la Révision du jour est menée jusqu'au bout.
         let nouvelles = null;
         if (lecon) return serie(); // Révision de la Leçon : la série suivante, sans Étoile
+        // Série du Point : mêmes règles que la Révision du jour (une Étoile par jour, jamais deux), puis relue : la relance s'y ajoute.
         if (repondues === questions.length) {
           try { ({ recompenses: nouvelles } = await api(`${url}/terminee`, { method: 'POST', body: { questions: questions.length } })); } catch (e) { erreur.textContent = e.message; }
         }
         return serie(suite, nouvelles);
       }
       const q = questions[i++];
-      const lien = h('a', { href: `#/lecon/${q.lecon}/${encodeURIComponent(q.page)}`, target: '_blank' }, '📖 Relire la page');
+      const lien = q.point ? null : h('a', { href: `#/lecon/${q.lecon}/${encodeURIComponent(q.page)}`, target: '_blank' }, '📖 Relire la page'); // une question du Point n'a pas de page (#294)
       const ensuite = h('p', { hidden: true }, h('button', { onclick: suivante }, i < questions.length ? 'Question suivante ▶️' : 'Continuer ▶️'));
       zone.replaceChildren(
         ...(i === 1 ? annonces(recompenses) : []),
-        h('p', { className: 'revision-origine' }, h('small', {}, lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length} · `, lien)),
+        h('p', { className: 'revision-origine' }, h('small', {}, point ? `${q.categorie} · question ${i} sur ${questions.length}` : lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length}${lien ? ' · ' : ''}`, lien)),
         rendreQuestion(q, {
           lecture: profil.lectureVoixHaute,
           // Copie de la figure de sa page (#126), dépliée d'office : reconstruite élément par élément, sans balisage.
           figure: construireFigure(document, q.figure),
           figureDepliee: true,
+          ...(q.point && { messageRetour: TEXTE_RETOUR_POINT }),
           // Signaler (#146) : une raison de la liste fermée du Kit, enregistrée par le serveur.
           signaler: (raison) => api(`eleves/${profil.slug}/signalements`, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, raison } }),
           quandCorrigee: async ({ choisie, sur }) => {
@@ -1858,7 +1896,8 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
             } catch (e) { erreur.textContent = e.message; }
           },
         }),
-        ensuite);
+        ensuite,
+        point && h('p', {}, h('a', { className: 'bouton-lien secondaire', href: '#/' }, 'Plus tard'))); // chaque réponse est déjà gardée
     };
     suivante();
   };
@@ -2269,9 +2308,9 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     entete.replaceChildren(...garder([
       retourAccueil(),
       h('div', { className: 'seance-titre' },
-        lecon.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${lecon.niveauLecon}`),
+        niveauDeLecon(lecon),
         h('h2', { title: lecon.titre }, lecon.titre),
-        lecon.maitrise?.palier !== 'acquis' && badgeMaitrise(lecon.maitrise)),
+        motDeMaitrise(lecon)),
       ligneLecon(lecon, { ici: true }),
       lecon.references.length > 0 && boutonFiche,
       erreur]));
@@ -2334,6 +2373,12 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
         bulle(prof.texte),
         h('div', { className: 'choix' }, choix.map((c, i) => h('button', { className: suite && i === choix.length - 1 ? 'secondaire' : '', onclick: () => repondre(c) }, c))));
     }
+    else if (pasCommencee(lecon) && !lecon.messages.length) {
+      // Leçon ouverte par le Point (#298) : première Séance sans Cadrage ni Pré-test.
+      contenu = h('div', { className: 'seance-centre' },
+        bulle(`En classe, tu as vu « ${lecon.point.notion} ». On commence par là ?`),
+        h('div', { className: 'choix' }, h('button', { onclick: demarrer }, 'Commencer')));
+    }
     calque.replaceChildren(...garder([contenu]));
   };
 
@@ -2351,6 +2396,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     afficher();
     afficherBarreRevisions();
   };
+  const demarrer = () => tour({ texte: '⏳ Ton prof prépare ta première page…', centre: true },
+    () => api(`eleves/${profil.slug}/lecons/${id}/demarrage`, { method: 'POST', body: {} }));
   const repondre = (texte) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true },
     () => api(`eleves/${profil.slug}/lecons/${id}/messages`, { method: 'POST', body: { texte } }));
   const choisirRebond = (action) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true },
@@ -2456,6 +2503,7 @@ async function afficherEcran() {
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));
   if (page === 'badges') return await ecranBadges(profil);
+  if (page === 'point' && id === 'serie') return await ecranSeriePoint(profil);
   if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
   if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu: (a) => ouvrirAttendu(profil, a) });
   return await ecranAccueil(profil);

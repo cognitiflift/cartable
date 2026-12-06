@@ -131,7 +131,7 @@ test('Lacune suivie : le tour du prof sur une Leçon qui a une page reçoit les 
   const prompts = await fs.readFile(path.join(dossier, 'prompts.txt'), 'utf8');
   assert.match(prompts, /exemple résolu/);
   assert.match(prompts, /Combien font 4 plus un texte \?/, 'l’énoncé d’une question ratée');
-  assert.match(prompts, /Ne conclus rien de général/);
+  assert.match(prompts, /n.en conclus rien de général/);
   await fs.writeFile(path.join(dossier, 'prompts.txt'), '');
   await appel(`/api/eleves/${slug}/lecons/${id}/messages`, 'POST', { texte: 'Encore' }, J2);
   assert.doesNotMatch(await fs.readFile(path.join(dossier, 'prompts.txt'), 'utf8'), /exemple résolu/, 'transmise une seule fois');

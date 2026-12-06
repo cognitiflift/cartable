@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -14,6 +14,7 @@ import { avecAdressesDImages, adresseDImageServie } from './public/kit/v1/figure
 import { validerCadrage, promptCadrage, QUESTIONS_CADRAGE, QUESTIONS_AVEC_SUJET, questionsDuMode } from './lib/cadrage.js';
 import { rapatrierImages, imagesASignaler } from './lib/images.js';
 import { maintenantDe } from './lib/horloge.js';
+import { serieDuPoint } from './lib/serie-point.js';
 import { revisionsDuJour, revisionDeLaLecon, controlesProches } from './lib/revisions.js';
 import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js';
 import { vueParent } from './lib/parent.js';
@@ -36,8 +37,8 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsPointRatees } from './lib/suggestions.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion } from './lib/suggestions.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, consigneDepartPoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
@@ -281,7 +282,7 @@ async function chronometrer(slug, id, maintenant, operation) {
 async function suggestionSuivie(slug, id, lecon) {
   const fichier = await store.modifierPoint(slug, (f) => [f, f]);
   for (const s of (fichier?.suggestions ?? []).filter((x) => x.lecon === id && !x.transmis)) {
-    const lignes = consigneQuestionsPointRatees(questionsPointRatees(lecon.questions, s), s);
+    const lignes = consigneQuestionsPointRatees(questionsDeLaSuggestion(lecon.questions, s), s);
     if (lignes.length) return { cle: s.cle, lignes };
   }
   return null;
@@ -675,8 +676,11 @@ async function etatPoint(slug, maintenant) {
   // Serveur redémarré pendant la préparation des questions du Point (#292) : elle reprend là où elle en était.
   if (point?.matieres.some((m) => m.preparation === 'en-cours') && !questionsPointEnCours.has(slug)) preparerQuestionsDuPoint(slug, semaine);
   const leconDe = (id) => lecons.find((l) => l.id === id);
+  const { restantes, enPreparation } = serieDuPoint({ lecons, points: pointsDe(fichier), semaine }); // série « Mes questions de la semaine » (#295)
   return {
     semaine,
+    questionsRestantes: restantes,
+    enPreparation,
     aProposer: pointAProposer(fichier, semaine),
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
@@ -842,6 +846,19 @@ async function questionsDuPoint(slug, categorie, maintenant) {
   const attendu = lecon.attendu?.texte ?? null;
   const prompt = m.veille ? consigneSondage({ categorie, notion: m.notion, nouvelle, retention: m.retention, attendu }) : consignePoint({ categorie, notion: m.notion, nouvelle, attendu });
   return tourDeParole({ slug, id: m.lecon, prompt, affiche: `🗓️ Point de la semaine : ${m.notion}`, premier: nouvelle, maintenant });
+}
+
+// Première Séance d'une Leçon ouverte par le Point (#298) : sans Cadrage ni Pré-test, la consigne de la première page reçoit
+// la notion et le diagnostic du Point (questions réussies et ratées). Refusée si la Leçon n'a pas été ouverte par le Point
+// ou a déjà une page ou un message : elle poursuit alors sa suite habituelle.
+async function demarrerLeconDuPoint(slug, id, maintenant) {
+  const lecon = await store.lireLecon(slug, id, { maintenant });
+  if (!lecon.point) throw new HttpError(400, "Cette Leçon n'a pas été ouverte par le Point");
+  if (lecon.pages.length || lecon.messages?.length) throw new HttpError(409, 'Cette Leçon est déjà commencée');
+  const { categorie, notion } = lecon.point;
+  const diagnostic = blocResultatsDuPoint({ notion, ...resultatsDeQuestionsDuPoint(lecon.questions) });
+  const prompt = consigneDepartPoint({ categorie, notion, attendu: lecon.attendu?.texte ?? null, diagnostic });
+  return tourDeParole({ slug, id, prompt, affiche: `🚀 ${notion}`, premier: true, maintenant });
 }
 
 // Repérage du journal de classe : un tour de l'agent en arrière-plan (tâche `point`), qui écrit reperage.json dans le
@@ -1628,6 +1645,12 @@ async function api(req, res, segments) {
     // le repérage en arrière-plan (202) ; POST questions { categorie } ouvre les questions dans la Leçon du chapitre.
     if (!id && m === 'GET') return json(res, 200, await etatPoint(slug, maintenant));
     if (!id && m === 'PUT') return json(res, 200, await confirmerPointSemaine(slug, await lireCorps(req), maintenant));
+    // Série « Mes questions de la semaine » (#295) : les questions du Point de la semaine, dans le budget, relance comprise.
+    // Les réponses vont par POST /revisions, une à une ; relire la série après chacune donne la relance.
+    if (id === 'serie' && !r3 && m === 'GET') {
+      const serie = serieDuPoint({ lecons: await store.leconsLues(slug, { maintenant }), points: pointsDe(await store.modifierPoint(slug, (f) => [f, f])), semaine: semaineDe(maintenant) });
+      return json(res, 200, { ...serie, questions: serie.questions.map((q) => avecAdresseDImage(slug, q)) });
+    }
     if (id === 'journal' && !r3 && m === 'POST') {
       const { fichiers } = await lireCorps(req, 40_000_000);
       if (pointsEnCours.has(slug)) throw new HttpError(409, 'Le journal est déjà en cours de lecture');
@@ -1718,6 +1741,8 @@ async function api(req, res, segments) {
       return json(res, 200, lecon);
     } else if (r3 === 'rebonds' && m === 'POST') {
       return json(res, 200, await rebond(slug, id, await lireCorps(req), maintenant));
+    } else if (r3 === 'demarrage' && m === 'POST') {
+      return json(res, 200, await demarrerLeconDuPoint(slug, id, maintenant));
     } else if (r3 === 'messages' && m === 'POST') {
       const { texte } = await lireCorps(req);
       if (typeof texte !== 'string' || !texte.trim()) throw new HttpError(400, 'Message vide');

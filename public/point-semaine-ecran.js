@@ -4,10 +4,14 @@
 // `outils` : { h, api, montrer, styleLigne, ligneLecon } de public/app.js (pas d'import circulaire).
 
 import { lignesDuPoint } from './doute-matiere.js';
+import { pluriel } from './vers-acquis-texte.js';
 import { texteCreneau, creneauxLus, creneauxCourts } from './creneaux.js';
 
 export const TITRE_POINT = '🗓️ Point de la semaine';
-export const C_ETAIT_DUR = 'C’était dur 😓';
+export const TITRE_SERIE_POINT = 'Mes questions de la semaine';
+// Retour d'une question du Point (#295) : un diagnostic, pas un exercice ; jamais « Parfait », « Sans faute » ni bilan.
+export const TEXTE_RETOUR_POINT = 'Noté ✔️, ces questions reviendront dans tes révisions';
+export const TEXTE_FIN_SERIE_POINT = 'C’est noté pour cette semaine, merci !';
 const SONDE_MS = 2000;
 
 const lireFichier = (f) => new Promise((resolve, reject) => {
@@ -20,17 +24,16 @@ const lireFichier = (f) => new Promise((resolve, reject) => {
 // Créneaux en mots (#268) : public/creneaux.js, partagé avec le serveur ; repris ici pour public/app.js.
 export { texteCreneau, dansLOrdre, creneauxLus, creneauxCourts } from './creneaux.js';
 
-// Ce qui reste à faire cette semaine : le Point lui-même, ou les questions d'une Matière à soutenir pas encore faites.
-export const questionsAFaire = (etat) => (etat?.cetteSemaine?.matieres ?? []).filter((m) => m.questions && m.lecon && !m.resultat);
-export const pointEnAttente = (etat) => Boolean(etat && (etat.aProposer || questionsAFaire(etat).length));
+// Ce qui reste à faire cette semaine : le Point lui-même, ou les questions de la série pas encore répondues (`etat.questionsRestantes`).
+export const questionsRestantes = (etat) => etat?.questionsRestantes ?? 0;
+export const pointEnAttente = (etat) => Boolean(etat && (etat.aProposer || questionsRestantes(etat)));
 
 // Encart de l'accueil : une carte simple, en retrait, jamais un bouton plein ni un compte à rebours.
 export function encartPoint(etat, { h }) {
   if (!pointEnAttente(etat)) return null;
-  const reste = questionsAFaire(etat);
   const detail = etat.aProposer
     ? 'Ce que tu as vu en classe cette semaine, en 5 à 10 minutes.'
-    : `Il te reste les questions en ${reste.map((m) => m.categorie).join(', ')}.`;
+    : `Il te reste ${pluriel(questionsRestantes(etat), 'question')} cette semaine.`;
   return h('a', { className: 'carte encart-point', href: '#/point' }, h('span', { className: 'cartouche-type' }, 'Cette semaine'), h('strong', {}, TITRE_POINT), h('span', { className: 'doux' }, detail));
 }
 
@@ -239,27 +242,12 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
   const recap = () => h('div', { className: 'point-recap' },
     h('p', {}, 'C’est noté pour cette semaine, merci !'),
     h('ul', { className: 'point-matieres' }, etat.cetteSemaine.matieres.map((m) => h('li', { className: 'point-matiere', style: styleLigne(m.categorie) },
-      h('strong', {}, m.categorie), ' : ', m.notion ?? 'rien vu',
-      m.questions && m.lecon && (m.resultat
-        ? h('span', { className: 'doux' }, ' · questions faites ✔️')
-        : h('div', { className: 'point-actions' }, h('button', { onclick: (e) => questions(m, e.target) }, `Mes 3 ou 4 questions en ${m.categorie}`))),
-      m.veille && h('div', { className: 'point-gestes' }, h('button', { className: 'secondaire', ariaPressed: String((etat.cetteSemaine.dur ?? []).includes(m.categorie)),
-        onclick: () => dur(m.categorie, !(etat.cetteSemaine.dur ?? []).includes(m.categorie)) }, C_ETAIT_DUR))))),
-    h('p', {}, 'Bravo, ta semaine est rangée. Rendez-vous la semaine prochaine pour le prochain Point.'),
+      h('strong', {}, m.categorie), ' : ', m.notion ?? 'rien vu'))),
+    // Un seul bouton pour toutes les matières (#295) : la série du Point, avec ce qu'il en reste.
+    questionsRestantes(etat)
+      ? h('div', { className: 'point-actions' }, h('a', { className: 'bouton', href: '#/point/serie' }, `${TITRE_SERIE_POINT} (${questionsRestantes(etat)})`))
+      : h('p', { className: 'doux' }, etat.enPreparation ? 'Le prof prépare encore tes questions, repasse tout à l’heure.' : 'Bravo, ta semaine est rangée. Rendez-vous la semaine prochaine pour le prochain Point.'),
     h('p', {}, h('a', { className: 'bouton', href: '#/' }, '← Mes leçons')));
-  // « C'était dur » (#250, facultatif) : la matière sera sondée d'abord au prochain Point.
-  const dur = async (categorie, valeur) => {
-    const r = await envoyer({ categorie, dur: valeur }, 'PUT', `${url}/dur`);
-    if (r) { etat = r; afficher(); }
-  };
-  const questions = async (m, bouton) => {
-    bouton.disabled = true;
-    statut.textContent = 'Le prof prépare tes questions…';
-    const lecon = await envoyer({ categorie: m.categorie }, 'POST', `${url}/questions`);
-    statut.textContent = '';
-    bouton.disabled = false;
-    if (lecon) location.hash = `#/lecon/${lecon.id}`;
-  };
 
   const entete = () => [h('h2', { tabIndex: -1 }, TITRE_POINT), h('p', { className: 'doux' }, 'Un seul point pour toutes tes matières, 5 à 10 minutes. Ce n’est pas une note.')];
   function afficher() {

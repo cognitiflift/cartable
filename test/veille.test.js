@@ -1,8 +1,8 @@
-// Veille des matières non soutenues (#250, lib/veille.js) : alertes sur des historiques fictifs, sondage du Point,
+// Veille des matières non soutenues (#250, lib/veille.js) : alertes sur des historiques fictifs,
 // rétention à tour de rôle.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertesVeille, planSondage, matieresRetention, questionsDeSondage,
+import { alertesVeille, matieresRetention,
   FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN } from '../lib/veille.js';
 import { POINT_MINUTES_MAX } from '../lib/point-semaine.js';
 
@@ -52,27 +52,6 @@ test('Ignorer masque jusqu’à une nouvelle erreur après la date d’ignorance
   assert.equal(alertesVeille({ lecons, ignorees, maintenant: MAINTENANT }).matieres.length, 0);
   lecons[0].scores.push(quiz('2026-11-27T10:00:00Z', 0, 1));
   assert.equal(alertesVeille({ lecons, ignorees, maintenant: MAINTENANT }).matieres.length, 1);
-});
-
-test('sondage : une question, deux de plus après une erreur', () => {
-  assert.equal(questionsDeSondage([]), 1);
-  assert.equal(questionsDeSondage([true]), 0);
-  assert.equal(questionsDeSondage([false]), 2);
-  assert.equal(questionsDeSondage([false, true, false]), 0);
-});
-
-test('plan du Point sous 10 minutes : les moins récemment sondées d’abord, les autres reportées', () => {
-  const nonSoutenues = ['A', 'B', 'C', 'D', 'E', 'F'];
-  const derniers = { A: '2026-W47', B: '2026-W40', C: '2026-W45' };
-  // 2 min fixes + 1 soutenue (4 q × 0,5) + 1 rétention (0,5) = 4,5 ; reste 5,5 → 3 matières à 1,5 min (3 q au pire).
-  const { sondees, reportees } = planSondage({ nonSoutenues, soutenues: 1, derniers, retention: 1 });
-  assert.deepEqual(sondees, ['D', 'E', 'F']);
-  assert.deepEqual(reportees, ['B', 'C', 'A']);
-});
-
-test('« c’était dur » : sondée en premier la semaine suivante', () => {
-  const { sondees } = planSondage({ nonSoutenues: ['A', 'B', 'C', 'D', 'E'], soutenues: 3, derniers: { A: '2026-W40' }, dur: ['E'] });
-  assert.equal(sondees[0], 'E');
 });
 
 test('rétention : une ou deux matières à tour de rôle, chacune environ une semaine sur deux', () => {

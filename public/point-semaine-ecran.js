@@ -1,6 +1,6 @@
 // Point de la semaine (#246) : l'écran de l'Élève et son encart d'accueil. Une photo du journal de classe (une ou deux
-// pages), ou les Réponses proposées si l'Élève ne l'a pas ; une ligne par matière à confirmer en un geste ; puis les
-// 3 ou 4 questions des seules Matières à soutenir, dans la Leçon du chapitre. Aucun rappel insistant, aucun reproche.
+// pages), ou les Réponses proposées si l'Élève ne l'a pas ; une ligne par matière à confirmer en un geste ; puis la série
+// « Mes questions de la semaine » (#295). Aucun rappel insistant, aucun reproche.
 // `outils` : { h, api, montrer, styleLigne, ligneLecon } de public/app.js (pas d'import circulaire).
 
 import { lignesDuPoint } from './doute-matiere.js';

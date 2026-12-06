@@ -95,29 +95,21 @@ test('Point de la semaine : photo du journal, confirmation, questions seulement 
   ], doutes: [{ creneau: { jour: 'mardi', periodes: [1, 2] }, contenu: 'Film', categorie: null }] })).data;
   assert.equal(confirme.aProposer, false);
   const [maths, langue, francais] = confirme.cetteSemaine.matieres;
-  assert.equal(maths.questions, true);
   assert.ok(maths.lecon, 'une Leçon est ouverte pour ce chapitre');
-  // Langue moderne, non soutenue, est sondée (#250) : une question de veille, rangée dans la Leçon de son chapitre.
-  assert.deepEqual([langue.questions, langue.veille, Boolean(langue.lecon)], [true, true, true]);
+  // Langue moderne, non soutenue, est de veille (#250) : rangée dans la Leçon de son chapitre.
+  assert.deepEqual([langue.veille, Boolean(langue.lecon)], [true, true]);
   assert.equal(francais.notion, null);
   const lecon = (await appel(`/api/eleves/${slug}/lecons/${maths.lecon}`)).data;
   assert.deepEqual(lecon.point, { categorie: 'Mathématiques', notion: 'Les fractions' });
 
-  // Les questions : un tour du prof dans la Leçon du chapitre.
-  const r = await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Mathématiques' });
-  assert.equal(r.status, 201);
-  assert.equal(r.data.id, maths.lecon);
-  const prompt = await fs.readFile(path.join(dossier, `prompt-${maths.lecon}`), 'utf8');
-  assert.match(prompt, /3 ou 4 questions/);
-  assert.match(prompt, /chapitre nouveau/);
-  assert.equal((await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Français' })).status, 400);
+  // Plus de tour du prof pour poser les questions du Point (#299) : la série les pose (GET /point/serie).
+  assert.ok((await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Mathématiques' })).status >= 400);
+  assert.ok((await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: 'Mathématiques', dur: true })).status >= 400);
 
   // Semaine suivante : le chapitre continue, la Leçon existante est complétée.
   const suite = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Mathématiques', notion: 'Fractions (suite)', etat: 'vu' }] }, LUNDI_SUIVANT)).data;
   assert.equal(suite.semaine, '2026-W49');
   assert.equal(suite.cetteSemaine.matieres[0].lecon, maths.lecon);
-  await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Mathématiques' }, LUNDI_SUIVANT);
-  assert.match(await fs.readFile(path.join(dossier, `prompt-${maths.lecon}`), 'utf8'), /continue la Leçon/);
   assert.equal((await appel(`/api/eleves/${slug}/lecons`)).data.length, 2, 'jamais une Leçon de plus pour un chapitre en cours');
 });
 
@@ -163,15 +155,11 @@ test('Point de la semaine (revue #265) : « Pas d’école cette semaine » pass
 const question = (juste, i) => ({ id: `q${i}`, enonce: `Question ${i}`, choisie: 'a', bonne: juste ? 'a' : 'b', juste });
 const quiz = (justes, fausses) => [...Array(justes).fill(true), ...Array(fausses).fill(false)].map(question);
 
-test('Veille (#250) : sondage d’une matière non soutenue, rétention, alerte au parent, Ignorer puis Passer en Matière à soutenir', async () => {
+test('Veille (#250) : matière non soutenue, rétention, alerte au parent, Ignorer puis Passer en Matière à soutenir', async () => {
   const slug = await eleveS1('Point-Veille');
   const s1 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges', etat: 'vu' }] })).data;
   const sciences = s1.cetteSemaine.matieres[0];
-  assert.deepEqual([sciences.questions, sciences.veille], [true, true]);
-  await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Sciences' });
-  const prompt = await fs.readFile(path.join(dossier, `prompt-${sciences.lecon}`), 'utf8');
-  assert.match(prompt, /1 question/);
-  assert.match(prompt, /l'appli te dira/);
+  assert.equal(sciences.veille, true);
   await appel(`/api/eleves/${slug}/lecons/${sciences.lecon}/scores`, 'POST', { page: '0001-point.html', questions: quiz(1, 4) });
 
   // Semaine suivante : à son tour de rôle, la notion précédente revient en rétention.
@@ -231,59 +219,6 @@ test('Point de la semaine : journal illisible, l’agent ne devine pas ; les Ré
   }
 });
 
-test('Veille (#250) : « C’était dur » au Point fait sonder la matière d’abord la semaine suivante', async () => {
-  const slug = await eleveS1('Point-Dur');
-  // Mathématiques soutenue et vue (2 min), cinq matières non soutenues : le budget (6 min, 1 min 30 chacune) en sonde quatre.
-  const vues = ['Sciences', 'Français', 'FHGES', 'Langue moderne', 'Cours philosophiques'];
-  const s1 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: ['Mathématiques', ...vues].map((categorie) => ({ categorie, notion: `Notion ${categorie}`, etat: 'vu' })) })).data;
-  const sondees = s1.cetteSemaine.matieres.filter((m) => m.veille && m.questions).map((m) => m.categorie);
-  assert.equal(sondees.length, 4);
-  const derniere = sondees.at(-1);
-  assert.equal((await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: 'Mathématiques', dur: true })).status, 400, 'seulement une matière sondée');
-  assert.equal((await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: derniere })).status, 400);
-  const marque = await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: derniere, dur: true });
-  assert.equal(marque.status, 200);
-  assert.deepEqual(marque.data.cetteSemaine.dur, [derniere]);
-  // Semaine suivante, mêmes matières : la reportée passe d'abord, puis la « dure », alors que sans cela la dernière sondée attendrait.
-  const s2 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: ['Mathématiques', ...vues].map((categorie) => ({ categorie, notion: `Suite ${categorie}`, etat: 'vu' })) }, LUNDI_SUIVANT)).data;
-  const sondees2 = s2.cetteSemaine.matieres.filter((m) => m.veille && m.questions).map((m) => m.categorie);
-  assert.ok(sondees2.includes(derniere), `${derniere} sondée de nouveau (${sondees2})`);
-  assert.ok(sondees2.includes(vues.find((c) => !sondees.includes(c))), 'la matière reportée est sondée aussi');
-});
-
-test('Veille (#250) : l’appli impose la relance du sondage, 2 questions après une erreur, rien après une réussite', async () => {
-  const sonder = async (pseudo) => {
-    const slug = await eleveS1(pseudo);
-    const s = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: [{ categorie: 'Sciences', notion: 'Les mélanges', etat: 'vu' }] })).data;
-    const { lecon } = s.cetteSemaine.matieres[0];
-    await appel(`/api/eleves/${slug}/point/questions`, 'POST', { categorie: 'Sciences' });
-    return { slug, lecon, prompt: () => fs.readFile(path.join(dossier, `prompt-${lecon}`), 'utf8') };
-  };
-  const finir = async ({ slug, lecon }, page, questions) => {
-    assert.equal((await appel(`/api/eleves/${slug}/lecons/${lecon}/scores`, 'POST', { page, questions })).status, 201);
-    const l = (await appel(`/api/eleves/${slug}/lecons/${lecon}/retours`, 'POST', { questions })).data;
-    return { l, sondage: (await appel(`/api/eleves/${slug}/point`)).data.cetteSemaine.matieres[0].sondage };
-  };
-
-  const rate = await sonder('Veille-Rate');
-  assert.doesNotMatch(await rate.prompt(), /2 questions de plus/, 'l’agent ne décide plus seul de la relance');
-  const apres = await finir(rate, '0001-point.html', quiz(0, 1));
-  assert.deepEqual(apres.sondage, { reste: 2 });
-  const action = apres.l.rebondsProposes[0];
-  assert.equal((await appel(`/api/eleves/${rate.slug}/lecons/${rate.lecon}/rebonds`, 'POST', { action })).status, 200);
-  const relance = await rate.prompt();
-  assert.match(relance, /exactement 2 questions/);
-  assert.match(relance, /Les mélanges/);
-  assert.match(relance, /sans exemple ni leçon/);
-  assert.equal((await finir(rate, '0001-point.html', quiz(1, 1))).sondage, 'fini', 'après les 2 questions de plus : fini');
-
-  // La question de rétention, posée après celle de la notion, ne compte pas : la notion réussie suffit.
-  const reussi = await sonder('Veille-Reussi');
-  assert.equal((await finir(reussi, '0001-point.html', quiz(1, 1))).sondage, 'fini');
-});
-
-// Point lu par l'Emploi du temps (#270) : la grille active va dans la consigne du repérage ; un Point enregistré ne
-// change pas quand la grille est rechargée.
 test('Point de la semaine (#270) : la grille active va au repérage ; la recharger ne change pas le Point enregistré', async () => {
   const grille = JSON.parse(await fs.readFile(new URL('./emploi-du-temps-s1.json', import.meta.url), 'utf8'));
   const sans = await eleveS1('Point-Sans-Grille');

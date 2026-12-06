@@ -37,8 +37,8 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
-import { alertesVeille, planSondage, matieresRetention, questionsDeSondage } from './lib/veille.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { alertesVeille, matieresRetention } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -651,7 +651,7 @@ async function etatPoint(slug, maintenant) {
     // Le rapprochement notion → attendu (#282) reste côté serveur : l'Élève ne le voit pas.
     reperage: reperage && { etat: reperage.etat, matieres: (reperage.matieres ?? []).map(({ attendu: _a, ...m }) => m), absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
     cetteSemaine: point ? { ...point, matieres: point.matieres.map((m) => (m.lecon
-      ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion, resultat: scoreDuPoint(m, point.date, leconDe(m.lecon)) }
+      ? { ...m, titreLecon: leconDe(m.lecon)?.titre ?? m.notion }
       : m)) } : null,
   };
 }
@@ -680,21 +680,15 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   if (ouverts.length) {
     throw new HttpError(400, `Dis d’abord dans quelle matière ranger ${ouverts.map((d) => (d.creneau ? texteCreneau(d.creneau) : `« ${d.contenu} »`)).join(', ')} (ou « Pas un cours »).`);
   }
-  // Veille (#250, lib/veille.js) : les matières non soutenues vues sont sondées dans le budget du Point, les moins
-  // récemment sondées d'abord ; une ou deux d'entre elles, à tour de rôle, reprennent la notion de la semaine précédente.
+  // Rétention (lib/veille.js) : une ou deux des matières non soutenues vues, à tour de rôle, reprennent la notion de la
+  // semaine précédente.
   const notionDe = (m) => (typeof m.notion === 'string' ? m.notion.trim().slice(0, 160) : '');
   const vues = matieres.filter((m) => m.etat === 'vu' && notionDe(m));
   const anciens = pointsDe(fichierPoint).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
-  const derniers = {};
-  for (const p of anciens) for (const e of p.matieres) if (e.veille && e.questions) derniers[e.categorie] = p.semaine;
   const nonSoutenues = vues.map((m) => m.categorie).filter((c) => !soutenir.includes(c));
   const precedentes = (anciens.at(-1)?.matieres ?? []).filter((e) => e.veille && e.notion && nonSoutenues.includes(e.categorie));
   const tour = matieresRetention(precedentes.map((e) => e.categorie), semaine);
   const retention = Object.fromEntries(precedentes.filter((e) => tour.includes(e.categorie)).map((e) => [e.categorie, e.notion]));
-  const { sondees, reportees } = planSondage({
-    nonSoutenues, soutenues: vues.filter((m) => soutenir.includes(m.categorie)).length, derniers, retention: tour.length,
-    dur: (anciens.at(-1)?.dur ?? []),
-  });
   const aChoisir = [];
   const choisies = [];
   for (const m of matieres) {
@@ -725,7 +719,7 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   await store.modifierPoint(slug, (f) => {
     // Absences (#268) : celles du repérage de la semaine, sans geste de l'Élève ; aucune pour une semaine sans école.
     const absences = !conge && f?.reperage?.semaine === semaine ? f.reperage.absences ?? [] : [];
-    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees, absences });
+    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, retention, absences });
     return [reste, null];
   });
   preparerQuestionsDuPoint(slug, semaine); // sans attendre : l'Élève n'a rien à cliquer (#292)
@@ -779,35 +773,6 @@ async function questionsDeLaMatiere(slug, semaine, m, role, date) {
     if (await store.rattacherQuestionsDuPoint(slug, m.lecon, { semaine, categorie: m.categorie, role, date, nRetention: m.retention ? 1 : 0 })) return true;
   }
   return false;
-}
-
-// Sondage de veille (#250) : l'entrée du Point de cette semaine sondée dans la Leçon `id`, encore en cours.
-async function sondageDe(slug, id, maintenant) {
-  const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
-  const m = point?.matieres.find((x) => x.veille && x.questions && x.lecon === id && x.sondage !== 'fini');
-  return m && { point, m };
-}
-
-// Un quiz enregistré dans la Leçon d'un sondage : l'appli, non l'agent, compte ce qu'il reste à poser sur la notion
-// (lib/veille.js, questionsDeSondage) et le note ; le Rebond suivant le demandera (voir rebond).
-async function suivreSondage(slug, id, lecon, maintenant) {
-  const s = await sondageDe(slug, id, maintenant);
-  if (!s) return;
-  const reste = questionsDeSondage(reponsesDeSondage(s.point.date, lecon));
-  await store.modifierPoint(slug, (f) => [noterSondage(f, s.point.semaine, s.m.categorie, reste), null]);
-}
-
-// Les 3 ou 4 questions du Point pour une Matière à soutenir : un tour du prof dans la Leçon du chapitre.
-async function questionsDuPoint(slug, categorie, maintenant) {
-  const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
-  const m = point?.matieres.find((x) => x.categorie === categorie && x.questions && x.lecon);
-  if (!m) throw new HttpError(400, 'Pas de questions du Point pour cette matière cette semaine');
-  const lecon = await store.lireLecon(slug, m.lecon, { maintenant });
-  const nouvelle = lecon.pages.length === 0;
-  // Leçon d'attendu (#282) : son premier Objectif est l'attendu, dont le Programme lit l'état.
-  const attendu = lecon.attendu?.texte ?? null;
-  const prompt = m.veille ? consigneSondage({ categorie, notion: m.notion, nouvelle, retention: m.retention, attendu }) : consignePoint({ categorie, notion: m.notion, nouvelle, attendu });
-  return tourDeParole({ slug, id: m.lecon, prompt, affiche: `🗓️ Point de la semaine : ${m.notion}`, premier: nouvelle, maintenant });
 }
 
 // Repérage du journal de classe : un tour de l'agent en arrière-plan (tâche `point`), qui écrit reperage.json dans le
@@ -1165,15 +1130,8 @@ async function rebond(slug, id, { action }, maintenant) {
   if (!lecon.rebondsProposes.includes(action)) throw new HttpError(400, "Ce Rebond n'est pas proposé");
   // La page préparée pendant le quiz s'affiche dès qu'elle est prête si elle correspond ; sinon, tour normal. Dans les
   // deux cas, l'attente de l'Élève compte, même nulle : celle d'une préparation qui n'avait pas fini comprise.
-  // Relance d'un sondage de veille (#250) : quel que soit le Rebond, le tour pose les questions comptées par l'appli.
-  const sondage = (await sondageDe(slug, id, maintenant))?.m;
-  const relance = sondage?.sondage?.reste > 0 && consigneRelanceSondage({ categorie: sondage.categorie, notion: sondage.notion, n: sondage.sondage.reste });
   const apres = await occuper(slug, id, () => chronometrer(slug, id, maintenant, async () => {
     const preparation = await prendrePreparation(slug, id);
-    if (relance) {
-      await ecarterPreparation(slug, id, preparation);
-      return tourDuProf({ slug, id, prompt: relance, affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action] });
-    }
     if (preparation && preparationUtilisable(preparation.prevision, action, lecon)) return adopterPreparation(slug, id, preparation, action, maintenant);
     await ecarterPreparation(slug, id, preparation);
     return tourDuProf({ slug, id, prompt: consigneRebond(action, lecon), affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action], choixImposes: action === 'suivante' ? (choixDuProf) => choixElargir(lecon, choixDuProf) : null });
@@ -1590,7 +1548,7 @@ async function api(req, res, segments) {
     }
   } else if (r2 === 'point') {
     // Point de la semaine (#246) : GET l'état de la semaine ; PUT { matieres } le confirme ; POST journal { fichiers } lance
-    // le repérage en arrière-plan (202) ; POST questions { categorie } ouvre les questions dans la Leçon du chapitre.
+    // le repérage en arrière-plan (202) ; GET serie : la série des questions de la semaine.
     if (!id && m === 'GET') return json(res, 200, await etatPoint(slug, maintenant));
     if (!id && m === 'PUT') return json(res, 200, await confirmerPointSemaine(slug, await lireCorps(req), maintenant));
     // Série « Mes questions de la semaine » (#295) : les questions du Point de la semaine, dans le budget, relance comprise.
@@ -1607,21 +1565,6 @@ async function api(req, res, segments) {
       await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: { etat: 'en-cours', semaine } }, null]);
       lireJournal(slug, semaine);
       return json(res, 202, await etatPoint(slug, maintenant));
-    }
-    if (id === 'questions' && !r3 && m === 'POST') {
-      const { categorie } = await lireCorps(req);
-      return json(res, 201, await questionsDuPoint(slug, categorie, maintenant));
-    }
-    // « C'était dur » (#250) : PUT dur { categorie, dur } sur une matière sondée cette semaine, sondée d'abord la suivante.
-    if (id === 'dur' && !r3 && m === 'PUT') {
-      const { categorie, dur } = await lireCorps(req);
-      if (typeof dur !== 'boolean') throw new HttpError(400, 'Choix invalide');
-      await store.modifierPoint(slug, (f) => {
-        const marque = marquerDur(f, semaineDe(maintenant), categorie, dur);
-        if (!marque) throw new HttpError(400, 'Cette matière n’a pas été sondée cette semaine');
-        return [marque, null];
-      });
-      return json(res, 200, await etatPoint(slug, maintenant));
     }
   } else if (r2 === 'programme' && !r3 && m === 'GET') {
     const programme = await programmeDe(slug, id, maintenant);
@@ -1680,7 +1623,6 @@ async function api(req, res, segments) {
       const niveauAvant = (await store.lireLecon(slug, id, { maintenant })).niveauLecon;
       const lecon = await store.enregistrerScore(slug, id, corps, { maintenant });
       await noterNiveauxFranchis(slug, lecon, niveauAvant, maintenant);
-      await suivreSondage(slug, id, lecon, maintenant);
       varierQuestions(slug, id);
       return json(res, 201, lecon);
     } else if (r3 === 'retours' && m === 'POST') {
@@ -1716,6 +1658,17 @@ const serveur = http.createServer(async (req, res) => {
   }
 });
 
+// Point de la semaine passé à son nouveau fonctionnement (#299, lib/migration-point.js) : avant d'écouter, pour chaque Élève ;
+// une erreur sur un Élève est journalisée sans empêcher le démarrage. La préparation des questions manquantes de la
+// semaine en cours se met en file sans attendre.
+for (const { slug } of await store.listerEleves()) {
+  try {
+    const semaine = semaineDe(Date.now());
+    if ((await store.migrerPoint(slug, semaine)).aPreparer) preparerQuestionsDuPoint(slug, semaine);
+  } catch (e) {
+    console.error(`Migration du Point de ${slug} : ${e.message}`);
+  }
+}
 await store.reprendreCartes((f) => reprendreRegenerationsBadge(reprendreCompositions(f)));
 for (const { slug } of await store.listerEleves()) composerCartes(slug); // les cartes restées « à composer »
 serveur.listen(PORT, HOST, () => console.log(messageDemarrage({ host: HOST, port: PORT, adressePublique: process.env.ADRESSE_PUBLIQUE })));

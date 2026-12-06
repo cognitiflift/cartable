@@ -25,7 +25,7 @@ import { J_AI_FINI } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
@@ -1794,10 +1794,21 @@ async function ecranRevisions(profil, lecon = null) {
     revisionsDuJour(profil, { lecon, fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
 }
 
+// Série « Mes questions de la semaine » (#295) : les questions du Point, une série d'environ 10 minutes, par la même zone
+// que les Révisions du jour. « Plus tard » rend l'accueil : chaque réponse est déjà enregistrée, le reste attend.
+async function ecranSeriePoint(profil) {
+  const suivi = suivreTempsActif(profil);
+  quitterEcran = () => suivi.arreter();
+  montrer(h('p', {}, retourAccueil()), h('h2', {}, TITRE_SERIE_POINT),
+    revisionsDuJour(profil, { point: true, fin: h('button', { className: 'secondaire', onclick: () => (location.hash = '#/') }, '← Mes leçons') }));
+}
+
 // Zone des Révisions du jour, sur leur écran ou pendant que le prof prépare une page (#49, US4). `fin` : bouton
 // ajouté au message de fin. `lecon` (id) : Révision de la Leçon (« Rejouer les questions ») : ses séries s'enchaînent
 // jusqu'à épuisement des Questions prêtes, sans Étoile ni « Encore des questions », puis sa ligne à jour.
-function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
+// `point` : la série du Point (#295) : questions de GET …/point/serie relue après chaque série (la relance s'y ajoute),
+// retour neutre, aucune Étoile « Révision du jour terminée », « Plus tard » au lieu de « Relire la page ».
+function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = false } = {}) {
   const url = `eleves/${profil.slug}/revisions`;
   const zone = h('section', { className: 'kit-quiz revisions' });
   const erreur = h('p', { className: 'erreur' });
@@ -1815,7 +1826,9 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
       ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne }) : null,
   ].filter(Boolean);
-  const fin = (suite, recompenses, l = null) => lecon ? [
+  const fin = (suite, recompenses, l = null) => point ? [
+    ...annonces(recompenses),
+    h('p', { className: 'bulle-prof' }, TEXTE_FIN_SERIE_POINT), h('p', {}, boutonFin)] : lecon ? [
     l && h('div', { className: 'revision-ligne', style: styleLigne(l.categorie) }, ligneLecon(l)),
     h('p', { className: 'bulle-prof' }, l?.maitrise?.palier === 'acquis' ? REJOUER.acquise : REJOUER.fin), h('p', {}, boutonFin)] : [
     ...annonces(recompenses),
@@ -1827,7 +1840,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
   const serie = async (suite = false, recompenses = null) => {
     erreur.textContent = '';
     let questions;
-    try { ({ questions } = await api(`${url}${lecon ? `?lecon=${encodeURIComponent(lecon)}` : suite ? '?suite=1' : ''}`)); } catch (e) { return (erreur.textContent = e.message); }
+    try { ({ questions } = await api(point ? `eleves/${profil.slug}/point/serie` : `${url}${lecon ? `?lecon=${encodeURIComponent(lecon)}` : suite ? '?suite=1' : ''}`)); } catch (e) { return (erreur.textContent = e.message); }
     if (!questions.length && lecon) { // Révision de la Leçon finie : la ligne relue montre où l'Élève en est.
       const l = await api(`eleves/${profil.slug}/lecons/${encodeURIComponent(lecon)}`).catch(() => null);
       return zone.replaceChildren(...garder(fin(suite, null, l)));
@@ -1841,6 +1854,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
         // Chaque Question de la série a sa réponse : la Révision du jour est menée jusqu'au bout.
         let nouvelles = null;
         if (lecon) return serie(); // Révision de la Leçon : la série suivante, sans Étoile
+        if (point) return serie(false, recompenses); // Série du Point : relue, la relance s'y ajoute ; rien ne la « termine »
         if (repondues === questions.length) {
           try { ({ recompenses: nouvelles } = await api(`${url}/terminee`, { method: 'POST', body: { questions: questions.length } })); } catch (e) { erreur.textContent = e.message; }
         }
@@ -1851,12 +1865,13 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
       const ensuite = h('p', { hidden: true }, h('button', { onclick: suivante }, i < questions.length ? 'Question suivante ▶️' : 'Continuer ▶️'));
       zone.replaceChildren(
         ...(i === 1 ? annonces(recompenses) : []),
-        h('p', { className: 'revision-origine' }, h('small', {}, lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length}${lien ? ' · ' : ''}`, lien)),
+        h('p', { className: 'revision-origine' }, h('small', {}, point ? `${q.categorie} · question ${i} sur ${questions.length}` : lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length}${lien ? ' · ' : ''}`, lien)),
         rendreQuestion(q, {
           lecture: profil.lectureVoixHaute,
           // Copie de la figure de sa page (#126), dépliée d'office : reconstruite élément par élément, sans balisage.
           figure: construireFigure(document, q.figure),
           figureDepliee: true,
+          ...(point && { retourNeutre: TEXTE_RETOUR_POINT }),
           // Signaler (#146) : une raison de la liste fermée du Kit, enregistrée par le serveur.
           signaler: (raison) => api(`eleves/${profil.slug}/signalements`, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, raison } }),
           quandCorrigee: async ({ choisie, sur }) => {
@@ -1869,7 +1884,8 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
             } catch (e) { erreur.textContent = e.message; }
           },
         }),
-        ensuite);
+        ensuite,
+        point && h('p', {}, h('a', { className: 'bouton secondaire', href: '#/' }, 'Plus tard'))); // chaque réponse est déjà gardée
     };
     suivante();
   };
@@ -2467,6 +2483,7 @@ async function afficherEcran() {
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));
   if (page === 'badges') return await ecranBadges(profil);
+  if (page === 'point' && id === 'serie') return await ecranSeriePoint(profil);
   if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
   if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu: (a) => ouvrirAttendu(profil, a) });
   return await ecranAccueil(profil);

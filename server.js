@@ -750,8 +750,7 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   for (const m of choisies.filter((x) => x.lecon === null)) {
     // Notion reliée à un attendu : la Leçon nouvelle devient sa Leçon d'attendu, sauf s'il en a déjà une (pas de doublon).
     const a = m.attendu && !leconDAttendu(lecons, m.attendu) && attenduDeLId(listes, m.attendu);
-    m.lecon = (await store.creerLecon(slug, { sujet: m.notion, mode: 'libre', point: { categorie: m.categorie, notion: m.notion },
-      ...(a && { attendu: attenduDeLaLecon(a) }) })).id;
+    m.lecon = (await store.creerLeconDuPoint(slug, { categorie: m.categorie, notion: m.notion, ...(a && { attendu: attenduDeLaLecon(a) }) })).id;
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {

@@ -46,10 +46,14 @@ echo '{"result":"Bonjour !","session_id":"s-1","is_error":false,"total_cost_usd"
   await fs.writeFile(path.join(eleves, slug, 'bulletins.json'), JSON.stringify({ bulletins: [], matieresASoutenir: ['Mathématiques'] }));
 
   // Une Leçon de l'ancien Point : le message « 🗓️ Point de la semaine : … » puis la page écrite par le prof, son quiz, sa Banque.
-  const lecon = async (nom, categorie, notion, { html, banque }) => {
-    const { id } = await store.creerLecon(slug, { sujet: notion, mode: 'libre', point: { categorie, notion } });
+  const lecon = async (nom, categorie, notion, { html, banque, objectifs = [], scores, ordinaire }) => {
+    const { id } = await store.creerLecon(slug, { sujet: notion, mode: 'libre', ...(!ordinaire && { point: { categorie, notion } }) });
     const dir = path.join(eleves, slug, 'lecons', id);
-    await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: notion, categorie, objectifs: [] }));
+    await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: notion, categorie, objectifs }));
+    if (scores) {
+      const etat = JSON.parse(await fs.readFile(path.join(dir, 'etat.json'), 'utf8'));
+      await fs.writeFile(path.join(dir, 'etat.json'), JSON.stringify({ ...etat, scores, scoresCommentes: scores.length }));
+    }
     if (notion && html) {
       await store.enregistrerTour(slug, id, { question: `🗓️ Point de la semaine : ${notion}`, reponse: 'Bonjour !' });
       await fs.mkdir(path.join(dir, 'lessons'), { recursive: true });
@@ -58,18 +62,31 @@ echo '{"result":"Bonjour !","session_id":"s-1","is_error":false,"total_cost_usd"
     }
     ids[nom] = id;
   };
-  await lecon('sciences', 'Sciences', 'Les mélanges', { html: page(quiz('s1')), banque: { '0001-point.html#s1': entree('s1', {}, [reponse(false)]) } });
+  const score = (page, objectifs) => ({ page, score: 100, date: '2026-10-01T10:00:00.000Z', objectifs });
+  await lecon('sciences', 'Sciences', 'Les mélanges', { html: page(quiz('s1')), objectifs: ['Séparer un mélange'], scores: [score('0001-point.html', [1])], banque: { '0001-point.html#s1': entree('s1', {}, [reponse(false)]) } });
   await lecon('maths', 'Mathématiques', 'Les fractions', {
     html: page(quiz('m1', 'm2', 'm3', 'm4')),
     banque: { '0001-point.html#m1': entree('m1', {}, [reponse(true)]), '0001-point.html#m2': entree('m2', {}, [reponse(false)]), '0001-point.html#m3': entree('m3', {}) },
   });
   await lecon('francais', 'Français', 'Le COD', {});
+  // Leçon ordinaire (sans marqueur de Point) où le sondage a écrit sa page ; et Leçon ordinaire dont la page de 3 questions
+  // n'a rien d'un sondage : celle-là n'est ni retirée ni marquée Point. Semaine passée : rien à préparer.
+  await lecon('histoire', 'Histoire', 'Les Romains', { ordinaire: true, html: page(quiz('h1')), banque: { '0001-point.html#h1': entree('h1', {}, [reponse(true)]) } });
+  await lecon('geo', 'Géographie', 'Les cartes', { ordinaire: true, html: page(quiz('g1', 'g2', 'g3')),
+    banque: { '0001-point.html#g1': entree('g1', {}, [reponse(true)]), '0001-point.html#g2': entree('g2', {}, [reponse(true)]), '0001-point.html#g3': entree('g3', {}, [reponse(true)]) } });
   const sansLecon = {}; // matière vue sans Leçon : l'appli lui en ouvre une, sans page
 
   const semaine = semaineDe(Date.now());
   const date = new Date(Date.now() - 60_000).toISOString();
+  const passee = new Date(Date.now() - 14 * 86_400_000).toISOString();
   await fs.writeFile(path.join(eleves, slug, 'point.json'), JSON.stringify({
     points: [{
+      semaine: semaineDe(Date.now() - 14 * 86_400_000), date: passee,
+      matieres: [
+        { categorie: 'Histoire', notion: 'Les Romains', questions: true, veille: true, lecon: ids.histoire },
+        { categorie: 'Géographie', notion: 'Les cartes', questions: true, veille: true, lecon: ids.geo },
+      ],
+    }, {
       semaine, date,
       matieres: [
         { categorie: 'Sciences', notion: 'Les mélanges', questions: true, veille: true, lecon: ids.sciences, sondage: { reste: 2 } },
@@ -127,6 +144,16 @@ test('Démarrage sur l’ancien format : questions marquées Point, sondage reti
   const s = await appel(`/lecons/${ids.sciences}`);
   assert.deepEqual([s.pages, s.messages], [[], []], 'sans page ni message : « Commencer »');
   assert.deepEqual(s.questions.map((q) => [q.id, q.point.role, q.point.semaine, q.journal.length]), [['s1', 'veille', semaineDe(Date.now()), 1]]);
+  // Le score de la page retirée part avec elle : l'Objectif qu'il allumait ne l'est plus.
+  assert.deepEqual([s.scores, s.objectifs.map((o) => o.atteint)], [[], [false]]);
+
+  // Leçon ordinaire dont le sondage est retiré : elle porte le marqueur de Point, donc « Commencer ».
+  const h = await appel(`/lecons/${ids.histoire}`);
+  assert.deepEqual([h.pages, h.messages, Boolean(h.point)], [[], [], true]);
+  // Page de 3 questions qui n'a rien d'un sondage : ni retirée ni marquée Point.
+  const g = await appel(`/lecons/${ids.geo}`);
+  assert.equal(g.pages.length, 1);
+  assert.ok(g.questions.every((q) => !q.point));
 
   // Matière à soutenir : la page reste ; répondues, ses questions sortent de la révision avec leur historique.
   const m = await appel(`/lecons/${ids.maths}`);
@@ -143,7 +170,7 @@ test('Démarrage sur l’ancien format : questions marquées Point, sondage reti
 
   // Révisions du jour (deux jours plus tard) : les questions du Point jamais répondues seulement.
   const revisions = await appel('/revisions', new Date(Date.now() + 2 * 86_400_000).toISOString());
-  assert.equal(revisions.dues, 1 + 4 + 4, 'm3, les 4 du Français, les 4 de Langue moderne');
+  assert.equal(revisions.dues, 1 + 4 + 4 + 3, 'm3, les 4 du Français, les 4 de Langue moderne, les 3 questions ordinaires de Géographie');
   assert.ok(!revisions.questions.some((q) => ['s1', 'm1', 'm2'].includes(q.id)));
 });
 

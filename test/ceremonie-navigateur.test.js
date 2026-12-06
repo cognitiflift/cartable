@@ -118,7 +118,7 @@ after(async () => {
       if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
     }
   }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true });
+  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
 });
 
 test('Cérémonie : la carte attend face cachée, la retourner ouvre la cérémonie, fermer la range d\'office dans sa grille', { skip: raison, timeout: 30_000 }, async () => {

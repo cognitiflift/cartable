@@ -94,7 +94,7 @@ after(async () => {
       if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
     }
   }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true });
+  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
 });
 
 test('Vue parent : déposer un bulletin, relire et corriger le relevé, l’enregistrer', { skip: raison, timeout: 40_000 }, async () => {

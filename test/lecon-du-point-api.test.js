@@ -66,6 +66,7 @@ test('Leçon ouverte par le Point : sans page, sans Maîtrise même après des r
   const { slug, id } = await eleveAvecPoint('Depart-Un');
   const avant = await lecon(slug, id);
   assert.deepEqual([avant.pages, avant.maitrise], [[], null]);
+  assert.equal(avant.categorie, 'Mathématiques', 'sans lesson.json, la matière du Point, pas « Autre »');
   // 3 réponses justes, 1 erreur, en Révision du jour.
   for (const [i, q] of avant.questions.entries()) await appel(`/api/eleves/${slug}/revisions`, 'POST', { lecon: id, page: q.page, id: q.id, choisie: i === 3 ? 1 : 0 }, J1);
   assert.equal((await lecon(slug, id)).maitrise, null, 'les questions du Point ne donnent pas de Maîtrise');

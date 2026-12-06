@@ -88,7 +88,7 @@ after(async () => {
       if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
     }
   }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true });
+  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
 });
 
 test('Vue parent : alertes de veille, Ignorer et Passer en Matière à soutenir', { skip: raison, timeout: 40_000 }, async () => {

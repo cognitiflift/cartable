@@ -17,8 +17,11 @@ export function objectifsDeCarte(nombre) {
 }
 
 // `dire(jour)` met le jour en mots (« le 11 novembre 2026 »).
-export function libelleCarteLigne(c, dire) {
-  return `Carte de la ligne « ${c.titre} », ${c.categorie} : Leçon acquise ${dire(c.jourAcquisition)}, ${pluriel(c.objectifs, 'Objectif')} Retenu${c.objectifs > 1 ? 's' : ''}.`;
+// `saison` : la Saison que la carte montre (Saisons de carte, #306) ; jamais de date ni de décompte de jours pour l'Élève.
+export function libelleCarteLigne(c, dire, saison = c.saisonVue ?? 1) {
+  const saisons = saison > 1 ? ` Saison ${saison} sur 4.` : '';
+  const aDecouvrir = c.saisonADecouvrir ? ' Nouveau : une Saison à découvrir.' : '';
+  return `Carte de la ligne « ${c.titre} », ${c.categorie} : Leçon acquise ${dire(c.jourAcquisition)}, ${pluriel(c.objectifs, 'Objectif')} Retenu${c.objectifs > 1 ? 's' : ''}.${saisons}${aDecouvrir}`;
 }
 
 // Le dos : ce que la carte salue, sans chiffre ni pourcentage.

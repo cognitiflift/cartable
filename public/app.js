@@ -6,11 +6,12 @@ import { nomEtPalier, morceauxRecompensesLecon } from '/recompenses-texte.js';
 import { rangerCollection, rangDeCarte, crans, aFeuilleHolo, libelleCarteBadge, libelleADecouvrir, dosCarteBadge } from '/carte-badge-texte.js';
 import { artDeBadge } from '/carte-badge-art.js';
 import { esquisseCarte } from '/carte-attente-art.js';
+import { saisonMontree, ajoutsDeSaison, particulesDeLumiere, urlMotifGrave, ASTRE, TEXTES_SAISONS } from '/carte-saisons.js';
 import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, cleCarte, emplacementCarte, cartesDuGain, ATTENTE, TEXTES_CEREMONIE } from '/nouvelles-cartes.js';
 import { jouerCarillon } from '/carillon.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
-import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee } from '/carte-parent-texte.js';
+import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee, notesSaisons } from '/carte-parent-texte.js';
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond } from '/carte-ligne-texte.js';
 import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
 import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
@@ -423,7 +424,7 @@ function cartesParent(lignes, contexte) {
       ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) galeriesOuvertes.add(cle); else galeriesOuvertes.delete(cle); } },
     h('summary', {}, titreVersions(c)),
     h('ul', { className: 'versions-carte' }, c.versions.map((v) => h('li', { className: v.active ? 'active' : '' },
-      carteLigne({ ...c, calques: v.calques }, { mode: 'retourner' }),
+      carteLigne({ ...c, calques: v.calques, ajout: v.ajout }, { mode: 'retourner', saison: c.saison }),
       h('strong', {}, libelleVersion(v)),
       noteStyleVersion(v) && h('span', { className: 'doux version-style' }, noteStyleVersion(v)),
       v.active ? h('span', { className: 'doux' }, 'Active') : choisir(c, v))),
@@ -436,10 +437,11 @@ function cartesParent(lignes, contexte) {
       const active = c.versions.find((v) => v.active);
       const note = noteCarte(c);
       return h('li', { className: 'carte-parent' },
-        active ? carteLigne({ ...c, calques: active.calques }, { mode: 'retourner' }) : h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }),
+        active ? carteLigne({ ...c, calques: active.calques, ajout: active.ajout }, { mode: 'retourner', saison: c.saison }) : h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }),
         h('strong', { className: 'carte-parent-titre' }, c.titre),
         h('p', { className: 'carte-parent-reperes' }, reperesCarte(c).join(' · ')),
         note && h('p', { className: 'doux carte-parent-note' }, note),
+        notesSaisons(c, jourEnMots) && h('p', { className: 'doux carte-parent-saisons' }, notesSaisons(c, jourEnMots)),
         notesRegeneration(c).map((t) => h('p', { className: regenerationAbandonnee(c) && t.includes('abandonnée') ? 'erreur carte-parent-note' : 'doux carte-parent-note', role: regenerationAbandonnee(c) && t.includes('abandonnée') ? 'alert' : null }, t)),
         regenerer(c),
         c.versions.length > 0 && galerie(c));
@@ -1143,7 +1145,7 @@ function emplacementCarteLecon(l, { cartesLigne, son, slug, retourner }) {
     if (e.etat === 'a-decouvrir') return zone.replaceChildren(carteLeconADecouvrir());
     const carte = { type: 'ligne', id: l.id };
     zone.dataset.cle = cleCarte(carte);
-    if (e.etat === 'rangee') return zone.replaceChildren(carteLigne(e.carte));
+    if (e.etat === 'rangee') return zone.replaceChildren(carteLigne(e.carte, { surOuvrir: (el) => ceremonieSaison(el, e.carte, { slug, retourner: () => { retourner({ type: 'saison', id: l.id, saison: e.carte.saisonADecouvrir, cle: `saison/${l.id}/${e.carte.saisonADecouvrir}` }); dessiner(); } }) }));
     const c = { ...carte, cle: cleCarte(carte), medaillon: e.medaillon, ligne: e.carte, libelle: e.libelle };
     const dos = carteFaceCachee(c, () => ceremonie(c, { son, slug, retourner: (x) => { retourner(x); dessiner(); } }));
     zone.replaceChildren(dos);
@@ -1370,6 +1372,11 @@ function ligneBadge(b, estNouveau) {
 // (la carte n'est plus à retourner, la carte de ligne l'est) sans nouvel appel.
 function carteRetournee(donnees, c) {
   donnees.aRetourner = (donnees.aRetourner ?? []).filter((x) => cleCarte(x) !== c.cle);
+  if (c.type === 'saison') { // la Saison est vue : la carte la montre, et la suivante à découvrir, s'il y en a une, attend
+    const l = donnees.cartesLigne?.find((x) => x.lecon === c.id);
+    if (l) Object.assign(l, { saisonVue: Math.max(l.saisonVue ?? 1, c.saison), saisonADecouvrir: donnees.aRetourner.filter((x) => x.type === 'saison' && x.id === c.id).map((x) => x.saison).sort((x, y) => x - y)[0] ?? null });
+    return;
+  }
   const l = c.type === 'ligne' && donnees.cartesLigne?.find((x) => x.lecon === c.id);
   if (l) Object.assign(l, { retourne: new Date().toISOString(), ...(c.ligne?.calques && { calques: c.ligne.calques, etat: c.ligne.etat, prete: c.ligne.prete }) }); // carte composée pendant l'attente (#197)
 }
@@ -1390,7 +1397,7 @@ async function ecranBadges(profil) {
     collection.replaceChildren(...garder([
       h('h3', {}, 'Ma collection'),
       attente.length > 0 && nouvellesCartesGroupe(attente, { son: donnees.son === true, slug: profil.slug, retourner: (c) => { carteRetournee(donnees, c); afficherCollection(); } }),
-      monReseau(cartesLigneRangees(cartesLigne)),
+      monReseau(cartesLigneRangees(cartesLigne), { slug: profil.slug, retourner: (c) => { carteRetournee(donnees, c); afficherCollection(); } }),
       h('h4', {}, 'Mes badges'),
       obtenues.length
         ? h('ul', { className: 'cartes-reseau cartes-badges', ariaLabel: 'Mes badges' }, obtenues.map((b) => h('li', {}, carteBadge(b, estNouveau(b, b.palier)))))
@@ -1431,7 +1438,7 @@ function nouvellesCartesGroupe(cartes, { son, slug, retourner }) {
 // impossible : rien n'est dessiné, le Retour reste tel quel (la carte attend dans Mes badges ou l'encart de la Leçon).
 function cartesDuGainEcran(profil, gain) {
   const zone = h('div', { className: 'cartes-gain', hidden: true });
-  if (!gain.paliers?.length && !gain.lignes?.length) return zone;
+  if (!gain.paliers?.length && !gain.lignes?.length && !gain.saisons?.length) return zone;
   api(`eleves/${profil.slug}/badges`).then((donnees) => {
     retenirCalquesBadge(donnees);
     donnees.aRetourner ??= [];
@@ -1441,7 +1448,7 @@ function cartesDuGainEcran(profil, gain) {
       zone.hidden = cartes.length === 0;
       zone.replaceChildren(...(cartes.length ? [h('p', { className: 'cg-mot' }, TEXTES_CEREMONIE.propose(cartes.length)),
         h('ul', { className: 'cartes-attente', ariaLabel: TEXTES_CEREMONIE.titreGroupe }, cartes.map((c) => {
-          const li = h('li', {}, carteFaceCachee(c, () => ceremonie(c, { son: donnees.son === true, slug: profil.slug, retourner })));
+          const li = h('li', {}, carteFaceCachee(c, (e) => (c.type === 'saison' ? ceremonieSaison(e.currentTarget, c.ligne, { slug: profil.slug, saison: c.saison, retourner: () => retourner(c) }) : ceremonie(c, { son: donnees.son === true, slug: profil.slug, retourner }))));
           li.dataset.cle = c.cle; // retrouver la carte quand la cérémonie se ferme
           return li;
         }))] : []));
@@ -1452,7 +1459,7 @@ function cartesDuGainEcran(profil, gain) {
 }
 
 function carteFaceCachee(c, ouvrir) {
-  return h('button', { type: 'button', className: `carte-ligne-carte carte-cachee ${c.type === 'ligne' ? 'ligne' : c.badge.surprise ? 'palier-unique' : 'palier-neutre'}`, ariaLabel: c.libelle, onclick: ouvrir },
+  return h('button', { type: 'button', className: `carte-ligne-carte carte-cachee ${c.type === 'ligne' || c.type === 'saison' ? 'ligne' : c.badge.surprise ? 'palier-unique' : 'palier-neutre'}`, ariaLabel: c.libelle, onclick: ouvrir },
     h('span', { className: 'cl-cachee-face' },
       h('span', { className: 'cl-medaillon', ariaHidden: 'true' }, c.medaillon),
       h('span', { className: 'nouveau', ariaHidden: 'true' }, 'Nouveau')));
@@ -1691,7 +1698,7 @@ function inclinerEnGrand(el) {
 // Le dialogue de la carte en grand (#304) : la carte à sa taille, « Retourner » et « Fermer ». `fabrique()` dessine la carte
 // en mode `grande`. Échap ferme aussi ; le focus revient à la petite carte (ou, si l'écran a été redessiné, à la carte du même
 // emplacement). `ouvreur` : la petite carte touchée.
-function ouvrirEnGrand(ouvreur, fabrique, nom) {
+function ouvrirEnGrand(ouvreur, fabrique, nom, { apres } = {}) {
   const attenteGyro = demanderGyro(); // le toucher qui ouvre est le premier geste
   const cle = ouvreur.closest('[data-cle]')?.dataset.cle;
   const carte = fabrique();
@@ -1712,6 +1719,7 @@ function ouvrirEnGrand(ouvreur, fabrique, nom) {
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('close', () => {
     dlg.remove();
+    apres?.(); // la cérémonie d'une Saison redessine ce que son retournement change
     const cible = ouvreur.isConnected ? ouvreur : cle && document.querySelector(`[data-cle="${CSS.escape(cle)}"] .carte-ligne-carte`);
     if (cible) cible.focus();
   });
@@ -1747,41 +1755,79 @@ function animerCarte(el, { mode = 'ouvrir', ouvrir } = {}) {
 }
 
 const CRANS_MAX = 8; // la pastille d'une carte de ligne (#232) ; DESIGN.md « Les stations »
-function carteLigne(c, { mode = 'ouvrir' } = {}) {
+// Les couches des Saisons de carte (#306), posées sur le diorama : l'ajout (ou les particules) sous le héros, dans le cadre ;
+// la feuille gravée, le liseré et l'astre devant, enfants de `.cl-avant`. `pousse` : la Saison dont les ajouts poussent sous
+// les yeux de l'Élève (cérémonie) ; les autres sont déjà là. Rien de tout cela n'est dans le dessin du calque.
+function couchesDeSaison(c, saison, pousse) {
+  const classe = (a, base) => `${base}${a.saison === pousse ? ' pousse' : ''}`;
+  const sous = [], devant = [];
+  for (const a of ajoutsDeSaison(c, saison)) {
+    if (a.type === 'ajout') { const el = h('div', { className: classe(a, 'cl-calque cl-fond cl-ajout'), ariaHidden: 'true', innerHTML: c.ajout }); el.style.cssText = '--k:-3; --e:1'; sous.push(el); }
+    else if (a.type === 'particules') sous.push(h('div', { className: classe(a, 'cl-poussiere'), ariaHidden: 'true' }, particulesDeLumiere(c.lecon ?? c.titre).map((p) => h('i', { style: `left:${p.gauche}%; bottom:${p.bas}%; width:${p.taille}rem; height:${p.taille}rem; animation-delay:${p.delai}s; --o:${p.opacite}` }))));
+    else if (a.type === 'grave') { const el = h('div', { className: classe(a, 'cl-grave'), ariaHidden: 'true' }); el.style.setProperty('--motif', urlMotifGrave(c.objectifs)); devant.push(el); }
+    else if (a.type === 'lisere') devant.push(h('div', { className: classe(a, 'cl-lisere'), ariaHidden: 'true' }));
+    else devant.push(h('div', { className: classe(a, 'cl-astre'), ariaHidden: 'true', innerHTML: ASTRE }));
+  }
+  return { sous, devant };
+}
+
+// `saison` : la Saison montrée (par défaut, la dernière dont l'Élève a vu la cérémonie) ; `pousse` : voir couchesDeSaison ;
+// `surOuvrir` : remplace l'ouverture en grand (la cérémonie d'une Saison à découvrir). Une Saison à découvrir porte « Nouveau ».
+function carteLigne(c, { mode = 'ouvrir', saison, pousse, surOuvrir } = {}) {
   const cle = cleCategorieCarte(c.categorie), calques = calquesDeCarte(c), dos = dosCarteLigne(c, jourEnMots);
+  const montree = saisonMontree(c, saison), couches = couchesDeSaison(c, montree, pousse);
+  const nouveau = !!c.saisonADecouvrir && mode !== 'grande';
   // Une station par Objectif (tous Retenus), en petits crans comme ceux d'une carte de Badge, puis le ✓ de l'Acquisition.
   const nCrans = Math.min(objectifsDeCarte(c.objectifs).length, CRANS_MAX); // au-delà, la pastille ne grossit plus : le texte alternatif dit le compte exact
   const crans = Array.from({ length: nCrans }, (_, i) => h('i', { style: `--i:${i}` }));
   const calque = (classe, svg) => h('div', { className: `cl-calque ${classe}`, ariaHidden: 'true', innerHTML: svg });
   const { fond, heros } = diorama(calques, calque);
   const grande = mode === 'grande';
-  const el = h(grande ? 'div' : 'button', { ...(grande ? { role: 'group' } : { type: 'button', ariaPressed: 'false' }), className: `carte-ligne-carte ${cle}${grande ? ' grande' : ''}`, ariaLabel: libelleCarteLigne(c, jourEnMots),
+  const el = h(grande ? 'div' : 'button', { ...(grande ? { role: 'group' } : { type: 'button', ariaPressed: 'false' }), className: `carte-ligne-carte ${cle}${grande ? ' grande' : ''}${montree > 1 ? ` saison-${montree}` : ''}`, ariaLabel: libelleCarteLigne(c, jourEnMots, montree),
     style: `--ligne: var(--ligne-${cle})` },
   h('div', { className: 'cl-sol', ariaHidden: 'true' }),
   h('div', { className: 'cl-incl' },
     h('div', { className: 'cl-face cl-avant' },
-      // Le fond dans le cadre (chaque calque à sa profondeur), le héros devant, puis le titre et la pastille, plus en avant encore.
-      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, fond),
+      // Le fond dans le cadre (chaque calque à sa profondeur), l'ajout de la Saison 2 sous le héros, le héros devant, puis la
+      // feuille gravée, le titre et la pastille, plus en avant encore ; le liseré et l'astre de la Saison 4 par-dessus.
+      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, fond, couches.sous),
       h('div', { className: 'cl-bord', ariaHidden: 'true' }),
       heros,
+      couches.devant.filter((e) => e.classList.contains('cl-grave')),
       h('div', { className: 'cl-texte', ariaHidden: 'true' }, h('span', { className: 'cl-titre' }, c.titre),
         h('span', { className: 'cl-bas' }, h('span', { className: 'cl-etiquette' }, c.categorie),
-          h('span', { className: 'cl-crans cl-stations', style: `--nc:${nCrans}` }, crans, h('b', { className: 'cl-acquis' }, '✓')))),
-      h('div', { className: 'cl-reflet', ariaHidden: 'true' })),
+          h('span', { className: 'cl-crans cl-stations', style: `--nc:${nCrans}` }, crans, h('b', { className: 'cl-acquis' }, '✓'),
+            // Les Saisons gagnées, en petits crans dorés à côté du ✓ (le nombre, jamais une date).
+            montree > 1 && h('span', { className: 'cl-saisons' }, Array.from({ length: montree - 1 }, () => h('em', {})))))),
+      couches.devant.filter((e) => !e.classList.contains('cl-grave')),
+      h('div', { className: 'cl-reflet', ariaHidden: 'true' }),
+      nouveau && h('span', { className: 'nouveau', ariaHidden: 'true' }, TEXTES_SAISONS.nouveau)),
     h('div', { className: 'cl-face cl-dos', ariaHidden: 'true' },
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue), h('small', {}, dos.date))));
-  animerCarte(el, { mode, ouvrir: () => ouvrirEnGrand(el, () => carteLigne(c, { mode: 'grande' }), c.titre) });
+  animerCarte(el, { mode, ouvrir: nouveau && surOuvrir ? () => surOuvrir(el) : () => ouvrirEnGrand(el, () => carteLigne(c, { mode: 'grande', saison: montree }), c.titre) });
   return el;
+}
+
+// La cérémonie d'une Saison (#306) : une courte ouverture de la carte en grand, sans retournement ni attente, où les ajouts de
+// la Saison poussent sous les yeux de l'Élève (sous mouvement réduit, la carte apparaît d'emblée avec ses ajouts). Le moment
+// où il l'a vue est enregistré une fois pour toutes (le serveur ne le pose qu'une fois) ; fermer redessine la carte, qui
+// montre la Saison et plus de « Nouveau » (ou la Saison suivante, s'il y en a une). `saison` : celle à découvrir.
+function ceremonieSaison(ouvreur, c, { slug, retourner, saison = c.saisonADecouvrir }) {
+  if (!saison) return;
+  const enregistre = api(`eleves/${slug}/cartes/retournement`, { method: 'POST', body: { type: 'saison', id: c.lecon, saison } }).then(() => true, () => false);
+  ouvrirEnGrand(ouvreur, () => carteLigne(c, { mode: 'grande', saison, pousse: saison }), TEXTES_SAISONS.dialogue(c.titre, saison), { apres: () => enregistre.then((ok) => ok && retourner()) });
 }
 
 // « Mon réseau » : les cartes de ligne retournées, de la plus récente à la plus ancienne (le serveur les range ainsi).
 // Une carte prête mais pas encore retournée attend dans « Nouvelles cartes ». Vide : une phrase, sans pression.
-function monReseau(cartesLigne) {
+// `saisons` : { slug, retourner } pour la cérémonie d'une Saison à découvrir (« Nouveau » sur la carte, #306) ; `retourner(c)` met
+// les données à jour et redessine.
+function monReseau(cartesLigne, saisons) {
   const visibles = cartesLigne.filter((c) => c.retourne);
   return [
     h('h4', { className: 'cl-groupe' }, 'Mon réseau'),
     visibles.length
-      ? h('ul', { className: 'cartes-reseau', ariaLabel: 'Mon réseau' }, visibles.map((c) => { const li = h('li', {}, carteLigne(c)); li.dataset.cle = `ligne/${c.lecon}`; return li; }))
+      ? h('ul', { className: 'cartes-reseau', ariaLabel: 'Mon réseau' }, visibles.map((c) => { const li = h('li', {}, carteLigne(c, saisons && { surOuvrir: (el) => ceremonieSaison(el, c, { slug: saisons.slug, retourner: () => saisons.retourner({ type: 'saison', id: c.lecon, saison: c.saisonADecouvrir, cle: `saison/${c.lecon}/${c.saisonADecouvrir}` }) }) })); li.dataset.cle = `ligne/${c.lecon}`; return li; }))
       : h('p', { className: 'doux' }, 'Chaque Leçon Acquise ajoutera ici sa carte.')];
 }
 
@@ -1939,7 +1985,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
     recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
-      ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne }) : null,
+      ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne, saisons: recompenses.nouvellesSaisons }) : null,
   ].filter(Boolean);
   const fin = (suite, recompenses, l = null) => point ? [
     ...annonces(recompenses),
@@ -2440,7 +2486,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   const zonesCartes = new WeakMap();
   const cartesDuRetour = (retour) => {
     if (!retour.nouveauxBadges?.length && !retour.nouvellesCartesLigne?.length) return null;
-    if (!zonesCartes.has(retour)) zonesCartes.set(retour, cartesDuGainEcran(profil, { paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne }));
+    if (!zonesCartes.has(retour)) zonesCartes.set(retour, cartesDuGainEcran(profil, { paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne, saisons: retour.nouvellesSaisons }));
     return zonesCartes.get(retour);
   };
   const afficher = () => {

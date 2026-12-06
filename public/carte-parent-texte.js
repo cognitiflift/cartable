@@ -22,6 +22,14 @@ export function noteCarte(c) {
   return null;
 }
 
+// Les Saisons de la carte (#306), pour le parent seulement : le nombre gagné et la date à partir de laquelle la prochaine est
+// possible (l'Élève ne voit jamais de date ni de décompte). `dire(jour)` met le jour en mots. null sans Saisons dans la ligne.
+export function notesSaisons(c, dire) {
+  if (!Number.isInteger(c.saison)) return null;
+  const gagnees = `Saisons gagnées : ${c.saison} sur 4.`;
+  return c.prochaineSaisonLe ? `${gagnees} La prochaine est possible dès ${dire(c.prochaineSaisonLe)}, si la Leçon est encore Acquise et réussie en révision.` : `${gagnees} Toutes les Saisons sont gagnées.`;
+}
+
 export const titreVersions = (c) => `Versions (${c.versions.length})`;
 export const libelleVersion = (v) => `Version ${v.numero}`;
 

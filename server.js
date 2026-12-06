@@ -26,6 +26,7 @@ import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, repar
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal, jourDe } from './lib/jour.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations } from './lib/preparation.js';
+import { fusionnerSaisons } from './lib/saisons.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
@@ -1062,9 +1063,9 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   return occuper(slug, id, async () => {
     const { mode, defiEnCours, reviserEnCours, terminee, scores, scoresCommentes, cadrage, bilan } = await store.lireLecon(slug, id);
     const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // annoncé dans ce Retour seulement (#243)
-    const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+    const { nouveauxBadges, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
     // `nouvellesCartesLigne` (#197) : de quoi proposer la carte de ligne gagnée, face cachée, sur l'écran du Retour.
-    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(objectifAtteint && { objectifDuJour: true }) };
+    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }), ...(objectifAtteint && { objectifDuJour: true }) };
     if (pretest === true) {
       // Pré-test refait en cours de Leçon (après un vrai score) : toujours hors score, mais sans « Commencer », et le
       // Défi en cours continue.
@@ -1117,13 +1118,17 @@ async function recalculerBadges(slug, maintenant) {
   });
   // Cartes de ligne (#183) : au même endroit, une Leçon devenue Acquise enregistre sa carte « à composer ».
   let nouvellesLignes = [];
+  let nouvellesSaisons = [];
   const cartes = await store.modifierCartes(slug, (avant) => {
     const fusion = fusionnerCartes(avant, { lecons, badges: fichier, maintenant });
     nouvellesLignes = fusion.nouvelles;
-    return [fusion.fichier, fusion.fichier];
+    // Saisons de carte (#306) : au même endroit, une Leçon qui tient dans le temps fait grandir sa carte.
+    const saisons = fusionnerSaisons(fusion.fichier, { lecons, maintenant });
+    nouvellesSaisons = saisons.nouvelles;
+    return [saisons.fichier, saisons.fichier];
   });
   if (prochaineAComposer(cartes)) composerCartes(slug); // en arrière-plan : la réponse n'attend pas la composition
-  return { nouveaux, nouvellesLignes, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements, objectif };
+  return { nouveaux, nouvellesLignes, nouvellesSaisons, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements, objectif };
 }
 
 // Règle de l'Objectif du jour du Profil (#243) : en activité, ou en minutes de temps actif.
@@ -1177,10 +1182,11 @@ async function fixerLivraison(slug, maintenant) {
 // Après chaque quiz et chaque fin de Révision du jour : les nouveaux Paliers, nommés pour leur annonce (lib/retour.js),
 // `nouveauxBadges` [{ id, nom, palier, jour }], et les Leçons dont la carte de ligne vient d'être gagnée (#197).
 async function annoncerBadges(slug, maintenant) {
-  const { nouveaux, nouvellesLignes, calcul } = await recalculerBadges(slug, maintenant);
+  const { nouveaux, nouvellesLignes, nouvellesSaisons, calcul } = await recalculerBadges(slug, maintenant);
   return {
     nouveauxBadges: nouveaux.map(({ id, palier, jour }) => ({ id, nom: calcul.find((b) => b.id === id).nom, palier, jour })),
     nouvellesCartesLigne: nouvellesLignes,
+    nouvellesSaisons,
   };
 }
 
@@ -1220,7 +1226,7 @@ async function nouvelleDepuisProposition(slug, titre, brut, maintenant) {
 // Récompenses d'une réponse en révision, Révision du jour ou Révision de Leçon : une Étoile toutes les 5 bonnes réponses
 // (événement `cinq-bonnes`), et l'Étoile de l'Objectif du jour s'il vient d'être atteint (une par jour, comme à la fin
 // d'une page ou d'une série). Renvoie null sans nouveauté : { etoileBonnes?, objectifDuJour?, paliers?, annonce?,
-// nouvellesCartesLigne? }.
+// nouvellesCartesLigne?, nouvellesSaisons? }.
 async function recompensesDeReponseDeRevision(slug, maintenant, juste) {
   let etoileBonnes = false;
   if (juste === true) {
@@ -1233,10 +1239,10 @@ async function recompensesDeReponseDeRevision(slug, maintenant, juste) {
   }
   const objectifDuJour = await noterObjectifDuJour(slug, maintenant);
   if (!etoileBonnes && !objectifDuJour) return null;
-  const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+  const { nouveauxBadges, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
   const paliers = nouveauxBadges.map(({ id, palier, jour }) => ({ id, palier, jour }));
   const annonce = phraseBadges(nouveauxBadges);
-  return { ...(etoileBonnes && { etoileBonnes }), ...(objectifDuJour && { objectifDuJour }), ...(paliers.length && { paliers }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) };
+  return { ...(etoileBonnes && { etoileBonnes }), ...(objectifDuJour && { objectifDuJour }), ...(paliers.length && { paliers }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }) };
 }
 
 // Révision du jour menée jusqu'au bout (#94) : enregistre l'événement daté et renvoie les récompenses nouvelles
@@ -1253,11 +1259,11 @@ async function terminerRevisionDuJour(slug, maintenant, nbQuestions) {
   const evenement = { type: 'revision-terminee', date: new Date(maintenant).toISOString(), ...(Number.isInteger(nbQuestions) && nbQuestions > 0 && { questions: nbQuestions }) };
   await store.enregistrerEvenement(slug, evenement);
   const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // son Étoile s'ajoute à celle de la Révision (#243)
-  const { nouveauxBadges: nouveaux, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+  const { nouveauxBadges: nouveaux, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
   const paliers = nouveaux.map(({ id, palier, jour }) => ({ id, palier, jour }));
   // Annonce des nouveaux Paliers sur l'écran de fin (#98), par la même phrase préparée que le Retour de quiz.
   const annonce = phraseBadges(nouveaux);
-  return { recompenses: { etoile, paliers, ...(objectifAtteint && { objectifDuJour: true }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
+  return { recompenses: { etoile, paliers, ...(objectifAtteint && { objectifDuJour: true }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
 }
 
 async function api(req, res, segments) {
@@ -1585,12 +1591,12 @@ async function api(req, res, segments) {
       return json(res, 200, { ...vueMesBadges(fichier, calcul), ...vueCartes(cartes), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
     }
   } else if (r2 === 'cartes' && id === 'retournement' && !r3) {
-    // Retournement d'une carte (#183) : { type: 'ligne', id } ou { type: 'palier', id, palier } ; idempotent.
+    // Retournement d'une carte (#183) : { type: 'ligne', id }, { type: 'palier', id, palier } ou { type: 'saison', id, saison } (#306) ; idempotent.
     if (m === 'POST') {
-      const { type, id: carte, palier } = await lireCorps(req);
+      const { type, id: carte, palier, saison } = await lireCorps(req);
       const { statut } = await store.modifierCartes(slug, (avant) => {
         if (!avant) return [avant, { statut: 'introuvable' }];
-        const r = retournerCarte(avant, { type, id: carte, palier }, maintenant);
+        const r = retournerCarte(avant, { type, id: carte, palier, saison }, maintenant);
         return [r.fichier, r];
       });
       if (statut === 'introuvable') throw new HttpError(404, 'Carte introuvable');

@@ -3780,7 +3780,7 @@ test('Cartes de ligne : une Leçon qui devient Acquise après la livraison donne
   assert.equal(vue.cartesLigne.length, 1);
   assert.deepEqual({ ...vue.cartesLigne[0] }, {
     lecon: lecon.id, titre: 'Les volcans', categorie: vue.cartesLigne[0].categorie, objectifs: 3, jourAcquisition: '2026-10-03',
-    etat: 'a-composer', essais: 0, calques: null, prete: null, retourne: null,
+    etat: 'a-composer', essais: 0, calques: null, prete: null, retourne: null, saison: 1, saisonVue: 1, saisonADecouvrir: null,
   });
   assert.deepEqual(vue.aRetourner.filter((c) => c.type === 'ligne'), []); // pas prête : pas de carte de ligne à retourner
   // La Leçon redescend, puis est supprimée : la carte reste, une seule.
@@ -5363,4 +5363,31 @@ test('Vue parent : ajuster les Étoiles d\'un Élève change son solde, garde un
     { date: LENDEMAIN, delta: 200, commentaire: 'Bonne action' },
   ]);
   assert.equal((await appel(url, 'GET', undefined, le(LENDEMAIN))).status, 405);
+});
+
+// Saisons de carte (#306) : le calcul tourne à la lecture de Mes badges, la Saison à découvrir se retourne une seule fois.
+test('Saisons de carte : gagnée avec une réponse juste de Révision après 30 jours, à découvrir, retournée une fois', async () => {
+  const { slug, lecon } = await leconAcquise('Cartes-Saison', ['2026-10-01T10:00:00.000Z', '2026-10-02T10:00:00.000Z']);
+  const calques = ['<svg viewBox="0 0 10 10"></svg>', '<svg viewBox="0 0 10 10"></svg>', '<svg viewBox="0 0 10 10"></svg>'];
+  const carte = { lecon: lecon.id, titre: 'Les volcans', categorie: 'Sciences', objectifs: 3, jourAcquisition: '2026-10-02', etat: 'prete', essais: 1, calques, prete: '2026-10-02T11:00:00.000Z', retourne: '2026-10-03T10:00:00.000Z' };
+  await fs.writeFile(path.join(eleves, slug, 'cartes.json'), JSON.stringify({ version: 1, livraison: '2026-09-30T10:00:00.000Z', son: false, ecartees: [], cartes: { [lecon.id]: carte }, paliers: {} }));
+  const avant = (await cartesDe(slug, '2026-11-05T10:00:00.000Z')).cartesLigne[0];
+  assert.deepEqual([avant.saison, avant.saisonADecouvrir], [1, null]);
+  const questionsFile = path.join(eleves, slug, 'lecons', lecon.id, 'questions.json');
+  const questions = JSON.parse(await fs.readFile(questionsFile, 'utf8'));
+  const [premiere] = Object.values(questions);
+  premiere.journal.push({ date: '2026-11-05T12:00:00.000Z', juste: true, origine: 'revision' });
+  await fs.writeFile(questionsFile, JSON.stringify(questions));
+  const vue = await cartesDe(slug, '2026-11-05T13:00:00.000Z');
+  assert.deepEqual([vue.cartesLigne[0].saison, vue.cartesLigne[0].saisonVue, vue.cartesLigne[0].saisonADecouvrir], [2, 1, 2]);
+  assert.deepEqual(vue.aRetourner.filter((c) => c.type === 'saison'), [{ type: 'saison', id: lecon.id, saison: 2 }]);
+  assert.equal(JSON.stringify(vue.cartesLigne[0]).includes('2026-11-05'), false); // jamais de date pour l'Élève
+  const retourner = (corps, date) => appel(`/api/eleves/${slug}/cartes/retournement`, 'POST', corps, le(date));
+  assert.equal((await retourner({ type: 'saison', id: lecon.id, saison: 2 }, '2026-11-06T09:00:00.000Z')).status, 200);
+  assert.equal((await retourner({ type: 'saison', id: lecon.id, saison: 2 }, '2026-11-07T09:00:00.000Z')).status, 200); // idempotent
+  assert.equal((await retourner({ type: 'saison', id: lecon.id, saison: 3 }, '2026-11-07T09:00:00.000Z')).status, 404);
+  const fichier = JSON.parse(await fs.readFile(path.join(eleves, slug, 'cartes.json'), 'utf8'));
+  assert.deepEqual(fichier.cartes[lecon.id].saisons, [{ saison: 2, jour: '2026-11-05', vue: '2026-11-06T09:00:00.000Z' }]);
+  const apres = await cartesDe(slug, '2026-11-08T10:00:00.000Z');
+  assert.deepEqual([apres.aRetourner.filter((c) => c.type === 'saison'), apres.cartesLigne[0].saisonADecouvrir, apres.cartesLigne[0].saisonVue], [[], null, 2]);
 });

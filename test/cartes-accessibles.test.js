@@ -76,7 +76,8 @@ test('Mouvement : sous prefers-reduced-motion, ni animation, ni transition, ni i
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \* \{ transition:none !important; animation:none !important; \} \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.cer-eclats \{ display:none; \}/);
   assert.match(app, /const pointeur = \(e\) => \{[^]*?if \(moinsDeMouvement\(\)\) return;/, 'pas d\'inclinaison');
-  assert.match(bloc(app, 'function ceremonie('), /moinsDeMouvement\(\) \? 0 : DUREE_CEREMONIE/, 'le nom et le bouton d\'ajout apparaissent d\'emblée');
+  assert.match(bloc(app, 'function ceremonie('), /direct \|\|= moinsDeMouvement\(\)/, 'sous mouvement réduit, le retournement est direct');
+  assert.match(bloc(app, 'function ceremonie('), /direct \? 0 : DUREE_CEREMONIE/, 'le nom et le bouton d\'ajout apparaissent d\'emblée');
 });
 
 test('Mouvement : aucun éclair rapide (WCAG 2.3.1) : la lueur d\'éclair ne tombe jamais sous la moitié de son éclat', () => {

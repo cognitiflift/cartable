@@ -13,16 +13,21 @@ export function notesCarillon(rang) {
   return GAMME.slice(0, r === 4 ? 5 : r).map((demiTons, i) => ({ debut: +(i * PAS).toFixed(3), demiTons }));
 }
 
+// Coup d'envoi d'une carte de ligne (#305) : une note par station, qui monte dans la gamme (au-delà de cinq stations, elle
+// repart une octave plus haut), puis un accord au terminus.
+export const demiTonsStation = (i) => GAMME[i % GAMME.length] + 12 * Math.floor(i / GAMME.length);
+export const demiTonsAccord = () => [0, 4, 7, 12];
+
 let audio = null;
-// Joue le carillon du rang donné ; ne fait rien si le son est éteint ou indisponible.
-export function jouerCarillon(rang, { actif }) {
+// Joue des notes [{ debut (s), demiTons }] ; ne fait rien si le son est éteint ou indisponible.
+function jouer(notes, actif) {
   if (!actif) return;
   try {
     audio ??= new AudioContext();
     const t = audio.currentTime + 0.02, sortie = audio.createGain();
     sortie.gain.value = 0.12;
     sortie.connect(audio.destination);
-    for (const { debut, demiTons } of notesCarillon(rang)) {
+    for (const { debut, demiTons } of notes) {
       const f = 261.63 * 2 ** (demiTons / 12);
       for (const [mult, volume] of [[1, 0.6], [2.01, 0.18]]) {
         const o = audio.createOscillator(), e = audio.createGain(), d = t + debut;
@@ -37,3 +42,8 @@ export function jouerCarillon(rang, { actif }) {
     }
   } catch { /* pas de son : tant pis */ }
 }
+
+// Joue le carillon du rang donné ; ne fait rien si le son est éteint ou indisponible.
+export const jouerCarillon = (rang, { actif }) => jouer(notesCarillon(rang), actif);
+export const jouerNote = (i, { actif }) => jouer([{ debut: 0, demiTons: demiTonsStation(i) }], actif);
+export const jouerAccord = ({ actif }) => jouer(demiTonsAccord().map((demiTons) => ({ debut: 0, demiTons })), actif);

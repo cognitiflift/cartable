@@ -33,7 +33,7 @@ Facultatif. Une spec, un ticket ou une ADR n'a pas besoin de citer un cadre scie
 - Jetons uniquement : couleurs par `var(--…)` des `:root` clair et sombre de `public/style.css`, polices par `var(--police)` ou `var(--police-titre)`. Une nouvelle couleur se crée en jeton, dans DESIGN.md et dans les deux `:root`.
 - Reprendre les composants de DESIGN.md : la ligne, les stations, les cartouches, les tampons de jour, les cartes et les boutons.
 - `station`, `ligneLecon`, `carteLecon` et `ligneBadge` (`public/app.js`) sont les seules façons de dessiner une ligne ou ses stations.
-- Exception : les dessins de calque d'une carte (`gare` et `tampon` de `public/carte-badge-art.js`, scène de `lib/carte-generique.js`) sont du décor, pas des lignes de l'appli : ils peuvent dessiner leurs propres stations, en jetons uniquement.
+- Exception : les dessins de calque d'une carte (`gare` et `tampon` de `public/carte-badge-art.js`, scène de `lib/carte-generique.js`, feuille gravée de `public/carte-saisons.js`) sont du décor, pas des lignes de l'appli : ils peuvent dessiner leurs propres stations, en jetons uniquement.
 - `test/style.test.js` fait échouer `npm test` sur toute couleur ou police hors des jetons, et sur tout désaccord entre DESIGN.md et les jetons. Ses exceptions listent les écarts hérités : on en retire, on n'en ajoute pas.
 
 ### Skill impeccable

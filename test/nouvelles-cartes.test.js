@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reglerSon } from '../lib/cartes.js';
-import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, emplacementCarte, cartesDuGain } from '../public/nouvelles-cartes.js';
+import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, emplacementCarte, cartesDuGain, aUnGain } from '../public/nouvelles-cartes.js';
 import { notesCarillon } from '../public/carillon.js';
 
 const PAL = ['bronze', 'argent', 'or', 'diamant'];
@@ -100,4 +100,12 @@ test('cartesDuGain : les cartes gagnées par ce quiz, face cachée, tant qu\'ell
   assert.doesNotMatch(gain.map((c) => c.libelle).join(' '), /Palier/); // jamais le Palier avant le geste
   assert.equal(gain[2].ligne, attente);
   assert.deepEqual(cartesDuGain({ ...vue, paliers: [], lignes: [] }), []);
+});
+
+test('aUnGain : un palier, une carte de ligne ou une Saison seule suffit à ouvrir la zone de gain (#302)', () => {
+  assert.equal(aUnGain({ saisons: [{ id: 'l', saison: 2 }] }), true);
+  assert.equal(aUnGain({ paliers: [{ id: 'm', palier: 'or' }] }), true);
+  assert.equal(aUnGain({ lignes: ['l'] }), true);
+  assert.equal(aUnGain({ saisons: [], paliers: [], lignes: [] }), false);
+  assert.equal(aUnGain(null), false);
 });

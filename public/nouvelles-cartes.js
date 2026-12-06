@@ -89,6 +89,9 @@ export function cartesDuGain({ paliers = [], lignes = [], saisons = [], aRetourn
   return [...duPalier, ...deLigne, ...deSaison];
 }
 
+// Ce gain annonce-t-il au moins une carte (Palier, carte de ligne ou Saison, seule) ? Sinon, pas de zone à construire.
+export const aUnGain = (gain) => !!(gain && (gain.paliers?.length || gain.lignes?.length || gain.saisons?.length));
+
 // Durées de l'attente (ms), décidées au prototype #198 : un tour de boucle (esquisse en entier à `vitesse`×, fondu), le
 // quart de tour de l'esquisse qui cède la place à la carte, la relecture de l'état de la carte, le délai maximal.
 export const ATTENTE = { vitesse: 1.15, tour: 6800, fondu: 800, profil: 250, relecture: 2000, repli: 60_000 };

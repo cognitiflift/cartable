@@ -7,7 +7,7 @@ import { rangerCollection, rangDeCarte, crans, aFeuilleHolo, libelleCarteBadge, 
 import { artDeBadge } from '/carte-badge-art.js';
 import { esquisseCarte } from '/carte-attente-art.js';
 import { saisonMontree, ajoutsDeSaison, particulesDeLumiere, urlMotifGrave, ASTRE, TEXTES_SAISONS } from '/carte-saisons.js';
-import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, cleCarte, emplacementCarte, cartesDuGain, ATTENTE, TEXTES_CEREMONIE } from '/nouvelles-cartes.js';
+import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, cleCarte, emplacementCarte, cartesDuGain, aUnGain, ATTENTE, TEXTES_CEREMONIE } from '/nouvelles-cartes.js';
 import { jouerCarillon, jouerNote, jouerAccord } from '/carillon.js';
 import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
@@ -2033,7 +2033,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
       recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // en fin de série ou dès la réponse qui l'atteint (#243)
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
-    recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
+    recompenses && aUnGain({ paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne, saisons: recompenses.nouvellesSaisons })
       ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne, saisons: recompenses.nouvellesSaisons }) : null,
   ].filter(Boolean);
   const fin = (suite, recompenses, l = null) => point ? [
@@ -2534,7 +2534,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   // Les cartes gagnées par ce quiz (#197) : lues une fois par Retour, la zone survit aux redessins de l'écran.
   const zonesCartes = new WeakMap();
   const cartesDuRetour = (retour) => {
-    if (!retour.nouveauxBadges?.length && !retour.nouvellesCartesLigne?.length) return null;
+    if (!aUnGain({ paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne, saisons: retour.nouvellesSaisons })) return null;
     if (!zonesCartes.has(retour)) zonesCartes.set(retour, cartesDuGainEcran(profil, { paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne, saisons: retour.nouvellesSaisons }));
     return zonesCartes.get(retour);
   };

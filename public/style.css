@@ -763,8 +763,8 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .carte-ligne-carte.actif .cl-grave { transition:opacity .3s, background-position .08s linear; }
 .cl-grave.pousse { animation:sa-apparait 1.4s ease-out .35s backwards; }
 .cl-lisere { position:absolute; inset:0; border-radius:18px; pointer-events:none; overflow:hidden; transform:translateZ(2px); padding:.14rem; /* un filet au bord du cadre : la couleur de la Catégorie reste visible dessous */
-  -webkit-mask:linear-gradient(var(--il-encre) 0 0) content-box, linear-gradient(var(--il-encre) 0 0); -webkit-mask-composite:xor; mask:linear-gradient(var(--il-encre) 0 0) content-box exclude, linear-gradient(var(--il-encre) 0 0); }
-.cl-lisere::before { content:""; position:absolute; inset:-50%; background:conic-gradient(from 0deg, var(--il-or-fonce) 0 8%, var(--il-or-clair) 14%, var(--il-or) 22%, var(--il-or-fonce) 36% 64%, var(--il-or) 78%, var(--il-or-clair) 86%, var(--il-or-fonce) 92% 100%); }
+  -webkit-mask:linear-gradient(var(--encre-noire) 0 0) content-box, linear-gradient(var(--encre-noire) 0 0); -webkit-mask-composite:xor; mask:linear-gradient(var(--encre-noire) 0 0) content-box exclude, linear-gradient(var(--encre-noire) 0 0); }
+.cl-lisere::before { content:""; position:absolute; inset:-50%; background:conic-gradient(from 0deg, color-mix(in srgb, var(--nouveau) 55%, var(--encre-noire)) 0 8%, color-mix(in srgb, var(--nouveau) 45%, var(--sur-nuit)) 14%, var(--nouveau) 22%, color-mix(in srgb, var(--nouveau) 55%, var(--encre-noire)) 36% 64%, var(--nouveau) 78%, color-mix(in srgb, var(--nouveau) 45%, var(--sur-nuit)) 86%, color-mix(in srgb, var(--nouveau) 55%, var(--encre-noire)) 92% 100%); }
 .carte-ligne-carte.regarde .cl-lisere::before { animation:sa-court 6s linear 1; }
 .cl-lisere.pousse { animation:sa-apparait 1.2s ease-out .35s backwards; }
 .cl-astre { position:absolute; top:.9rem; left:50%; width:2.4rem; height:2.4rem; margin-left:-1.2rem; pointer-events:none; transform:translateZ(calc(var(--z) * 44px)) scale(calc(1 - var(--z) * .063)); filter:drop-shadow(0 0 .45rem var(--il-or)); }
@@ -774,7 +774,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .carte-ligne-carte.regarde .cl-astre svg { animation:sa-respire 3s ease-in-out 2; }
 .cl-astre.pousse svg { animation:sa-pousse-astre .9s cubic-bezier(.3, 1.5, .5, 1) 1.1s backwards; }
 .cl-saisons { display:inline-flex; align-items:center; gap:.2rem; margin-left:.2rem; }
-.cl-saisons em { display:block; width:.5rem; height:.5rem; background:var(--il-or); transform:rotate(45deg); box-shadow:0 0 0 .1rem var(--sur-nuit); }
+.cl-saisons em { display:block; width:.5rem; height:.5rem; background:var(--nouveau); transform:rotate(45deg); box-shadow:0 0 0 .1rem var(--sur-nuit); }
 .carte-ligne-carte .cl-avant > .nouveau { position:absolute; top:.55rem; right:.55rem; margin:0; box-shadow:0 0 0 .15rem var(--nuit); transform:translateZ(calc(var(--z) * 60px)); }
 @keyframes sa-pousse { from { opacity:0; transform:scale(.3); } }
 @keyframes sa-pousse-astre { from { opacity:0; transform:scale(.2) rotate(-40deg); } }

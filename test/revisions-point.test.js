@@ -10,11 +10,11 @@ const repondue = (q, jour) => ({ ...q, journal: [{ date: iso(jour), juste: true,
 const normale = (id) => ({ id, page: 'p.html', contenu: { enonce: id, reponses: ['a', 'b'], bonne: 0 }, journal: [{ date: iso(20), juste: true, origine: 'quiz' }], prochaineRevision: iso(24), rappel: 0.5 });
 const lecon = (id, questions, extra = {}) => ({ id, titre: id, questions, ...extra });
 
-test('les questions du Point passent avant les autres, 3 au plus, comptées dans les dues', () => {
+test('les questions du Point viennent après les questions dues, 3 au plus, comptées dans les dues', () => {
   const lecons = [lecon('a', [normale('n1'), normale('n2')]), lecon('b', ['p1', 'p2', 'p3', 'p4'].map((id) => duPoint(id, 'Français')))];
   const { dues, questions } = revisionsDuJour(lecons, { maintenant: MAINTENANT });
   assert.equal(POINT_PAR_REVISION, 3);
-  assert.deepEqual(questions.map((q) => q.id), ['p1', 'p2', 'p3', 'n1', 'n2']);
+  assert.deepEqual(questions.map((q) => q.id), ['n1', 'n2', 'p1', 'p2', 'p3']);
   assert.equal(dues, 6);
   assert.equal(questions.filter((q) => q.point).length, 3);
 });

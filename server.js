@@ -38,7 +38,8 @@ import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, v
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion } from './lib/suggestions.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
@@ -674,7 +675,7 @@ async function etatPoint(slug, maintenant) {
   if (reperage?.etat === 'en-cours' && !pointsEnCours.has(slug)) reperage = { etat: 'echec' };
   const point = pointsDe(fichier).find((p) => p.semaine === semaine);
   // Serveur redémarré pendant la préparation des questions du Point (#292) : elle reprend là où elle en était.
-  if (point?.matieres.some((m) => m.preparation === 'en-cours') && !questionsPointEnCours.has(slug)) preparerQuestionsDuPoint(slug, semaine);
+  if (point?.matieres.some((m) => m.preparation === ETAT_PREPARATION.EN_COURS) && !questionsPointEnCours.has(slug)) preparerQuestionsDuPoint(slug, semaine);
   const leconDe = (id) => lecons.find((l) => l.id === id);
   const { restantes, enPreparation } = serieDuPoint({ lecons, points: pointsDe(fichier), semaine }); // série « Mes questions de la semaine » (#295)
   return {
@@ -776,12 +777,12 @@ function preparerQuestionsDuPoint(slug, semaine) {
     for (;;) {
       const [fichier, bulletins] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
       const pointDeLaSemaine = pointsDe(fichier).find((p) => p.semaine === semaine);
-      const m = pointDeLaSemaine?.matieres.find((x) => x.preparation === 'en-cours' && x.lecon && !traitees.has(`${x.categorie}/${x.lecon}/${x.notion}`));
+      const m = pointDeLaSemaine?.matieres.find((x) => x.preparation === ETAT_PREPARATION.EN_COURS && x.lecon && !traitees.has(`${x.categorie}/${x.lecon}/${x.notion}`));
       if (!m) return;
       traitees.add(`${m.categorie}/${m.lecon}/${m.notion}`);
-      const role = (bulletins?.matieresASoutenir ?? []).includes(m.categorie) ? 'soutenir' : 'veille';
+      const role = (bulletins?.matieresASoutenir ?? []).includes(m.categorie) ? ROLE_SOUTENIR : ROLE_VEILLE;
       const prete = await questionsDeLaMatiere(slug, semaine, m, role, pointDeLaSemaine.date).catch((e) => { console.error(`Questions du Point de ${slug}/${m.categorie} : ${e.message}`); return false; });
-      await store.modifierPoint(slug, (f) => [marquerPreparation(f, semaine, m.categorie, prete ? 'prete' : 'non-testee'), null]);
+      await store.modifierPoint(slug, (f) => [marquerPreparation(f, semaine, m.categorie, prete ? ETAT_PREPARATION.PRETE : ETAT_PREPARATION.NON_TESTEE), null]);
     }
   })()
     .catch((e) => console.error(`Questions du Point de ${slug} : ${e.message}`))
@@ -793,7 +794,9 @@ function preparerQuestionsDuPoint(slug, semaine) {
 async function questionsDeLaMatiere(slug, semaine, m, role, date) {
   const lecon = await store.lireLecon(slug, m.lecon);
   const attendu = lecon.attendu?.texte ?? null;
-  const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu });
+  const titres = await store.titresObjectifs(slug, m.lecon);
+  const objectifs = titres.length ? titres : attendu ? [attendu] : [];
+  const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu, objectifs });
   for (let essai = 0; essai < 2; essai++) {
     const travail = await store.preparerPointDir(slug, m.lecon);
     try {

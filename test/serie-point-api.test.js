@@ -133,6 +133,19 @@ test('Relance : une erreur parmi les 2 premières réponses ajoute les 2 questio
   assert.equal((await tours()).length, avant, 'aucun tour du prof');
 });
 
+test('Relance dans le budget : série pleine, la réserve d\'une erreur ne la dépasse pas et passe en Révision du jour', async () => {
+  const slug = await eleve('Serie-Relance-Budget');
+  await confirmer(slug, ['Mathématiques', 'Français', 'Sciences', 'FHGES', 'Langue moderne', 'Cours philosophiques', 'Formation numérique', 'Éducation physique et à la santé'].map((c) => vu(c)));
+  await preparationFinie(slug);
+  const q1 = (await serie(slug)).data.questions.find((q) => q.role === 'veille');
+  assert.equal((await repondre(slug, q1.lecon, q1, LUNDI, 1)).data.juste, false);
+  const { data } = await serie(slug);
+  assert.equal(data.questions.length, 15, 'les 16 questions du budget, moins celle répondue');
+  assert.ok(data.questions.every((q) => !q.reserve), 'la réserve ne tient pas dans le budget');
+  const lendemain = (await appel(`/api/eleves/${slug}/revisions`, 'GET', undefined, J1)).data;
+  assert.ok(lendemain.dues >= 16, 'la réserve attend la Révision du jour');
+});
+
 const attendreMatiere = async (slug, categorie, etat, maintenant = LUNDI) => {
   for (let i = 0; i < 400; i++) {
     const { data } = await appel(`/api/eleves/${slug}/point`, 'GET', undefined, maintenant);

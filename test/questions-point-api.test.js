@@ -27,7 +27,8 @@ case "$(basename "$PWD")" in
     printf '{"objectifs":[],"questions":[' > questions-point.json
     i=1; while [ $i -le $N ]; do
       [ $i -gt 1 ] && printf ',' >> questions-point.json
-      printf '{"id":"p%s","type":"qcm","enonce":"Combien font %s plus un texte ?","reponses":["A","B"],"bonne":0,"explication":"Parce que."}' $i $i >> questions-point.json
+      OBJ=''; case "$*" in *"Objectif 1 :"*) OBJ=',"objectifs":[1]';; esac
+      printf '{"id":"p%s","type":"qcm","enonce":"Combien font %s plus un texte ?","reponses":["A","B"],"bonne":0,"explication":"Parce que."%s}' $i $i "$OBJ" >> questions-point.json
       i=$((i+1))
     done
     printf ']}' >> questions-point.json
@@ -130,4 +131,23 @@ test('Deux échecs de suite : une relance, puis la matière est « non testée �
   } finally {
     await fs.rm(path.join(dossier, 'echec'), { force: true });
   }
+});
+
+test('Les Objectifs de la Leçon vont au prof, qui rattache chaque question à l\'un d\'eux (US 28) ; sans Objectif, rien à rattacher', async () => {
+  await raz();
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'QPoint-Objectifs', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Sciences', soutenir: true });
+  const cree = await appel(`/api/eleves/${slug}/lecons`, 'POST', { attendu: 's1-sciences-10', cadrage: { deja: 'un-peu' } });
+  assert.equal(cree.status, 201);
+  await confirmer(slug, [{ categorie: 'Sciences', notion: 'Soluté et solvant', etat: 'vu' }, { categorie: 'Français', notion: 'Le COD', etat: 'vu' }]);
+  const point = await preparationFinie(slug);
+  const [sciences, francais] = point.matieres;
+  assert.equal(sciences.lecon, cree.data.id);
+  const [tourSciences, tourFrancais] = (await tours()).sort((a) => (/Soluté/.test(a) ? -1 : 1));
+  assert.match(tourSciences, /Objectif 1 : Distinguer un mélange/);
+  assert.doesNotMatch(tourFrancais, /Objectif 1 :/);
+  const rattachees = (await appel(`/api/eleves/${slug}/lecons/${sciences.lecon}`)).data.questions;
+  assert.ok(rattachees.length && rattachees.every((q) => q.contenu.objectifs?.includes(1)), 'chaque question garde son Objectif');
+  const sansObjectif = (await appel(`/api/eleves/${slug}/lecons/${francais.lecon}`)).data.questions;
+  assert.ok(sansObjectif.every((q) => !q.contenu.objectifs?.length));
 });

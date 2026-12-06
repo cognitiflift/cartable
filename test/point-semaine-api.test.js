@@ -252,7 +252,7 @@ test('Veille (#250) : « C’était dur » au Point fait sonder la matière d’
   // Mathématiques soutenue et vue (2 min), cinq matières non soutenues : le budget (6 min, 1 min 30 chacune) en sonde quatre.
   const vues = ['Sciences', 'Français', 'FHGES', 'Langue moderne', 'Cours philosophiques'];
   const s1 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: ['Mathématiques', ...vues].map((categorie) => ({ categorie, notion: `Notion ${categorie}`, etat: 'vu' })) })).data;
-  const sondees = s1.cetteSemaine.matieres.filter((m) => m.veille).map((m) => m.categorie);
+  const sondees = s1.cetteSemaine.matieres.filter((m) => m.veille && m.questions).map((m) => m.categorie);
   assert.equal(sondees.length, 4);
   const derniere = sondees.at(-1);
   assert.equal((await appel(`/api/eleves/${slug}/point/dur`, 'PUT', { categorie: 'Mathématiques', dur: true })).status, 400, 'seulement une matière sondée');
@@ -262,7 +262,7 @@ test('Veille (#250) : « C’était dur » au Point fait sonder la matière d’
   assert.deepEqual(marque.data.cetteSemaine.dur, [derniere]);
   // Semaine suivante, mêmes matières : la reportée passe d'abord, puis la « dure », alors que sans cela la dernière sondée attendrait.
   const s2 = (await appel(`/api/eleves/${slug}/point`, 'PUT', { matieres: ['Mathématiques', ...vues].map((categorie) => ({ categorie, notion: `Suite ${categorie}`, etat: 'vu' })) }, LUNDI_SUIVANT)).data;
-  const sondees2 = s2.cetteSemaine.matieres.filter((m) => m.veille).map((m) => m.categorie);
+  const sondees2 = s2.cetteSemaine.matieres.filter((m) => m.veille && m.questions).map((m) => m.categorie);
   assert.ok(sondees2.includes(derniere), `${derniere} sondée de nouveau (${sondees2})`);
   assert.ok(sondees2.includes(vues.find((c) => !sondees.includes(c))), 'la matière reportée est sondée aussi');
 });

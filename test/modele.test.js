@@ -37,6 +37,12 @@ test('Modèle selon la tâche : le relevé de l\'Emploi du temps prend le même 
   }
 });
 
+test('Modèle selon la tâche : les questions du Point passent toujours par Opus, effort medium, secours Sonnet, quel que soit le Profil', () => {
+  for (const profil of ['haiku', 'sonnet', 'opus']) {
+    assert.deepEqual(modeleDeLaTache('questionsPoint', profil), { modele: 'opus', effort: 'medium', secours: 'sonnet' });
+  }
+});
+
 test('Modèle selon la tâche : chaque type de tâche a un Modèle de secours différent du Modèle principal', () => {
   for (const tache of TACHES) {
     for (const profil of ['haiku', 'sonnet', 'opus']) {

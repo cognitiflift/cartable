@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   semaineDe, validerReperage, reponsesProposees, rattacher, confirmerPoint, pointAProposer, scoreDuPoint, pointsDe, consignePoint, consigneSondage,
-  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts, attenduDeLaNotion,
+  consignesReperage, absencesDesPoints, trancherDoute, lignesDuPoint, doutesOuverts, attenduDeLaNotion, marquerPreparation, diagnosticsDuPoint,
 } from '../lib/point-semaine.js';
 
 test('Point avec veille (#250) : matière non soutenue sondée, questions de veille, rétention et reports notés', () => {
@@ -18,9 +18,17 @@ test('Point avec veille (#250) : matière non soutenue sondée, questions de vei
   });
   const [m, s, h] = f.points[0].matieres;
   assert.equal(m.veille, undefined);
-  assert.deepEqual(s, { categorie: 'Sciences', notion: 'États de la matière', questions: true, veille: true, lecon: 's', retention: 'Les mélanges' });
+  assert.deepEqual(s, { categorie: 'Sciences', notion: 'États de la matière', questions: true, veille: true, lecon: 's', preparation: 'en-cours', retention: 'Les mélanges' });
   assert.equal(h.questions, false);
   assert.deepEqual(f.points[0].reportees, ['FHGES']);
+});
+
+test('questions du Point (#292) : toute matière vue a sa Leçon et une préparation ; prête ou non testée une fois le tour fini', () => {
+  const f = confirmerPoint(null, { semaine: '2026-W48', date: 'd', soutenir: [], matieres: [{ categorie: 'Français', notion: 'Le COD', etat: 'vu', lecon: 'cod' }] });
+  assert.deepEqual(pointsDe(f)[0].matieres[0], { categorie: 'Français', notion: 'Le COD', questions: false, veille: true, lecon: 'cod', preparation: 'en-cours' });
+  assert.equal(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'non-testee'))[0].matieres[0].preparation, 'non-testee');
+  assert.deepEqual(diagnosticsDuPoint(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'prete'))), [{ semaine: '2026-W48', categorie: 'Français', notion: 'Le COD', etat: 'en-attente' }]);
+  assert.deepEqual(diagnosticsDuPoint(pointsDe(marquerPreparation(f, '2026-W48', 'Français', 'non-testee'))).map((d) => d.etat), ['non-testee']);
 });
 
 test('consigne du sondage : une question, deux de plus après une erreur, rétention, questions de veille sans le dire', () => {
@@ -107,8 +115,8 @@ test('Point confirmé : enregistré par semaine et par matière ; questions seul
     ],
   });
   assert.deepEqual(pointsDe(f), [{ semaine: '2026-W48', date: '2026-11-25T16:00:00.000Z', matieres: [
-    { categorie: 'Mathématiques', notion: 'Fractions', questions: true, lecon: 'fractions' },
-    { categorie: 'Français', notion: 'Le COD', questions: false },
+    { categorie: 'Mathématiques', notion: 'Fractions', questions: true, lecon: 'fractions', preparation: 'en-cours' },
+    { categorie: 'Français', notion: 'Le COD', questions: false, veille: true, preparation: 'en-cours' },
     { categorie: 'Sciences', notion: null, questions: false },
   ] }]);
   assert.equal(pointAProposer(f, '2026-W48'), false);
@@ -218,7 +226,7 @@ test('Point confirmé (#268) : garde les créneaux de chaque matière et les abs
     ],
   });
   assert.deepEqual(pointsDe(f)[0], { semaine: '2026-W48', date: 'd', absences: [{ jour: 'vendredi', periodes: [1, 2] }], matieres: [
-    { categorie: 'Français', notion: 'La concordance', questions: false, creneaux: [{ jour: 'mardi', periodes: [3, 4] }] },
+    { categorie: 'Français', notion: 'La concordance', questions: false, veille: true, preparation: 'en-cours', creneaux: [{ jour: 'mardi', periodes: [3, 4] }] },
     { categorie: 'Sciences', notion: null, questions: false },
   ] });
 });
@@ -568,8 +576,8 @@ test('Point confirmé (#282) : l’attendu reste sur chaque matière vue, avec o
     { categorie: 'Français', notion: '', etat: 'rien', attendu: 's1-francais-01' },
   ] });
   assert.deepEqual(f.points[0].matieres, [
-    { categorie: 'Sciences', notion: 'Les mélanges', questions: true, lecon: 'attendu-10', attendu: 's1-sciences-10' },
-    { categorie: 'Mathématiques', notion: 'Les fractions', questions: false, attendu: 's1-mathematiques-01' },
+    { categorie: 'Sciences', notion: 'Les mélanges', questions: true, lecon: 'attendu-10', preparation: 'en-cours', attendu: 's1-sciences-10' },
+    { categorie: 'Mathématiques', notion: 'Les fractions', questions: false, veille: true, preparation: 'en-cours', attendu: 's1-mathematiques-01' },
     { categorie: 'Français', notion: null, questions: false },
   ]);
 });
@@ -578,7 +586,7 @@ test('Point ancien sans attendu (#282) : relu et refait à l’identique', () =>
   const ancien = { points: [{ semaine: '2026-W47', date: 'd', matieres: [{ categorie: 'Sciences', notion: 'Les volcans', questions: true, lecon: 'v' }] }] };
   const f = confirmerPoint(ancien, { semaine: '2026-W48', date: 'e', matieres: [{ categorie: 'Sciences', notion: 'Les séismes', etat: 'vu' }] });
   assert.deepEqual(pointsDe(f)[0], ancien.points[0]);
-  assert.deepEqual(pointsDe(f)[1].matieres, [{ categorie: 'Sciences', notion: 'Les séismes', questions: false }]);
+  assert.deepEqual(pointsDe(f)[1].matieres, [{ categorie: 'Sciences', notion: 'Les séismes', questions: false, veille: true, preparation: 'en-cours' }]);
 });
 
 test('attendu de la notion confirmée (#282) : celui du repérage si l’Élève garde la notion ; Réponse proposée → son attendu ; notion corrigée → aucun', () => {

@@ -239,7 +239,7 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
-  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences }) => [tendanceParent(tendance ?? []), absencesParent(absences ?? [])] },
+  { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences, diagnostics }) => [tendanceParent(tendance ?? []), diagnosticsParent(diagnostics ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
   { titre: '🗺️ Programme', bloc: 'aide', rendu: (_agregats, contexte) => programmeParent(contexte, { h, api, station, styleLigne, insecables }) },
@@ -623,6 +623,17 @@ function tendanceParent(tendance) {
       h('ul', {}, m.lecons.map((l) => h('li', {}, h('a', { href: `#/apercu/${l.id}`, className: 'lien-lecon' }, l.titre), ' : Maîtrise ',
         l.palier ? PALIERS_DE_MAITRISE[l.palier].mot : 'pas encore évaluée',
         l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
+}
+
+// Questions du Point (#292) de chaque matière vue, semaine par semaine : « en attente » (questions prêtes ou en
+// préparation, sans réponse) ou « non testée ». Ni note ni comparaison. Rien quand aucun Point n'a de questions préparées.
+function diagnosticsParent(diagnostics) {
+  if (!diagnostics.length) return null;
+  const ETATS = { 'en-attente': 'en attente', 'non-testee': 'non testée' };
+  return h('section', { className: 'diagnostics-point' },
+    h('h5', {}, 'Questions du Point, matière par matière'),
+    h('dl', { className: 'tendance-semaines' }, diagnostics.map((d) => [h('dt', {}, semaineLisible(d.semaine)),
+      h('dd', { style: styleLigne(d.categorie) }, `${d.categorie} : ${d.notion}`, h('br'), h('span', { className: 'doux' }, ETATS[d.etat] ?? ETATS['en-attente']))])));
 }
 
 // Absences relevées au Point de la semaine (#268) : ce que le journal en dit, semaine par semaine, sans reproche ni

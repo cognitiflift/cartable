@@ -36,7 +36,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
@@ -61,6 +61,7 @@ const propositionsARelancer = new Set(); // élèves dont une séance a avancé 
 const variantesEnCours = new Set(); // élèves dont un tour de Variantes travaille : un seul à la fois par Élève
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
 const pointsEnCours = new Set(); // élèves dont le journal de classe est en cours de repérage (#246) : un seul à la fois
+const questionsPointEnCours = new Set(); // élèves dont les questions du Point se préparent (#292) : un tour à la fois par Élève
 const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
 const horairesEnCours = new Set(); // élèves dont l'Emploi du temps est en cours de relevé (#267) : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
@@ -634,6 +635,8 @@ async function etatPoint(slug, maintenant) {
   let reperage = fichier?.reperage?.semaine === semaine ? fichier.reperage : null;
   if (reperage?.etat === 'en-cours' && !pointsEnCours.has(slug)) reperage = { etat: 'echec' };
   const point = pointsDe(fichier).find((p) => p.semaine === semaine);
+  // Serveur redémarré pendant la préparation des questions du Point (#292) : elle reprend là où elle en était.
+  if (point?.matieres.some((m) => m.preparation === 'en-cours') && !questionsPointEnCours.has(slug)) preparerQuestionsDuPoint(slug, semaine);
   const leconDe = (id) => lecons.find((l) => l.id === id);
   return {
     semaine,
@@ -679,7 +682,7 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
   const vues = matieres.filter((m) => m.etat === 'vu' && notionDe(m));
   const anciens = pointsDe(fichierPoint).filter((p) => p.semaine < semaine).sort((a, b) => a.semaine.localeCompare(b.semaine));
   const derniers = {};
-  for (const p of anciens) for (const e of p.matieres) if (e.veille) derniers[e.categorie] = p.semaine;
+  for (const p of anciens) for (const e of p.matieres) if (e.veille && e.questions) derniers[e.categorie] = p.semaine;
   const nonSoutenues = vues.map((m) => m.categorie).filter((c) => !soutenir.includes(c));
   const precedentes = (anciens.at(-1)?.matieres ?? []).filter((e) => e.veille && e.notion && nonSoutenues.includes(e.categorie));
   const tour = matieresRetention(precedentes.map((e) => e.categorie), semaine);
@@ -688,7 +691,6 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
     nonSoutenues, soutenues: vues.filter((m) => soutenir.includes(m.categorie)).length, derniers, retention: tour.length,
     dur: (anciens.at(-1)?.dur ?? []),
   });
-  const aQuestions = (c) => soutenir.includes(c) || sondees.includes(c);
   const aChoisir = [];
   const choisies = [];
   for (const m of matieres) {
@@ -697,7 +699,7 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
     const etat = m.etat === 'vu' && notion ? 'vu' : 'rien';
     const attendu = etat === 'vu' ? attenduDeLaNotion({ categorie: m.categorie, notion }, reperage, attendus) : null;
     const entree = { categorie: m.categorie, notion, etat, ...(Array.isArray(m.creneaux) && { creneaux: m.creneaux }), ...(attendu && { attendu }) };
-    if (entree.etat !== 'vu' || !aQuestions(m.categorie)) choisies.push(entree);
+    if (entree.etat !== 'vu') choisies.push(entree);
     else if (m.lecon === 'nouvelle') choisies.push({ ...entree, lecon: null });
     else if (typeof m.lecon === 'string') {
       if (!lecons.some((l) => l.id === m.lecon && matiereDe(l) === m.categorie)) throw new HttpError(400, 'Cette Leçon n’est pas une Leçon de cette matière');
@@ -722,7 +724,56 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
     const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, sondees, retention, reportees, absences });
     return [reste, null];
   });
+  preparerQuestionsDuPoint(slug, semaine); // sans attendre : l'Élève n'a rien à cliquer (#292)
   return etatPoint(slug, maintenant);
+}
+
+// Questions du Point (#292) : pour chaque matière vue de la semaine, un tour d'arrière-plan de l'agent (tâche
+// `questionsPoint`, Opus) écrit les questions de la notion dans questions-point.json ; l'appli les range dans la Banque de
+// la Leçon du chapitre, marquées Point. Un échec relance une fois ; un second échec marque la matière « non testée ».
+// Un seul tour à la fois par Élève ; la file se relit à chaque matière, un Point refait en cours de route est repris.
+function preparerQuestionsDuPoint(slug, semaine) {
+  if (questionsPointEnCours.has(slug)) return;
+  questionsPointEnCours.add(slug);
+  (async () => {
+    const traitees = new Set();
+    for (;;) {
+      const [fichier, bulletins] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
+      const m = pointsDe(fichier).find((p) => p.semaine === semaine)?.matieres.find((x) => x.preparation === 'en-cours' && x.lecon && !traitees.has(`${x.categorie}/${x.lecon}/${x.notion}`));
+      if (!m) return;
+      traitees.add(`${m.categorie}/${m.lecon}/${m.notion}`);
+      const role = (bulletins?.matieresASoutenir ?? []).includes(m.categorie) ? 'soutenir' : 'veille';
+      const prete = await questionsDeLaMatiere(slug, semaine, m, role).catch((e) => { console.error(`Questions du Point de ${slug}/${m.categorie} : ${e.message}`); return false; });
+      await store.modifierPoint(slug, (f) => [marquerPreparation(f, semaine, m.categorie, prete ? 'prete' : 'non-testee'), null]);
+    }
+  })()
+    .catch((e) => console.error(`Questions du Point de ${slug} : ${e.message}`))
+    .finally(() => questionsPointEnCours.delete(slug));
+}
+
+// Les questions d'une matière vue : deux essais au plus ; vrai si au moins une question est rangée. Le coût de chaque
+// tour, échoué compris, va au Coût de la Leçon.
+async function questionsDeLaMatiere(slug, semaine, m, role) {
+  const lecon = await store.lireLecon(slug, m.lecon);
+  const attendu = lecon.attendu?.texte ?? null;
+  const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu });
+  for (let essai = 0; essai < 2; essai++) {
+    const travail = await store.preparerPointDir(slug, m.lecon);
+    try {
+      const { cout } = await lancerAgent({
+        cwd: travail,
+        prompt: `Écris questions-point.json : les questions du Point de la semaine sur « ${m.notion} ».`,
+        consignes,
+        tache: 'questionsPoint', // Opus par la tâche : le Modèle du Profil n'entre pas ici (ADR 0005)
+        teach: false,
+      }).catch(async (e) => { if (e.cout) await store.ajouterCoutLecon(slug, m.lecon, e.cout); throw e; });
+      await store.ajouterCoutLecon(slug, m.lecon, cout);
+    } catch (e) {
+      console.error(`Questions du Point de ${slug}/${m.categorie} (essai ${essai + 1}) : ${e.message}`);
+    }
+    if (await store.rattacherQuestionsDuPoint(slug, m.lecon, { semaine, categorie: m.categorie, role, nRetention: m.retention ? 1 : 0 })) return true;
+  }
+  return false;
 }
 
 // Leçons des questions de veille (#250) : celles où un Point a rangé le sondage d'une matière encore non soutenue.
@@ -735,7 +786,7 @@ async function leconsDeVeille(slug) {
 // Sondage de veille (#250) : l'entrée du Point de cette semaine sondée dans la Leçon `id`, encore en cours.
 async function sondageDe(slug, id, maintenant) {
   const point = pointsDe(await store.modifierPoint(slug, (f) => [f, f])).find((p) => p.semaine === semaineDe(maintenant));
-  const m = point?.matieres.find((x) => x.veille && x.lecon === id && x.sondage !== 'fini');
+  const m = point?.matieres.find((x) => x.veille && x.questions && x.lecon === id && x.sondage !== 'fini');
   return m && { point, m };
 }
 
@@ -1433,7 +1484,7 @@ async function api(req, res, segments) {
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
       // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
       const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)) });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsDuPoint(pointsDe(point)) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

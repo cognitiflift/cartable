@@ -10,7 +10,8 @@ import { texteCreneau, creneauxLus, creneauxCourts } from './creneaux.js';
 export const TITRE_POINT = '🗓️ Point de la semaine';
 export const TITRE_SERIE_POINT = 'Mes questions de la semaine';
 // Retour d'une question du Point (#295) : un diagnostic, pas un exercice ; jamais « Parfait », « Sans faute » ni bilan.
-export const TEXTE_RETOUR_POINT = 'Noté ✔️, ces questions reviendront dans tes révisions';
+// La correction (bonne réponse, explication) se montre comme pour toute question ; seul le message change.
+export const TEXTE_RETOUR_POINT = 'Noté ✔️, merci !';
 export const TEXTE_FIN_SERIE_POINT = 'C’est noté pour cette semaine, merci !';
 const SONDE_MS = 2000;
 
@@ -34,7 +35,7 @@ export function encartPoint(etat, { h }) {
   const detail = etat.aProposer
     ? 'Ce que tu as vu en classe cette semaine, en 5 à 10 minutes.'
     : `Il te reste ${pluriel(questionsRestantes(etat), 'question')} cette semaine.`;
-  return h('a', { className: 'carte encart-point', href: '#/point' }, h('span', { className: 'cartouche-type' }, 'Cette semaine'), h('strong', {}, TITRE_POINT), h('span', { className: 'doux' }, detail));
+  return h('a', { className: 'carte encart-point', href: '#/point' }, h('span', { className: 'cartouche-type' }, 'Cette semaine'), h('strong', {}, TITRE_POINT), h('span', { className: 'doux' }, detail), h('span', { className: 'encart-action' }, 'Commencer →'));
 }
 
 // Lacune (#297) : jusqu'à 2 invitations discrètes à reprendre la Leçon du chapitre, sans reproche ni note ; chacune est le
@@ -43,9 +44,9 @@ export function encartsLacune(etat, { h }) {
   const suggestions = etat?.suggestions ?? [];
   if (!suggestions.length) return null;
   return h('div', { className: 'encarts-lacune' }, suggestions.map((s) => h('a', { className: 'carte encart-point encart-lacune', href: `#/lecon/${s.lecon}` },
-    h('span', { className: 'cartouche-type' }, 'Cette semaine'),
+    h('span', { className: 'cartouche-type' }, 'À revoir'),
     h('strong', {}, `${s.notion} : on le revoit ensemble ?`),
-    h('span', { className: 'doux' }, s.titreLecon ?? s.categorie))));
+    h('span', { className: 'encart-action' }, 'Revoir →'))));
 }
 
 export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon }) {
@@ -245,9 +246,9 @@ export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLec
       h('strong', {}, m.categorie), ' : ', m.notion ?? 'rien vu'))),
     // Un seul bouton pour toutes les matières (#295) : la série du Point, avec ce qu'il en reste.
     questionsRestantes(etat)
-      ? h('div', { className: 'point-actions' }, h('a', { className: 'bouton', href: '#/point/serie' }, `${TITRE_SERIE_POINT} (${questionsRestantes(etat)})`))
+      ? h('div', { className: 'point-actions' }, h('a', { className: 'bouton-lien', href: '#/point/serie' }, `${TITRE_SERIE_POINT} (${questionsRestantes(etat)})`))
       : h('p', { className: 'doux' }, etat.enPreparation ? 'Le prof prépare encore tes questions, repasse tout à l’heure.' : 'Bravo, ta semaine est rangée. Rendez-vous la semaine prochaine pour le prochain Point.'),
-    h('p', {}, h('a', { className: 'bouton', href: '#/' }, '← Mes leçons')));
+    h('p', {}, h('a', { className: 'bouton-lien secondaire', href: '#/' }, '← Mes leçons')));
 
   const entete = () => [h('h2', { tabIndex: -1 }, TITRE_POINT), h('p', { className: 'doux' }, 'Un seul point pour toutes tes matières, 5 à 10 minutes. Ce n’est pas une note.')];
   function afficher() {

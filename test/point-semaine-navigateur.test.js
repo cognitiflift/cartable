@@ -87,8 +87,9 @@ case "$(basename "$PWD")" in
     exit 0;;
 esac
 mkdir -p lessons
-echo '{"titre":"Les fractions","categorie":"Mathématiques"}' > lesson.json
-echo '<h1>Point</h1>' > lessons/0001-point.html
+# Une page seulement quand l'Élève demande un tour du prof (« Montre-moi ») ; la Leçon ouverte par le Point reste sans page.
+case "$*" in *Montre-moi*) echo '<h1>Point</h1>' > lessons/0001-point.html; echo '{"titre":"Le COD","categorie":"Français"}' > lesson.json;; esac
+[ -f lesson.json ] || echo '{"titre":"Les fractions","categorie":"Mathématiques"}' > lesson.json
 echo '{"result":"Bonjour !","session_id":"s-1","is_error":false,"total_cost_usd":0.1}'
 `;
 
@@ -180,10 +181,10 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'récapitulatif du Point');
   const recap = await cdp.evaluer(`document.querySelector('.point-recap').textContent`);
   assert.doesNotMatch(recap, /Mes 3 ou 4|C’était dur/, 'plus de bouton par matière ni « C’était dur »');
-  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-recap button, .point-recap a.bouton')].map((b) => b.textContent.trim())`), ['Mes questions de la semaine (4)', '← Mes leçons']);
+  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-recap button, .point-recap a.bouton-lien')].map((b) => b.textContent.trim())`), ['Mes questions de la semaine (4)', '← Mes leçons']);
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
 
-  assert.ok(await cliquer('.point-recap a.bouton', 'Mes questions de la semaine (4)'));
+  assert.ok(await cliquer('.point-recap a.bouton-lien', 'Mes questions de la semaine (4)'));
   await jusqua(() => cdp.evaluer(`location.hash === '#/point/serie' && !!document.querySelector('.kit-quiz-question')`), 'série affichée', 20_000);
   assert.match(await cdp.evaluer(`document.querySelector('h2').textContent`), /Mes questions de la semaine/);
   assert.equal(await cdp.evaluer(`!!document.querySelector('.revision-origine a')`), false, 'pas de page à relire');
@@ -191,9 +192,12 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.kit-quiz-sur')`), 'Confiance demandée');
   await cdp.evaluer(`document.querySelector('.kit-quiz-sur').click(); true`);
   await jusqua(() => cdp.evaluer(`!document.querySelector('.kit-quiz-retour').hidden`), 'Retour affiché');
-  const retour = await cdp.evaluer(`document.querySelector('.kit-quiz-retour').textContent`);
-  assert.equal(retour, 'Noté ✔️, ces questions reviendront dans tes révisions');
+  const retour = await cdp.evaluer(`document.querySelector('.kit-quiz-retour strong').textContent`);
+  assert.equal(retour, 'Noté ✔️, merci !');
+  assert.match(await cdp.evaluer(`document.querySelector('.kit-quiz-retour').textContent`), /Parce que\./, 'la correction (explication) est montrée comme pour toute question');
   assert.doesNotMatch(await cdp.evaluer(`document.querySelector('.revisions').textContent`), /Parfait|Sans faute|1 réponse juste|Bravo/i);
+  // « Plus tard » est un bouton secondaire (carte + filet), pas plein.
+  assert.notEqual(await cdp.evaluer(`getComputedStyle(document.querySelector('.revisions a.bouton-lien.secondaire')).backgroundColor`), await cdp.evaluer(`getComputedStyle(document.querySelector('.revisions .kit-quiz-sur, .revisions p button')).backgroundColor`));
 
   // « Plus tard » : retour à l'accueil, la réponse est gardée, il en reste 3.
   assert.ok(await cliquer('.revisions a', 'Plus tard'));
@@ -274,11 +278,14 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
 // Lacune (#297) : la suggestion enregistrée au Point devient un encart discret sur l'accueil, qui mène à la Leçon.
 test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers la Leçon, pas de défilement horizontal', { skip: raison, timeout: 60_000 }, async () => {
   const eleves = path.join(dossier, 'eleves');
-  const magasin = createStore(eleves);
-  const lac = (await magasin.creerEleve({ pseudo: 'Cdp-Lacune', age: 12, niveau: 'Secondaire 1' })).slug;
-  const lecon = await magasin.creerLecon(lac, { sujet: 'Les structures de textes', mode: 'libre' });
-  await fs.writeFile(path.join(eleves, lac, 'point.json'), JSON.stringify({ points: [], suggestions: [
-    { cle: '2026-W48|Français|x', semaine: '2026-W48', categorie: 'Français', notion: 'Les structures de textes', lecon: lecon.id, date: new Date().toISOString() }] }));
+  const lac = (await createStore(eleves).creerEleve({ pseudo: 'Cdp-Lacune', age: 12, niveau: 'Secondaire 1' })).slug;
+  // Point confirmé par l'API, questions préparées par le faux prof, 4 réponses fausses : lacune.
+  await fetch(`${base}api/eleves/${lac}/point`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ matieres: [{ categorie: 'Français', notion: 'Les structures de textes', etat: 'vu' }] }) });
+  const prete = await jusqua(async () => { const e = await (await fetch(`${base}api/eleves/${lac}/point`)).json(); return e.cetteSemaine?.matieres.every((m) => m.preparation === 'prete') && e; }, 'questions préparées', 20_000);
+  const lecon = { id: prete.cetteSemaine.matieres[0].lecon };
+  for (const q of (await (await fetch(`${base}api/eleves/${lac}/lecons/${lecon.id}`)).json()).questions) {
+    await fetch(`${base}api/eleves/${lac}/revisions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lecon: lecon.id, page: q.page, id: q.id, choisie: 1 }) });
+  }
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await cdp.envoyer('Page.navigate', { url: base });
   await jusqua(() => cdp.evaluer(`document.readyState === 'complete' && !!document.getElementById('app')`), 'page chargée');
@@ -289,19 +296,20 @@ test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers l
   assert.equal(await cdp.evaluer(`document.querySelector('a.encart-lacune').getAttribute('href')`), `#/lecon/${lecon.id}`);
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
   assert.equal(await cdp.evaluer(`!/\\d\\s*%/.test(document.querySelector('a.encart-lacune').textContent)`), true, 'aucun pourcentage');
+  assert.match(await cdp.evaluer(`document.querySelector('a.encart-lacune .encart-action').textContent`), /Revoir/);
+  assert.doesNotMatch(await cdp.evaluer(`document.querySelector('a.encart-lacune .cartouche-type').textContent`), /Cette semaine/, 'distinct de l’encart du Point');
 });
 
 // Leçon ouverte par le Point (#298) : sa carte dit « Commencer », sans mot de Maîtrise ni Niveau ; une Leçon du chapitre
 // qui a des pages garde « Continuer ».
 test('Leçon ouverte par le Point : carte « Commencer » sans mot de Maîtrise ; Leçon avec page : « Continuer »', { skip: raison, timeout: 60_000 }, async () => {
   const eleves = path.join(dossier, 'eleves');
-  const magasin = createStore(eleves);
-  const eleve = (await magasin.creerEleve({ pseudo: 'Cdp-Depart', age: 12, niveau: 'Secondaire 1' })).slug;
-  await magasin.creerLecon(eleve, { sujet: 'Les fractions', mode: 'libre', point: { categorie: 'Mathématiques', notion: 'Les fractions' } });
-  const ancienne = await magasin.creerLecon(eleve, { sujet: 'Le COD', mode: 'libre', point: { categorie: 'Français', notion: 'Le COD' } });
-  const pages = path.join(eleves, eleve, 'lecons', ancienne.id, 'lessons');
-  await fs.mkdir(pages, { recursive: true });
-  await fs.writeFile(path.join(pages, '0001-page.html'), '<h1>Page</h1>');
+  const eleve = (await createStore(eleves).creerEleve({ pseudo: 'Cdp-Depart', age: 12, niveau: 'Secondaire 1' })).slug;
+  const json = (url, method, corps) => fetch(`${base}api/eleves/${eleve}/${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+  await json('point', 'PUT', { matieres: [{ categorie: 'Mathématiques', notion: 'Les fractions', etat: 'vu' }, { categorie: 'Français', notion: 'Le COD', etat: 'vu' }] });
+  const prete = await jusqua(async () => { const e = await (await fetch(`${base}api/eleves/${eleve}/point`)).json(); return e.cetteSemaine?.matieres.every((m) => m.preparation === 'prete') && e; }, 'questions préparées', 20_000);
+  // Le COD a une page : un tour du prof (faux) en écrit une.
+  await json(`lecons/${prete.cetteSemaine.matieres.find((m) => m.categorie === 'Français').lecon}/messages`, 'POST', { texte: 'Montre-moi' });
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await cdp.evaluer(`localStorage.setItem('pseudo', ${JSON.stringify(eleve)}); true`);
   await cdp.envoyer('Page.navigate', { url: `${base}?depart=${Date.now()}#/` });

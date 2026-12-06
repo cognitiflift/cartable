@@ -32,9 +32,9 @@ const messageCorrection = (correction) => {
 // d'une raison de RAISONS_SIGNALEMENT ; sans elle, pas de bouton « Signaler ».
 // `inviterADeviner` (ticket #153) : quiz de page hors Pré-test, une invitation à deviner avant les réponses et « Je ne
 // sais pas » en bouton secondaire ; sans lui (Révisions du jour, Pré-test), présentation d'avant.
-// `retourNeutre` (texte, ticket #295) : question du Point, un diagnostic et non un exercice : la correction n'est pas montrée,
-// ni juste ni faux, seulement ce texte fixe sous la question.
-export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lecture = false, figure = null, figureDepliee = false, signaler = null, inviterADeviner = false, retourNeutre = null } = {}) {
+// `messageRetour` (texte, ticket #295) : question du Point, un diagnostic et non un exercice : la correction se montre
+// comme pour toute question (bonne réponse, explication), mais ce texte fixe remplace le message « Bravo » / « Raté ».
+export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lecture = false, figure = null, figureDepliee = false, signaler = null, inviterADeviner = false, messageRetour = null } = {}) {
   let correction = null;
   const zoneSignaler = signaler ? el('div', { className: 'kit-signaler', hidden: true }) : null;
   const retour = el('div', { className: 'kit-quiz-retour', hidden: true });
@@ -69,19 +69,16 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
     demande.remove();
     correction = corriger(q, reponse);
     retour.hidden = false;
-    if (retourNeutre) retour.append(el('strong', {}, retourNeutre));
-    else {
-      rendu.montrerCorrection(correction);
-      if (correction.jeNeSaisPas) neSaisPas.classList.add('kit-fausse');
-      const partiel = estPartiel(correction);
-      retour.classList.add(correction.juste ? 'kit-juste' : partiel ? 'kit-partiel' : 'kit-faux');
-      // `append` écrit « null » pour un null : on n'ajoute que ce qui existe.
-      retour.append(
-        el('strong', {}, messageCorrection(correction)),
-        ...(correction.raison ? [el('p', { className: 'kit-quiz-raison' }, correction.raison)] : []),
-        ...(correction.explication ? [el('p', {}, correction.explication)] : []),
-      );
-    }
+    rendu.montrerCorrection(correction);
+    if (correction.jeNeSaisPas) neSaisPas.classList.add('kit-fausse');
+    const partiel = estPartiel(correction);
+    retour.classList.add(correction.juste ? 'kit-juste' : partiel ? 'kit-partiel' : 'kit-faux');
+    // `append` écrit « null » pour un null : on n'ajoute que ce qui existe.
+    retour.append(
+      el('strong', {}, messageRetour ?? messageCorrection(correction)),
+      ...(correction.raison ? [el('p', { className: 'kit-quiz-raison' }, correction.raison)] : []),
+      ...(correction.explication ? [el('p', {}, correction.explication)] : []),
+    );
     if (zoneSignaler) {
       zoneSignaler.hidden = false;
       zoneSignaler.append(boutonSignaler(signaler));
@@ -110,7 +107,7 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
   if (image) image.addEventListener('error', () => image.remove(), { once: true });
   return el('fieldset', { className: `kit-quiz-question kit-quiz-${typeDe(q)}${q.bonus ? ' kit-bonus' : ''}` },
     el('legend', {}, legende, q.enonce),
-    lecture ? boutonLecture(() => texteDeQuestion(q, retourNeutre ? null : correction), { titre: 'Lire la question à voix haute' }) : null,
+    lecture ? boutonLecture(() => texteDeQuestion(q, correction), { titre: 'Lire la question à voix haute' }) : null,
     revoir || image || null,
     inviterADeviner && !souvenirDeclare ? el('p', { className: 'kit-quiz-invitation' }, INVITATION_A_DEVINER) : null,
     rendu.zone,

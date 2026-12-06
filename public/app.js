@@ -927,6 +927,9 @@ function ligneLecon(l, { ici = false, expliquer = null } = {}) {
 // Leçon ouverte par le Point (#298) et jamais commencée : sans page, elle ne dit ni Niveau ni mot de Maîtrise, et son
 // bouton est « Commencer ».
 const pasCommencee = (l) => Boolean(l.point) && !l.pages?.length;
+// Niveau et mot de Maîtrise d'une Leçon : rien tant qu'elle n'est pas commencée ; Acquis est dit par le terminus allumé, pas deux fois.
+const niveauDeLecon = (l) => !pasCommencee(l) && l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`);
+const motDeMaitrise = (l) => !pasCommencee(l) && l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise);
 
 function badgeMaitrise(maitrise) {
   if (!maitrise) return h('span', { className: 'maitrise' }, 'Pas encore évalué');
@@ -959,9 +962,9 @@ function carteLecon(l, { enTete = false, cartes, archiver } = {}) {
     h('ul', {}, objectifs.map((o) => h('li', {}, station(o), h('span', {}, o.texte, h('small', {}, etatStation(o).libelle)))))) : null;
   const corps = h('div', { className: 'lecon-corps' },
     h('div', { className: 'lecon-tete' },
-      !pasCommencee(l) && l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`),
+      niveauDeLecon(l),
       h('h4', {}, h('a', { href: adresse }, insecables(l.titre))),
-      !pasCommencee(l) && l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise), // Acquis : dit par le terminus allumé, pas deux fois
+      motDeMaitrise(l),
       archiver && menuLecon(l, archiver)),
     ligneLecon(l, { ici: !!prochaineStation(l), expliquer: l.versAcquis && (() => montrerCheminVersAcquis(details)) }),
     h('div', { className: 'lecon-bas' },
@@ -1816,7 +1819,7 @@ async function ecranSeriePoint(profil) {
 // ajouté au message de fin. `lecon` (id) : Révision de la Leçon (« Rejouer les questions ») : ses séries s'enchaînent
 // jusqu'à épuisement des Questions prêtes, sans Étoile ni « Encore des questions », puis sa ligne à jour.
 // `point` : la série du Point (#295) : questions de GET …/point/serie relue après chaque série (la relance s'y ajoute),
-// retour neutre, aucune Étoile « Révision du jour terminée », « Plus tard » au lieu de « Relire la page ».
+// Retour « Noté ✔️, merci ! » avec correction, mêmes Étoiles que la Révision du jour, « Plus tard » au lieu de « Relire la page ».
 function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = false } = {}) {
   const url = `eleves/${profil.slug}/revisions`;
   const zone = h('section', { className: 'kit-quiz revisions' });
@@ -1863,7 +1866,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
         // Chaque Question de la série a sa réponse : la Révision du jour est menée jusqu'au bout.
         let nouvelles = null;
         if (lecon) return serie(); // Révision de la Leçon : la série suivante, sans Étoile
-        if (point) return serie(false, recompenses); // Série du Point : relue, la relance s'y ajoute ; rien ne la « termine »
+        // Série du Point : mêmes règles que la Révision du jour (une Étoile par jour, jamais deux), puis relue : la relance s'y ajoute.
         if (repondues === questions.length) {
           try { ({ recompenses: nouvelles } = await api(`${url}/terminee`, { method: 'POST', body: { questions: questions.length } })); } catch (e) { erreur.textContent = e.message; }
         }
@@ -1880,7 +1883,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
           // Copie de la figure de sa page (#126), dépliée d'office : reconstruite élément par élément, sans balisage.
           figure: construireFigure(document, q.figure),
           figureDepliee: true,
-          ...(point && { retourNeutre: TEXTE_RETOUR_POINT }),
+          ...(q.point && { messageRetour: TEXTE_RETOUR_POINT }),
           // Signaler (#146) : une raison de la liste fermée du Kit, enregistrée par le serveur.
           signaler: (raison) => api(`eleves/${profil.slug}/signalements`, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, raison } }),
           quandCorrigee: async ({ choisie, sur }) => {
@@ -1894,7 +1897,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
           },
         }),
         ensuite,
-        point && h('p', {}, h('a', { className: 'bouton secondaire', href: '#/' }, 'Plus tard'))); // chaque réponse est déjà gardée
+        point && h('p', {}, h('a', { className: 'bouton-lien secondaire', href: '#/' }, 'Plus tard'))); // chaque réponse est déjà gardée
     };
     suivante();
   };
@@ -2305,9 +2308,9 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     entete.replaceChildren(...garder([
       retourAccueil(),
       h('div', { className: 'seance-titre' },
-        !pasCommencee(lecon) && lecon.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${lecon.niveauLecon}`),
+        niveauDeLecon(lecon),
         h('h2', { title: lecon.titre }, lecon.titre),
-        !pasCommencee(lecon) && lecon.maitrise?.palier !== 'acquis' && badgeMaitrise(lecon.maitrise)),
+        motDeMaitrise(lecon)),
       ligneLecon(lecon, { ici: true }),
       lecon.references.length > 0 && boutonFiche,
       erreur]));

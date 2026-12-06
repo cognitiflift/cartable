@@ -334,7 +334,7 @@ test('Coup d\'envoi : la ligne attend sous la carte, les stations s\'allument da
   await clic('.cl-nouvelles .carte-cachee');
   await jusqua(() => existe('dialog.cartes-ceremonie[open] .cer-carte .carte-cachee'), 'cérémonie ouverte sur le dos');
   assert.deepEqual(await stationsAllumees(), { stations: 3, allumees: 0, terminus: false }, 'la ligne attend sous la carte : trois stations et le terminus, éteints');
-  assert.equal(await existe('dialog[open] .cer-passer:not([hidden])') && await visible('dialog[open] .cer-passer'), false, '« Passer » attend le geste');
+  assert.equal(await visible('dialog[open] .cer-passer'), true, '« Passer » présent dès que la carte est prête, même avant le geste');
   await espionnerStations();
   await clic('dialog.cartes-ceremonie .cer-carte .carte-cachee');
   await jusqua(() => visible('dialog[open] .cer-passer'), '« Passer » présent une fois la carte prête');

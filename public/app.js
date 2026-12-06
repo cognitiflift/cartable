@@ -1526,6 +1526,8 @@ function ceremonie(c, { son, slug, retourner }) {
   };
   // Le coup d'envoi (#305), carte de ligne prête : stations, charge de lumière, secousse, éclair, retournement. Un seul
   // éclair adouci, jamais de clignotement (WCAG 2.3.1) ; les notes suivent le réglage du carillon (`son`).
+  const sauter = () => { passe = true; allumer(stationsSous.length + 1); reveler({ direct: true }); };
+  passer.onclick = sauter;
   let coupEnCours = false;
   const coupDEnvoi = () => {
     if (retournee || coupEnCours) return;
@@ -1539,7 +1541,6 @@ function ceremonie(c, { son, slug, retourner }) {
     dlg.append(eclair);
     passer.hidden = false;
     passer.focus();
-    passer.onclick = () => { passe = true; allumer(stations.length + 1); reveler({ direct: true }); };
     const etape = (ms, f) => apres(ms, () => { if (!passe && !retournee) f(); });
     stations.forEach((st, i) => etape(st.debut, () => {
       allumer(i + 1);
@@ -1621,6 +1622,7 @@ function ceremonie(c, { son, slug, retourner }) {
   let attenteEnCours = false;
   const dos = carteFaceCachee(c, () => (!ligne ? reveler() : c.ligne.calques ? coupDEnvoi() : attendre()));
   scene.append(dos);
+  if (ligne && c.ligne.calques && !moinsDeMouvement()) passer.hidden = false; // « Passer » dès que la carte est prête, même avant le geste
   dlg.append(h('div', { className: 'cer-scene' }, scene, ligneSous, texte, ok, pause, passer, plusTard));
   // À la fermeture, le focus revient à l'Élève là où il était. L'écran derrière a été redessiné au retournement et l'ancien
   // bouton n'existe plus : le focus va à la carte rangée au même endroit (encart de la Leçon, Mon réseau), sinon au titre.

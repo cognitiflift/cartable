@@ -194,6 +194,7 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   await jusqua(() => cdp.evaluer(`!document.querySelector('.kit-quiz-retour').hidden`), 'Retour affiché');
   const retour = await cdp.evaluer(`document.querySelector('.kit-quiz-retour strong').textContent`);
   assert.equal(retour, 'Noté ✔️, merci !');
+  assert.equal(await cdp.evaluer(`document.querySelector('.kit-quiz-retour').matches('.kit-juste, .kit-faux, .kit-partiel')`), false, 'le Retour neutre ne colore pas le verdict');
   assert.match(await cdp.evaluer(`document.querySelector('.kit-quiz-retour').textContent`), /Parce que\./, 'la correction (explication) est montrée comme pour toute question');
   assert.doesNotMatch(await cdp.evaluer(`document.querySelector('.revisions').textContent`), /Parfait|Sans faute|1 réponse juste|Bravo/i);
   // « Plus tard » est un bouton secondaire (carte + filet), pas plein.

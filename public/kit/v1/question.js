@@ -72,7 +72,8 @@ export function rendreQuestion(q, { legende = '', quandCorrigee = () => {}, lect
     rendu.montrerCorrection(correction);
     if (correction.jeNeSaisPas) neSaisPas.classList.add('kit-fausse');
     const partiel = estPartiel(correction);
-    retour.classList.add(correction.juste ? 'kit-juste' : partiel ? 'kit-partiel' : 'kit-faux');
+    // Un Retour neutre (question du Point) ne colore pas le verdict : la correction reste sur les réponses.
+    if (!messageRetour) retour.classList.add(correction.juste ? 'kit-juste' : partiel ? 'kit-partiel' : 'kit-faux');
     // `append` écrit « null » pour un null : on n'ajoute que ce qui existe.
     retour.append(
       el('strong', {}, messageRetour ?? messageCorrection(correction)),

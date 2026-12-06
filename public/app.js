@@ -11,7 +11,9 @@ import { jouerCarillon } from '/carillon.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
 import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee } from '/carte-parent-texte.js';
-import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte } from '/carte-ligne-texte.js';
+import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond } from '/carte-ligne-texte.js';
+import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
+import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
@@ -421,7 +423,7 @@ function cartesParent(lignes, contexte) {
       ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) galeriesOuvertes.add(cle); else galeriesOuvertes.delete(cle); } },
     h('summary', {}, titreVersions(c)),
     h('ul', { className: 'versions-carte' }, c.versions.map((v) => h('li', { className: v.active ? 'active' : '' },
-      carteLigne({ ...c, calques: v.calques }),
+      carteLigne({ ...c, calques: v.calques }, { mode: 'retourner' }),
       h('strong', {}, libelleVersion(v)),
       noteStyleVersion(v) && h('span', { className: 'doux version-style' }, noteStyleVersion(v)),
       v.active ? h('span', { className: 'doux' }, 'Active') : choisir(c, v))),
@@ -434,7 +436,7 @@ function cartesParent(lignes, contexte) {
       const active = c.versions.find((v) => v.active);
       const note = noteCarte(c);
       return h('li', { className: 'carte-parent' },
-        active ? carteLigne({ ...c, calques: active.calques }) : h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }),
+        active ? carteLigne({ ...c, calques: active.calques }, { mode: 'retourner' }) : h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }),
         h('strong', { className: 'carte-parent-titre' }, c.titre),
         h('p', { className: 'carte-parent-reperes' }, reperesCarte(c).join(' · ')),
         note && h('p', { className: 'doux carte-parent-note' }, note),
@@ -1483,7 +1485,7 @@ function ceremonie(c, { son, slug, retourner }) {
     pause.hidden = true;
     api(`eleves/${slug}/cartes/retournement`, { method: 'POST', body: ligne ? { type: 'ligne', id: c.id } : { type: 'palier', id: c.id, palier: c.palier } }).catch(() => {});
     jouerCarillon(ligne ? 4 : rangDeCarte(badge) /* carte de ligne : rang fixe, le plus long (voir public/carillon.js) */, { actif: son });
-    const vraie = ligne ? carteLigne(c.ligne) : carteBadge(badge, false);
+    const vraie = ligne ? carteLigne(c.ligne, { mode: 'retourner' }) : carteBadge(badge, false, { mode: 'retourner' });
     vraie.classList.add('entree');
     scene.replaceChildren(vraie, h('div', { className: 'cer-eclats', ariaHidden: 'true' }, Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2, d = 90 + (i % 3) * 30;
@@ -1587,16 +1589,19 @@ function ceremonie(c, { son, slug, retourner }) {
 // pour la Vue parent.
 let calquesBadgeChoisis = {}; // { id: calques }, de GET …/badges (calquesBadge)
 const retenirCalquesBadge = (donnees) => { calquesBadgeChoisis = donnees.calquesBadge ?? {}; };
-function carteBadge(b, nouveau, { calques, apercu = false } = {}) {
+function carteBadge(b, nouveau, { calques, apercu = false, mode = 'ouvrir' } = {}) {
   // Un aperçu montre la version donnée (null : le dessin du code) ; la carte de l'Élève, celle que le parent a choisie.
   const palier = b.surprise ? 'unique' : b.palier, art = (apercu ? calques : calquesBadgeChoisis[b.id]) ?? artDeBadge(b, rangDeCarte(b)), dos = dosCarteBadge(b, jourEnMots);
   const calque = (classe, svg) => h('div', { className: `cl-calque ${classe}`, ariaHidden: 'true', innerHTML: svg });
-  const el = h(apercu ? 'div' : 'button', { ...(apercu ? { ariaHidden: 'true' } : { type: 'button', ariaPressed: 'false', ariaLabel: `${libelleCarteBadge(b, jourEnMots, nouveau)} ${dos.prochain}` }), className: `carte-ligne-carte carte-badge-carte ${palier}${apercu ? ' apercu' : ''}`, style: `--ligne: var(--palier-${palier}); --sur-ligne: var(--sur-accent)` },
+  const { fond, heros } = diorama([art.l1, art.l2, art.heros], calque); // le dessin du code d'un Badge reste à trois calques
+  const grande = mode === 'grande', label = `${libelleCarteBadge(b, jourEnMots, nouveau)} ${dos.prochain}`;
+  const el = h(apercu || grande ? 'div' : 'button', { ...(apercu ? { ariaHidden: 'true' } : grande ? { role: 'group', ariaLabel: label } : { type: 'button', ariaPressed: 'false', ariaLabel: label }), className: `carte-ligne-carte carte-badge-carte ${palier}${apercu ? ' apercu' : ''}${grande ? ' grande' : ''}`, style: `--ligne: var(--palier-${palier}); --sur-ligne: var(--sur-accent)` },
+  h('div', { className: 'cl-sol', ariaHidden: 'true' }),
   h('div', { className: 'cl-incl' },
     h('div', { className: 'cl-face cl-avant' },
-      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, calque('cl-l1', art.l1), calque('cl-l2', art.l2)),
+      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, fond),
       h('div', { className: 'cl-bord', ariaHidden: 'true' }),
-      calque('cl-heros', art.heros),
+      heros,
       h('div', { className: 'cl-texte', ariaHidden: 'true' }, h('span', { className: 'cl-titre' }, b.nom),
         h('span', { className: 'cl-bas' }, h('span', { className: b.surprise ? 'cl-etiquette mot' : 'cl-etiquette' }, b.surprise ? 'Surprise' : b.emoji),
           h('span', { className: 'cl-crans' }, crans(b).map((allume) => h('i', { className: allume ? '' : 'vide' }))))),
@@ -1607,7 +1612,7 @@ function carteBadge(b, nouveau, { calques, apercu = false } = {}) {
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue),
       !b.surprise && ligneBadge(b, () => false),
       h('small', {}, dos.date, b.surprise ? '' : ` ${dos.prochain}`))));  // le cartouche « Unique » dit déjà « surprise »
-  if (!apercu) animerCarte(el);
+  if (!apercu) animerCarte(el, { mode, ouvrir: () => ouvrirEnGrand(el, () => carteBadge(b, nouveau, { mode: 'grande' }), b.nom) });
   return el;
 }
 
@@ -1628,12 +1633,102 @@ const jourEnMots = (jour) => `le ${new Date(`${jour}T12:00:00`).toLocaleDateStri
 const moinsDeMouvement = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DUREE_BOUCLES = 6000; // les boucles du décor s'arrêtent d'elles-mêmes
 
-// L'inclinaison au pointeur et au toucher, le retournement (toucher ou Entrée) et les boucles du décor, qui ne tournent
-// que quand on regarde la carte : partagés par la carte de ligne et la carte de Badge.
-function animerCarte(el) {
+// Le diorama (#304) : de 3 à 5 calques, du fond vers le héros. Les calques du fond glissent dans le cadre, chacun à sa
+// profondeur fixe selon sa place (`--k` : glissement, `--e` : agrandissement) ; le héros (le dernier) sort du cadre, en 3D CSS.
+// `calque(classe, svg)` : le constructeur de calque du gabarit appelant. Le premier du fond garde `cl-l1`, les autres `cl-l2`
+// (les entrées de la cérémonie s'y accrochent).
+function diorama(calques, calque) {
+  const profondeurs = profondeursDuFond(calques.length);
+  const fond = calques.slice(0, -1).map((svg, i) => {
+    const el = calque(`cl-fond ${i === 0 ? 'cl-l1' : 'cl-l2'}`, svg);
+    el.style.cssText = `--k:${profondeurs[i].k}; --e:${profondeurs[i].e}`;
+    return el;
+  });
+  return { fond, heros: calque('cl-heros', calques.at(-1)) };
+}
+
+// Le gyroscope (#304) : on écoute l'orientation de l'appareil, sauf hors HTTPS (rien ne s'affiche, l'inclinaison reste au
+// doigt). Sur iOS la permission se demande au premier geste (le toucher qui ouvre la carte) ; si ce geste n'a pas suffi,
+// un bouton la redemande dans le dialogue.
+let etatGyro = 'inconnu'; // 'inconnu' | 'actif' | 'refuse' | 'a-demander'
+const profilGyro = () => gyroscope({ securise: window.isSecureContext === true, capteur: typeof DeviceOrientationEvent !== 'undefined', permission: typeof DeviceOrientationEvent?.requestPermission === 'function' });
+function demanderGyro() {
+  if (profilGyro() !== 'permission' || etatGyro === 'actif' || etatGyro === 'refuse') return Promise.resolve();
+  const fin = (r) => { etatGyro = r === 'granted' ? 'actif' : 'refuse'; };
+  const rate = () => { etatGyro = 'a-demander'; };
+  try { return DeviceOrientationEvent.requestPermission().then(fin, rate); } catch { rate(); return Promise.resolve(); }
+}
+
+// La carte ouverte en grand : inclinaison au pointeur, au toucher et au gyroscope, lissée image par image ; au repos elle
+// respire (un va-et-vient lent) pendant `DUREE_RESPIRATION`, puis se pose (WCAG 2.2.2) ; un geste la relance. Sous mouvement
+// réduit : rien, la carte reste à plat. S'arrête quand la carte quitte le document.
+const ATTENTE_REPOS = 1800;
+function inclinerEnGrand(el) {
+  if (moinsDeMouvement()) return;
+  let cible = { x: 0, y: 0 }, courant = { x: 0, y: 0 }, dernierGeste = performance.now() - ATTENTE_REPOS; // elle respire dès l'ouverture
+  const viser = (p) => { cible = { x: Math.max(-1, Math.min(1, p.x)), y: Math.max(-1, Math.min(1, p.y)) }; dernierGeste = performance.now(); };
+  const pointeur = (e) => { const r = el.getBoundingClientRect(); viser({ x: ((e.clientX - r.left) / r.width - .5) * 2, y: ((e.clientY - r.top) / r.height - .5) * 2 }); el.classList.add('actif'); };
+  const repos = () => { viser({ x: 0, y: 0 }); el.classList.remove('actif'); };
+  el.addEventListener('pointermove', pointeur);
+  el.addEventListener('pointerdown', pointeur);
+  el.addEventListener('pointerleave', repos);
+  el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') repos(); });
+  el.addEventListener('pointercancel', repos);
+  const gyro = (e) => { const p = inclinaisonGyro(e); if (p) viser(p); };
+  if (profilGyro() !== 'aucun') window.addEventListener('deviceorientation', gyro);
+  const image = (t) => {
+    if (!el.isConnected) return window.removeEventListener('deviceorientation', gyro);
+    const sansGeste = t - dernierGeste;
+    if (sansGeste > ATTENTE_REPOS && sansGeste < ATTENTE_REPOS + DUREE_RESPIRATION) cible = respiration(t);
+    else if (sansGeste >= ATTENTE_REPOS + DUREE_RESPIRATION) cible = { x: 0, y: 0 };
+    courant = versLaCible(courant, cible, sansGeste < ATTENTE_REPOS ? .25 : .05);
+    el.style.setProperty('--px', courant.x.toFixed(3)); el.style.setProperty('--py', courant.y.toFixed(3));
+    requestAnimationFrame(image);
+  };
+  requestAnimationFrame(image);
+}
+
+// Le dialogue de la carte en grand (#304) : la carte à sa taille, « Retourner » et « Fermer ». `fabrique()` dessine la carte
+// en mode `grande`. Échap ferme aussi ; le focus revient à la petite carte (ou, si l'écran a été redessiné, à la carte du même
+// emplacement). `ouvreur` : la petite carte touchée.
+function ouvrirEnGrand(ouvreur, fabrique, nom) {
+  const attenteGyro = demanderGyro(); // le toucher qui ouvre est le premier geste
+  const cle = ouvreur.closest('[data-cle]')?.dataset.cle;
+  const carte = fabrique();
+  const dlg = h('dialog', { className: 'carte-grande', ariaLabel: TEXTES_CARTE_GRANDE.dialogue(nom) });
+  const retourner = h('button', { type: 'button', className: 'cg-retourner', onclick: () => carte.classList.toggle('retournee') }, TEXTES_CARTE_GRANDE.retourner);
+  const fermer = h('button', { type: 'button', className: 'secondaire cg-fermer', onclick: () => dlg.close() }, TEXTES_CARTE_GRANDE.fermer);
+  // Le bouton gyroscope n'existe que s'il sert : HTTPS, un appareil qui demande la permission, et le premier geste n'a pas suffi.
+  const zoneGyro = h('div', { className: 'cg-gyro-zone' });
+  const proposerGyro = () => {
+    if (!dlg.isConnected || profilGyro() !== 'permission' || etatGyro !== 'a-demander') return zoneGyro.replaceChildren();
+    zoneGyro.replaceChildren(h('button', { type: 'button', className: 'secondaire cg-gyro', onclick: async () => {
+      try { etatGyro = (await DeviceOrientationEvent.requestPermission()) === 'granted' ? 'actif' : 'refuse'; } catch { etatGyro = 'a-demander'; }
+      proposerGyro();
+    } }, TEXTES_CARTE_GRANDE.gyroscope));
+  };
+  attenteGyro.then(proposerGyro);
+  dlg.append(h('div', { className: 'cg-scene' }, carte, h('div', { className: 'cg-actions' }, retourner, fermer), zoneGyro));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => {
+    dlg.remove();
+    const cible = ouvreur.isConnected ? ouvreur : cle && document.querySelector(`[data-cle="${CSS.escape(cle)}"] .carte-ligne-carte`);
+    if (cible) cible.focus();
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+// L'inclinaison au pointeur et au toucher, le retournement et les boucles du décor, qui ne tournent que quand on regarde la
+// carte : partagés par la carte de ligne et la carte de Badge. `mode` : 'ouvrir' (toucher ouvre la carte en grand, `ouvrir()` ;
+// les petites cartes suivent le doigt puis reviennent à plat, sans bouger seules), 'retourner' (toucher ou Entrée la retourne :
+// cérémonie, Vue parent) ou 'grande' (la carte du dialogue : respire, gyroscope, retourne au toucher).
+function animerCarte(el, { mode = 'ouvrir', ouvrir } = {}) {
   let arret;
   const bouger = (x, y) => { el.style.setProperty('--px', x.toFixed(3)); el.style.setProperty('--py', y.toFixed(3)); };
   const regarder = () => { el.classList.add('regarde'); clearTimeout(arret); arret = setTimeout(() => el.classList.remove('regarde'), DUREE_BOUCLES); };
+  const retourner = () => { const retournee = el.classList.toggle('retournee'); if (el.localName === 'button') el.ariaPressed = String(retournee); regarder(); };
+  if (mode === 'grande') { inclinerEnGrand(el); regarder(); el.addEventListener('click', retourner); return; }
   const pointeur = (e) => { // inclinaison au pointeur et au toucher, de -1 à 1 depuis le centre
     if (moinsDeMouvement()) return;
     const r = el.getBoundingClientRect();
@@ -1648,31 +1743,34 @@ function animerCarte(el) {
   el.addEventListener('pointerleave', repos);
   el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') repos(); });
   el.addEventListener('pointercancel', repos);
-  el.addEventListener('click', () => { const retournee = el.classList.toggle('retournee'); el.ariaPressed = String(retournee); regarder(); });
+  el.addEventListener('click', mode === 'ouvrir' ? () => { regarder(); ouvrir(); } : retourner);
 }
 
 const CRANS_MAX = 8; // la pastille d'une carte de ligne (#232) ; DESIGN.md « Les stations »
-function carteLigne(c) {
+function carteLigne(c, { mode = 'ouvrir' } = {}) {
   const cle = cleCategorieCarte(c.categorie), calques = calquesDeCarte(c), dos = dosCarteLigne(c, jourEnMots);
   // Une station par Objectif (tous Retenus), en petits crans comme ceux d'une carte de Badge, puis le ✓ de l'Acquisition.
   const nCrans = Math.min(objectifsDeCarte(c.objectifs).length, CRANS_MAX); // au-delà, la pastille ne grossit plus : le texte alternatif dit le compte exact
   const crans = Array.from({ length: nCrans }, (_, i) => h('i', { style: `--i:${i}` }));
   const calque = (classe, svg) => h('div', { className: `cl-calque ${classe}`, ariaHidden: 'true', innerHTML: svg });
-  const el = h('button', { type: 'button', className: `carte-ligne-carte ${cle}`, ariaPressed: 'false', ariaLabel: libelleCarteLigne(c, jourEnMots),
+  const { fond, heros } = diorama(calques, calque);
+  const grande = mode === 'grande';
+  const el = h(grande ? 'div' : 'button', { ...(grande ? { role: 'group' } : { type: 'button', ariaPressed: 'false' }), className: `carte-ligne-carte ${cle}${grande ? ' grande' : ''}`, ariaLabel: libelleCarteLigne(c, jourEnMots),
     style: `--ligne: var(--ligne-${cle})` },
+  h('div', { className: 'cl-sol', ariaHidden: 'true' }),
   h('div', { className: 'cl-incl' },
     h('div', { className: 'cl-face cl-avant' },
-      // À plat, tant que le diorama n'est pas là : le fond, les calques du milieu l'un sur l'autre, puis le héros (le dernier).
-      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, calque('cl-l1', calques[0]), calques.slice(1, -1).map((svg) => calque('cl-l2', svg))),
+      // Le fond dans le cadre (chaque calque à sa profondeur), le héros devant, puis le titre et la pastille, plus en avant encore.
+      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, fond),
       h('div', { className: 'cl-bord', ariaHidden: 'true' }),
-      calque('cl-heros', calques.at(-1)),
+      heros,
       h('div', { className: 'cl-texte', ariaHidden: 'true' }, h('span', { className: 'cl-titre' }, c.titre),
         h('span', { className: 'cl-bas' }, h('span', { className: 'cl-etiquette' }, c.categorie),
           h('span', { className: 'cl-crans cl-stations', style: `--nc:${nCrans}` }, crans, h('b', { className: 'cl-acquis' }, '✓')))),
       h('div', { className: 'cl-reflet', ariaHidden: 'true' })),
     h('div', { className: 'cl-face cl-dos', ariaHidden: 'true' },
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue), h('small', {}, dos.date))));
-  animerCarte(el);
+  animerCarte(el, { mode, ouvrir: () => ouvrirEnGrand(el, () => carteLigne(c, { mode: 'grande' }), c.titre) });
   return el;
 }
 

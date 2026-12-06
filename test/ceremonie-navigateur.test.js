@@ -41,7 +41,7 @@ async function eleveAvecCarte(pseudo, { avecLecon = false } = {}) {
   const store = createStore(eleves);
   const profil = await store.creerEleve({ pseudo, age: 11, niveau: 'Primaire 6' });
   const lecon = avecLecon ? (await store.creerLecon(profil.slug, { sujet: 'Les volcans', mode: 'libre' })).id : '0001-volcans';
-  const carte = { lecon, titre: 'Les volcans', categorie: 'sciences', objectifs: 3, jourAcquisition: '2026-11-02', etat: 'generique', essais: 2, calques: sceneGenerique({ lecon, categorie: 'sciences' }), prete: '2026-11-02T10:00:00.000Z', retourne: null };
+  const carte = { lecon, titre: 'Les volcans', categorie: 'sciences', objectifs: 3, jourAcquisition: '2026-11-02', etat: 'generique', essais: 2, calques: sceneGenerique({ lecon, categorie: 'sciences' }).calques, prete: '2026-11-02T10:00:00.000Z', retourne: null };
   await fs.writeFile(path.join(eleves, profil.slug, 'cartes.json'), JSON.stringify({ version: 1, livraison: '2026-10-01T10:00:00.000Z', son: false, ecartees: [], cartes: { [carte.lecon]: carte }, paliers: {} }));
   return profil.slug;
 }
@@ -226,7 +226,7 @@ async function eleveCartePasPrete(pseudo) {
   const fichier = path.join(eleves, profil.slug, 'cartes.json');
   const ecrire = (c) => fs.writeFile(fichier, JSON.stringify({ version: 1, livraison: '2026-10-01T10:00:00.000Z', son: false, ecartees: [], cartes: { [lecon]: c }, paliers: {} }));
   await ecrire(carte);
-  const rendrePrete = () => ecrire({ ...carte, etat: 'prete', calques: sceneGenerique({ lecon, categorie: 'sciences' }), prete: '2026-11-02T10:00:00.000Z' });
+  const rendrePrete = () => ecrire({ ...carte, etat: 'prete', calques: sceneGenerique({ lecon, categorie: 'sciences' }).calques, prete: '2026-11-02T10:00:00.000Z' });
   return { slug: profil.slug, fichier, rendrePrete, lecon };
 }
 

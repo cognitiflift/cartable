@@ -260,6 +260,9 @@ _Avoid_: loot, pack, tirage, rareté, butin
 **Carte de ligne**:
 Carte unique gagnée la première fois qu'une Leçon (libre ou de révision) devient Acquise, ou, bien en tête (80 % ou plus), compte au moins 3 Objectifs Retenus (la Leçon n'a pas à attendre sa dernière station), composée par l'agent pour son sujet (type de tâche **carte**, en arrière-plan) : trois calques de dessin, la ligne de la Leçon (ses stations sont ses Objectifs) et le terminus « ACQUIS ✓ » dessinés par l'appli. Après deux tentatives ratées, l'appli la dessine elle-même en **scène générique**. Les Leçons qui la méritaient déjà à la livraison des cartes n'en ont pas.
 
+**Carte ouverte en grand**:
+Toucher une carte (de ligne dans Mon réseau ou l'encart d'une Leçon, ou de Badge) ouvre un dialogue avec la même carte à sa taille, un diorama de 3 à 5 calques, avec « Retourner » et « Fermer » ; Échap ferme aussi et le focus revient à la petite carte. Seule la carte en grand respire au repos (et la cérémonie) ; les petites suivent le doigt puis reviennent à plat. Sous mouvement réduit, rien ne bouge seul.
+
 **Mon réseau**:
 La grille des Cartes de ligne retournées de l'Élève dans Mes badges, de la plus récente à la plus ancienne, au-dessus des cartes de Badge. Sans décompte, sans jauge. Sur l'accueil, la carte de ligne d'une Leçon retournée s'affiche aussi dans l'encart de sa Leçon.
 

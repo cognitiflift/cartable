@@ -649,22 +649,31 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .collection .cartes-reseau { display:grid; grid-template-columns:repeat(auto-fill, minmax(8.5rem, 1fr)); gap:1.1rem .9rem; padding:.6rem 0 1.1rem; }
 .collection .cartes-reseau li + li { border-top:0; }
 .collection .cartes-reseau li { width:100%; max-width:12.5rem; justify-self:center; }
-.carte-ligne-carte { container-type:inline-size; --px:0; --py:0; --sur-ligne:var(--sur-accent); position:relative; display:block; width:100%; aspect-ratio:5/7; padding:0; border:0; border-radius:18px; background:none; color:var(--sur-nuit); font:inherit; text-align:left; cursor:pointer; perspective:700px; -webkit-tap-highlight-color:transparent; touch-action:pan-y; }
+@property --tourne { syntax:'<number>'; inherits:true; initial-value:0; }
+.carte-ligne-carte { container-type:inline-size; --px:0; --py:0; --incl:20deg; --z:.5; --sur-ligne:var(--sur-accent); position:relative; display:block; width:100%; aspect-ratio:5/7; padding:0; border:0; border-radius:18px; background:none; color:var(--sur-nuit); font:inherit; text-align:left; cursor:pointer; perspective:700px; -webkit-tap-highlight-color:transparent; touch-action:pan-y; }
 .carte-ligne-carte:focus-visible { outline:3px solid var(--accent); outline-offset:4px; }
-.cl-incl { position:absolute; inset:0; transform-style:preserve-3d; transition:transform .5s cubic-bezier(.2,.8,.2,1); transform:rotateY(calc(var(--px) * 10deg)) rotateX(calc(var(--py) * -10deg)); }
+/* Le diorama (#304) : l'inclinaison va jusqu'à 20° (--incl), le retournement s'y ajoute (--tourne, 0 ou 1). La profondeur --z
+   (1 sur la carte en grand, .5 sur les petites) règle de combien le héros, le titre et la pastille sortent du plan ; chaque
+   couche sortie est rétrécie de z/perspective pour garder sa taille apparente. */
+.cl-incl { position:absolute; inset:0; transform-style:preserve-3d; transition:transform .5s cubic-bezier(.2,.8,.2,1); transform:rotateY(calc(var(--px) * var(--incl) + var(--tourne) * 180deg)) rotateX(calc(var(--py) * var(--incl) * -1)); }
 .carte-ligne-carte.actif .cl-incl { transition:transform .08s linear; }
-.carte-ligne-carte.retournee .cl-incl { transform:rotateY(180deg); }
+.carte-ligne-carte.retournee { --tourne:1; }
 .cl-face { position:absolute; inset:0; border-radius:18px; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+.cl-avant { transform-style:preserve-3d; }
+.cl-avant > * { backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+/* L'ombre au sol : sous la carte, elle glisse et s'étire à l'inverse de l'inclinaison. */
+.cl-sol { position:absolute; left:10%; right:10%; bottom:-.8rem; height:1.3rem; border-radius:50%; background:radial-gradient(closest-side, rgb(var(--ombre) / .5), transparent); transform:translateX(calc(var(--px) * -12%)) scaleX(calc(1 + var(--py) * .12)); transition:transform .5s cubic-bezier(.2,.8,.2,1); pointer-events:none; }
+.carte-ligne-carte.actif .cl-sol { transition:transform .08s linear; }
+.carte-ligne-carte.apercu .cl-sol { display:none; }
 .cl-avant { box-shadow:0 10px 26px rgb(var(--ombre) / .25); }
 .cl-cadre { position:absolute; inset:0; overflow:hidden; border-radius:18px; background:var(--nuit); }
 .cl-calque { position:absolute; inset:0; transition:transform .5s cubic-bezier(.2,.8,.2,1); pointer-events:none; }
 .cl-calque svg { display:block; width:100%; height:100%; overflow:visible; }
-.cl-l1 { transform:translate(calc(var(--px) * -4px), calc(var(--py) * -4px)) scale(1.06); }
-.cl-l2 { transform:translate(calc(var(--px) * 7px), calc(var(--py) * 7px)); }
-.cl-heros { transform:translate(calc(var(--px) * 14px), calc(var(--py) * 14px)); }
-.cl-heros svg { filter:drop-shadow(0 .35rem .5rem rgb(var(--ombre) / .35)); }
+.cl-fond { transform:translate(calc(var(--px) * var(--k) * 1px), calc(var(--py) * var(--k) * 1px)) scale(var(--e)); }
+.cl-heros { transform:translateZ(calc(var(--z) * 40px)) scale(calc(1 - var(--z) * .057)) translate(calc(var(--px) * 10px), calc(var(--py) * 10px)); }
+.cl-heros svg { filter:drop-shadow(calc(var(--px) * -8px) calc(.35rem + var(--py) * -6px) .5rem rgb(var(--ombre) / .4)); }
 .carte-ligne-carte.actif .cl-calque { transition:transform .08s linear; }
-.cl-bord { position:absolute; inset:0; border-radius:18px; box-shadow:inset 0 0 0 .3rem var(--ligne); pointer-events:none; }
+.cl-bord { position:absolute; inset:0; border-radius:18px; box-shadow:inset 0 0 0 .3rem var(--ligne); pointer-events:none; transform:translateZ(1px); }
 /* Les stations de la carte (#232) : une pastille en bas à droite, comme les crans d'une carte de Badge. Un cran par Objectif
    (tous Retenus, en `retenu`), puis le ✓ de l'Acquisition ; ils rétrécissent pour que n tiennent. */
 .cl-stations { --pt:max(.45rem, min(.6rem, calc(42cqw / var(--nc)))); flex:0 0 auto; align-items:center; gap:min(.25rem, calc(8cqw / var(--nc))); margin-left:auto; }
@@ -673,10 +682,10 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 /* Une Catégorie longue ou beaucoup de crans : la pastille passe seule sur sa rangée, à droite, plutôt que d'écraser le mot. */
 .carte-ligne-carte .cl-bas { flex-wrap:wrap; row-gap:.3rem; align-items:flex-end; }
 .carte-ligne-carte .cl-etiquette { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cl-texte { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:.7rem .75rem .6rem; border-radius:18px; background:linear-gradient(to bottom, rgb(var(--ombre) / .62), transparent 30%, transparent 78%, rgb(var(--ombre) / .55)); pointer-events:none; }
+.cl-texte { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:.7rem .75rem .6rem; border-radius:18px; background:linear-gradient(to bottom, rgb(var(--ombre) / .62), transparent 30%, transparent 78%, rgb(var(--ombre) / .55)); pointer-events:none; transform:translateZ(calc(var(--z) * 56px)) scale(calc(1 - var(--z) * .08)); }
 .cl-titre { max-width:92%; font:800 .92rem/1.15 var(--police-titre); text-wrap:balance; overflow-wrap:anywhere; text-shadow:0 1px 5px rgb(var(--ombre) / .7); }
 .cl-etiquette { font-size:.78rem; line-height:1.2; color:var(--sur-nuit); text-shadow:0 1px 5px rgb(var(--ombre) / .7); }
-.cl-reflet { position:absolute; inset:0; border-radius:18px; pointer-events:none; mix-blend-mode:soft-light; opacity:0; transition:opacity .3s; background:radial-gradient(circle at calc(50% + var(--px) * 50%) calc(50% + var(--py) * 50%), var(--sur-nuit), transparent 55%); }
+.cl-reflet { position:absolute; inset:0; border-radius:18px; pointer-events:none; transform:translateZ(calc(var(--z) * 60px)) scale(calc(1 - var(--z) * .086)); mix-blend-mode:soft-light; opacity:0; transition:opacity .3s; background:radial-gradient(circle at calc(50% + var(--px) * 50%) calc(50% + var(--py) * 50%), var(--sur-nuit), transparent 55%); }
 .carte-ligne-carte.actif .cl-reflet { opacity:.5; }
 .cl-dos { transform:rotateY(180deg); display:flex; flex-direction:column; gap:.45rem; padding:.9rem .8rem; overflow:auto; background:var(--carte); color:var(--texte); box-shadow:inset 0 0 0 .3rem var(--ligne), 0 10px 26px rgb(var(--ombre) / .25); }
 .cl-cartouche { align-self:flex-start; max-width:100%; padding:.3rem .5rem .22rem; border-radius:7px; background:var(--ligne); color:var(--sur-ligne); font:800 .74rem/1 var(--police-titre); text-transform:uppercase; letter-spacing:.07em; overflow-wrap:anywhere; }
@@ -709,7 +718,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .cl-crans { display:flex; gap:.25rem; padding:.28rem .4rem; border-radius:999px; background:rgb(var(--ombre) / .55); }
 .cl-crans i { width:.6rem; height:.6rem; border-radius:50%; background:var(--ligne); box-shadow:0 0 0 .1rem var(--sur-nuit); }
 .cl-crans i.vide { background:transparent; box-shadow:none; border:.14rem dashed var(--station-vide); }
-.carte-badge-carte .nouveau { position:absolute; top:.55rem; right:.55rem; margin:0; box-shadow:0 0 0 .15rem var(--nuit); }
+.carte-badge-carte .nouveau { position:absolute; top:.55rem; right:.55rem; margin:0; box-shadow:0 0 0 .15rem var(--nuit); transform:translateZ(calc(var(--z) * 60px)); }
 /* Un mot de titre ne se coupe jamais au milieu (« Correspondance ») : le corps suit la largeur de la carte ; le voile du haut
    est plus dense que celui des cartes de ligne, pour que le titre se lise sur le héros qui monte (lune, sommet, étoile). */
 .carte-badge-carte .cl-titre { max-width:80%; overflow-wrap:break-word; }
@@ -726,7 +735,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .carte-badge-carte .cl-dos small { margin-top:auto; line-height:1.2; }
 /* La feuille holographique : un dégradé de jetons qui suit le pointeur (--px, --py) ; fixe, mais présent, sous
    prefers-reduced-motion. Aucun éclat : un reflet lent, qui ne clignote pas. */
-.cl-holo { position:absolute; inset:0; border-radius:18px; pointer-events:none; mix-blend-mode:color-dodge; opacity:.2; transition:opacity .3s, background-position .5s cubic-bezier(.2,.8,.2,1);
+.cl-holo { position:absolute; inset:0; border-radius:18px; pointer-events:none; transform:translateZ(calc(var(--z) * 60px)) scale(calc(1 - var(--z) * .086)); mix-blend-mode:color-dodge; opacity:.2; transition:opacity .3s, background-position .5s cubic-bezier(.2,.8,.2,1);
   background:linear-gradient(115deg, transparent 20%, var(--palier-diamant) 34%, var(--palier-unique) 44%, var(--nouveau) 54%, var(--retenu) 64%, transparent 78%) calc(50% + var(--px) * 40%) calc(50% + var(--py) * 40%) / 260% 260%; }
 .carte-badge-carte.actif .cl-holo { opacity:.55; transition:opacity .3s, background-position .08s linear; }
 /* À découvrir : une carte hachurée qui dit ce que le Badge salue, sans dessin ni décompte. */
@@ -736,6 +745,28 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .carte-badge-carte.verrou strong { font:800 1.15rem/1.15 var(--police-titre); color:var(--doux); text-wrap:balance; }
 .carte-badge-carte.verrou p { margin:0; font-size:.92rem; line-height:1.25; color:var(--doux); }
 @media (prefers-reduced-motion: reduce) { .cl-holo { transition:none; } }
+
+/* La carte ouverte en grand (#304) : un dialogue sur le voile, comme la cérémonie. La carte y est un diorama à pleine
+   profondeur (--z:1), qui respire au repos et suit le doigt, le pointeur et le gyroscope ; elle ne bouge pas seule sous
+   prefers-reduced-motion (le script ne l'anime pas). Le retournement s'anime par --tourne (un nombre). */
+.carte-grande { border:0; padding:0; background:color-mix(in srgb, var(--nuit) 88%, transparent); max-width:none; max-height:none; width:100vw; height:100dvh; color:var(--sur-nuit); overflow-y:auto; }
+.carte-grande[open] { display:grid; place-items:center; }
+.carte-grande::backdrop { background:var(--voile); }
+.carte-grande :focus-visible { outline:3px solid var(--sur-nuit); outline-offset:3px; }
+.cg-scene { display:flex; flex-direction:column; align-items:center; gap:1.8rem; padding:1rem 1rem 1.6rem; }
+.carte-ligne-carte.grande { --z:1; width:min(78vw, 20rem, calc((100dvh - 11rem) * 5 / 7)); cursor:default; touch-action:none; transition:--tourne .6s cubic-bezier(.2,.8,.2,1); }
+.carte-ligne-carte.grande .cl-incl, .carte-ligne-carte.grande .cl-calque, .carte-ligne-carte.grande .cl-sol { transition:none; }
+.grande .cl-sol { bottom:-1.3rem; height:1.8rem; }
+.grande .cl-titre { font-size:1.35rem; }
+.grande .cl-etiquette { font-size:.92rem; }
+.grande .cl-dos p { font-size:.92rem; }
+.cg-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.8rem; }
+button.cg-retourner, button.cg-retourner:hover { background:var(--nouveau); color:var(--sur-nouveau); }
+button.cg-retourner:hover { filter:brightness(.95); }
+.cg-retourner { min-height:2.75rem; padding:.55rem 1.2rem; border:0; border-radius:12px; background:var(--nouveau); color:var(--sur-nouveau); font:800 1.15rem var(--police); cursor:pointer; }
+button.cg-fermer, button.cg-gyro, button.cg-fermer:hover, button.cg-gyro:hover { background:transparent; color:var(--sur-nuit); }
+.cg-fermer, .cg-gyro { min-height:2.75rem; padding-inline:1.2rem; background:transparent; color:var(--sur-nuit); border-color:color-mix(in srgb, var(--sur-nuit) 32%, transparent); }
+.cg-gyro[hidden] { display:none; }
 
 /* Nouvelles cartes et cérémonie (#187). Face cachée : rayures de la couleur neutre (jamais celle du Palier, qui ne se dit
    pas avant le geste), médaillon du Badge ou 🚉, « Nouveau ». La cérémonie : un dialogue sur le voile ; les entrées sont

@@ -37,3 +37,12 @@ export function calquesDeCarte(c) {
   if (liste && liste.length >= 3 && liste.length <= 5 && liste.every((s) => typeof s === 'string' && s)) return liste;
   throw new Error(`Carte « ${c.titre} » sans calques : le serveur doit les fournir`);
 }
+
+// Le diorama : la profondeur de chaque calque du fond (tous sauf le héros, le dernier) est fixe selon sa place, du plus
+// lointain (qui glisse le plus, en sens inverse du héros, et déborde le plus) au plus proche. `k` : glissement en px par unité
+// d'inclinaison (-1 à 1) ; `e` : agrandissement qui garde le bord couvert pendant le glissement.
+export function profondeursDuFond(nombreDeCalques) {
+  if (!Number.isInteger(nombreDeCalques) || nombreDeCalques < 3 || nombreDeCalques > 5) throw new Error(`Une carte compte de 3 à 5 calques, pas ${nombreDeCalques}`);
+  const fond = nombreDeCalques - 1;
+  return Array.from({ length: fond }, (_, i) => ({ k: -16 + (12 * i) / (fond - 1), e: Math.round((1.14 - (0.1 * i) / (fond - 1)) * 100) / 100 }));
+}

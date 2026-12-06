@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, calquesDeCarte, dosCarteLigne } from '../public/carte-ligne-texte.js';
+import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, calquesDeCarte, dosCarteLigne, profondeursDuFond } from '../public/carte-ligne-texte.js';
 
 const carte = (surcharge = {}) => ({
   lecon: 'b', titre: 'Les volcans', categorie: 'Sciences', objectifs: 3, jourAcquisition: '2026-11-11',
@@ -42,6 +42,21 @@ test('Une carte sans les trois calques échoue visiblement : le serveur les four
   assert.throws(() => calquesDeCarte(carte({ calques: { l1: '<svg/>', l2: '', heros: '<svg/>' } })), /sans calques/);
   assert.throws(() => calquesDeCarte(carte({ calques: ['<svg/>', '<svg/>'] })), /sans calques/);
   assert.throws(() => calquesDeCarte(carte({ calques: Array(6).fill('<svg/>') })), /sans calques/);
+});
+
+test('Diorama : chaque calque du fond a une profondeur fixe selon sa place, du plus lointain au plus proche', () => {
+  // De 3 à 5 calques : le héros (le dernier) sort du cadre ; il reste de 2 à 4 calques de fond.
+  assert.deepEqual(profondeursDuFond(3), [{ k: -16, e: 1.14 }, { k: -4, e: 1.04 }]);
+  assert.deepEqual(profondeursDuFond(4).map((p) => p.k), [-16, -10, -4]);
+  assert.deepEqual(profondeursDuFond(5).map((p) => p.k), [-16, -12, -8, -4]);
+  for (const n of [3, 4, 5]) {
+    const fond = profondeursDuFond(n);
+    assert.equal(fond.length, n - 1);
+    assert.deepEqual(fond, [...fond].sort((a, b) => a.k - b.k), 'le plus lointain bouge le plus, en sens inverse');
+    assert.deepEqual(fond, [...fond].sort((a, b) => b.e - a.e), 'le plus lointain est le plus agrandi');
+  }
+  assert.throws(() => profondeursDuFond(2), /3 à 5/);
+  assert.throws(() => profondeursDuFond(6), /3 à 5/);
 });
 
 test('Le dos : cartouche de la Catégorie, nom, ce que la carte salue, date', () => {

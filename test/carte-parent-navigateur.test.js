@@ -62,7 +62,7 @@ before(async () => {
   const eleves = path.join(dossier, 'eleves');
   const profil = await createStore(eleves).creerEleve({ pseudo: 'Cdp-Cartes', age: 11, niveau: 'Primaire 6' });
   slug = profil.slug;
-  const carte = (lecon, titre, jour, retourne) => ({ lecon, titre, categorie: 'sciences', objectifs: 3, jourAcquisition: jour, etat: 'generique', essais: 2, calques: sceneGenerique({ lecon, categorie: 'sciences' }), prete: `${jour}T10:00:00.000Z`, retourne });
+  const carte = (lecon, titre, jour, retourne) => ({ lecon, titre, categorie: 'sciences', objectifs: 3, jourAcquisition: jour, etat: 'generique', essais: 2, calques: sceneGenerique({ lecon, categorie: 'sciences' }).calques, prete: `${jour}T10:00:00.000Z`, retourne });
   geyser = (await createStore(eleves).creerLecon(slug, { sujet: 'Les geysers', mode: 'libre' })).id; // la seule dont la Leçon existe encore
   const f = { version: 1, livraison: '2026-10-01T10:00:00.000Z', son: false, ecartees: [], paliers: {},
     cartes: { volcans: carte('volcans', 'Les volcans', '2026-11-02', '2026-11-03T10:00:00.000Z'), dunes: carte('dunes', 'Les dunes', '2026-11-04', null),
@@ -122,7 +122,7 @@ test('Vue parent : la rubrique Cartes liste les cartes, la galerie change la ver
   // Côté Élève : le dessin a changé, la carte reste retournée.
   const carte = (await (await fetch(`${base}api/eleves/${slug}/cartes/ligne/volcans`)).json()).carte;
   assert.equal(carte.retourne, '2026-11-03T10:00:00.000Z');
-  assert.match(carte.calques.heros, /./);
+  assert.match(carte.calques.at(-1), /./);
   assert.notEqual(carte.calques.heros, avant);
 });
 

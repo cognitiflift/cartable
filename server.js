@@ -14,6 +14,7 @@ import { avecAdressesDImages, adresseDImageServie } from './public/kit/v1/figure
 import { validerCadrage, promptCadrage, QUESTIONS_CADRAGE, QUESTIONS_AVEC_SUJET, questionsDuMode } from './lib/cadrage.js';
 import { rapatrierImages, imagesASignaler } from './lib/images.js';
 import { maintenantDe } from './lib/horloge.js';
+import { serieDuPoint } from './lib/serie-point.js';
 import { revisionsDuJour, revisionDeLaLecon, controlesProches } from './lib/revisions.js';
 import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js';
 import { vueParent } from './lib/parent.js';
@@ -638,8 +639,11 @@ async function etatPoint(slug, maintenant) {
   // Serveur redémarré pendant la préparation des questions du Point (#292) : elle reprend là où elle en était.
   if (point?.matieres.some((m) => m.preparation === 'en-cours') && !questionsPointEnCours.has(slug)) preparerQuestionsDuPoint(slug, semaine);
   const leconDe = (id) => lecons.find((l) => l.id === id);
+  const { restantes, enPreparation } = serieDuPoint({ lecons, points: pointsDe(fichier), semaine }); // série « Mes questions de la semaine » (#295)
   return {
     semaine,
+    questionsRestantes: restantes,
+    enPreparation,
     aProposer: pointAProposer(fichier, semaine),
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
@@ -1602,6 +1606,12 @@ async function api(req, res, segments) {
     // le repérage en arrière-plan (202) ; POST questions { categorie } ouvre les questions dans la Leçon du chapitre.
     if (!id && m === 'GET') return json(res, 200, await etatPoint(slug, maintenant));
     if (!id && m === 'PUT') return json(res, 200, await confirmerPointSemaine(slug, await lireCorps(req), maintenant));
+    // Série « Mes questions de la semaine » (#295) : les questions du Point de la semaine, dans le budget, relance comprise.
+    // Les réponses vont par POST /revisions, une à une ; relire la série après chacune donne la relance.
+    if (id === 'serie' && !r3 && m === 'GET') {
+      const serie = serieDuPoint({ lecons: await store.leconsLues(slug, { maintenant }), points: pointsDe(await store.modifierPoint(slug, (f) => [f, f])), semaine: semaineDe(maintenant) });
+      return json(res, 200, { ...serie, questions: serie.questions.map((q) => avecAdresseDImage(slug, q)) });
+    }
     if (id === 'journal' && !r3 && m === 'POST') {
       const { fichiers } = await lireCorps(req, 40_000_000);
       if (pointsEnCours.has(slug)) throw new HttpError(409, 'Le journal est déjà en cours de lecture');

@@ -74,6 +74,18 @@ FIN
     echo '{"result":"ok","session_id":"s","is_error":false,"total_cost_usd":0.1}'
     exit 0;;
 esac
+case "$(basename "$PWD")" in
+  point)
+    printf '{"objectifs":[],"questions":[' > questions-point.json
+    i=1; while [ $i -le 4 ]; do
+      [ $i -gt 1 ] && printf ',' >> questions-point.json
+      printf '{"id":"p%s","type":"qcm","enonce":"Combien font %s plus un ?","reponses":["A","B"],"bonne":0,"explication":"Parce que."}' $i $i >> questions-point.json
+      i=$((i+1))
+    done
+    printf ']}' >> questions-point.json
+    echo '{"result":"ok","session_id":"s-qp","is_error":false,"total_cost_usd":0.1}'
+    exit 0;;
+esac
 mkdir -p lessons
 echo '{"titre":"Les fractions","categorie":"Mathématiques"}' > lesson.json
 echo '<h1>Point</h1>' > lessons/0001-point.html
@@ -159,27 +171,35 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   assert.equal(enregistre.cetteSemaine.matieres[2].creneaux.length, 4, 'les créneaux d’origine sont enregistrés avec le Point');
   assert.deepEqual(enregistre.cetteSemaine.absences, [{ jour: 'vendredi', periodes: [1, 2] }]);
 
-  assert.ok(await cliquer('.point-recap button', 'Mes 3 ou 4 questions en Mathématiques'));
-  await jusqua(() => cdp.evaluer(`location.hash.startsWith('#/lecon/')`), 'Leçon du chapitre ouverte', 20_000);
-  const lecons = await (await fetch(`${base}api/eleves/${slug}/lecons`)).json();
-  assert.equal(lecons.length, 1);
-  assert.equal(`#/lecon/${lecons[0].id}`, await cdp.evaluer('location.hash'));
-});
-
-test('Point de la semaine : « C’était dur » sur une matière sondée, facultatif, enregistré pour la semaine suivante', { skip: raison, timeout: 40_000 }, async () => {
-  // Français vu, non soutenu : sondé (#250).
-  const r = await fetch(`${base}api/eleves/${slug}/point`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ matieres: [{ categorie: 'Français', notion: 'Le COD', etat: 'vu' }] }) });
-  assert.equal(r.status, 200);
-  await cdp.envoyer('Page.navigate', { url: `${base}?dur=${Date.now()}#/point` });
+  // Les questions se préparent en arrière-plan ; l'Élève ne clique rien pour cela.
+  await jusqua(async () => (await (await fetch(`${base}api/eleves/${slug}/point`)).json()).questionsRestantes === 4, 'questions préparées', 20_000);
+  await cdp.envoyer('Page.navigate', { url: `${base}?serie=${Date.now()}#/` });
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('a.encart-point')`), 'encart du Point');
+  assert.match(await cdp.evaluer(`document.querySelector('a.encart-point').textContent`), /Il te reste 4 questions cette semaine\./);
+  await cdp.evaluer(`document.querySelector('a.encart-point').click(); true`);
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'récapitulatif du Point');
-  const bouton = `[...document.querySelectorAll('.point-recap button')].find((b) => b.textContent.includes('C’était dur'))`;
-  assert.equal(await cdp.evaluer(`${bouton}?.ariaPressed`), 'false');
-  await cdp.evaluer(`${bouton}.click(); true`);
-  await jusqua(() => cdp.evaluer(`${bouton}?.ariaPressed === 'true'`), 'bouton enfoncé');
-  const etat = await (await fetch(`${base}api/eleves/${slug}/point`)).json();
-  assert.deepEqual(etat.cetteSemaine.dur, ['Français']);
-  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true);
+  const recap = await cdp.evaluer(`document.querySelector('.point-recap').textContent`);
+  assert.doesNotMatch(recap, /Mes 3 ou 4|C’était dur/, 'plus de bouton par matière ni « C’était dur »');
+  assert.deepEqual(await cdp.evaluer(`[...document.querySelectorAll('.point-recap button, .point-recap a.bouton')].map((b) => b.textContent.trim())`), ['Mes questions de la semaine (4)', '← Mes leçons']);
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
+
+  assert.ok(await cliquer('.point-recap a.bouton', 'Mes questions de la semaine (4)'));
+  await jusqua(() => cdp.evaluer(`location.hash === '#/point/serie' && !!document.querySelector('.kit-quiz-question')`), 'série affichée', 20_000);
+  assert.match(await cdp.evaluer(`document.querySelector('h2').textContent`), /Mes questions de la semaine/);
+  assert.equal(await cdp.evaluer(`!!document.querySelector('.revision-origine a')`), false, 'pas de page à relire');
+  await cdp.evaluer(`document.querySelector('.kit-quiz-reponse').click(); true`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.kit-quiz-sur')`), 'Confiance demandée');
+  await cdp.evaluer(`document.querySelector('.kit-quiz-sur').click(); true`);
+  await jusqua(() => cdp.evaluer(`!document.querySelector('.kit-quiz-retour').hidden`), 'Retour affiché');
+  const retour = await cdp.evaluer(`document.querySelector('.kit-quiz-retour').textContent`);
+  assert.equal(retour, 'Noté ✔️, ces questions reviendront dans tes révisions');
+  assert.doesNotMatch(await cdp.evaluer(`document.querySelector('.revisions').textContent`), /Parfait|Sans faute|1 réponse juste|Bravo/i);
+
+  // « Plus tard » : retour à l'accueil, la réponse est gardée, il en reste 3.
+  assert.ok(await cliquer('.revisions a', 'Plus tard'));
+  await jusqua(() => cdp.evaluer(`location.hash === '#/' && !!document.querySelector('a.encart-point')`), 'accueil');
+  assert.match(await cdp.evaluer(`document.querySelector('a.encart-point').textContent`), /Il te reste 3 questions cette semaine\./);
+  assert.equal((await (await fetch(`${base}api/eleves/${slug}/point`)).json()).questionsRestantes, 3);
 });
 
 // Doute sur la matière (#269) : une ligne à part par créneau incertain ; l'Élève tranche (Catégorie en jeu, autre

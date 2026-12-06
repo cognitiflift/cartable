@@ -250,3 +250,24 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   ]);
   assert.equal(JSON.stringify(enregistre.cetteSemaine).includes('Retour éval'), false, '« Pas un cours » ne laisse aucune trace');
 });
+
+// Leçon ouverte par le Point (#298) : sa carte dit « Commencer », sans mot de Maîtrise ni Niveau ; une Leçon du chapitre
+// qui a des pages garde « Continuer ».
+test('Leçon ouverte par le Point : carte « Commencer » sans mot de Maîtrise ; Leçon avec page : « Continuer »', { skip: raison, timeout: 60_000 }, async () => {
+  const eleves = path.join(dossier, 'eleves');
+  const magasin = createStore(eleves);
+  const eleve = (await magasin.creerEleve({ pseudo: 'Cdp-Depart', age: 12, niveau: 'Secondaire 1' })).slug;
+  await magasin.creerLecon(eleve, { sujet: 'Les fractions', mode: 'libre', point: { categorie: 'Mathématiques', notion: 'Les fractions' } });
+  const ancienne = await magasin.creerLecon(eleve, { sujet: 'Le COD', mode: 'libre', point: { categorie: 'Français', notion: 'Le COD' } });
+  const pages = path.join(eleves, eleve, 'lecons', ancienne.id, 'lessons');
+  await fs.mkdir(pages, { recursive: true });
+  await fs.writeFile(path.join(pages, '0001-page.html'), '<h1>Page</h1>');
+  await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await cdp.evaluer(`localStorage.setItem('pseudo', ${JSON.stringify(eleve)}); true`);
+  await cdp.envoyer('Page.navigate', { url: `${base}?depart=${Date.now()}#/` });
+  await jusqua(() => cdp.evaluer(`document.querySelectorAll('article.lecon').length === 2`), 'deux cartes de Leçon');
+  const carte = (titre) => `[...document.querySelectorAll('article.lecon')].find((c) => c.querySelector('h4').textContent.includes(${JSON.stringify(titre)}))`;
+  assert.equal(await cdp.evaluer(`${carte('fractions')}.querySelector('a.bouton').textContent`), 'Commencer');
+  assert.equal(await cdp.evaluer(`!!${carte('fractions')}.querySelector('.maitrise, .niveau')`), false, 'ni mot de Maîtrise ni Niveau');
+  assert.equal(await cdp.evaluer(`${carte('COD')}.querySelector('a.bouton').textContent`), 'Continuer');
+});

@@ -920,6 +920,10 @@ function ligneLecon(l, { ici = false, expliquer = null } = {}) {
     h('span', { className: `troncon${acquis ? ' fait' : ''}` }), terminus);
 }
 
+// Leçon ouverte par le Point (#298) et jamais commencée : sans page, elle ne dit ni Niveau ni mot de Maîtrise, et son
+// bouton est « Commencer ».
+const pasCommencee = (l) => Boolean(l.point) && !l.pages?.length;
+
 function badgeMaitrise(maitrise) {
   if (!maitrise) return h('span', { className: 'maitrise' }, 'Pas encore évalué');
   const { classe, mot } = PALIERS_DE_MAITRISE[maitrise.palier];
@@ -951,9 +955,9 @@ function carteLecon(l, { enTete = false, cartes, archiver } = {}) {
     h('ul', {}, objectifs.map((o) => h('li', {}, station(o), h('span', {}, o.texte, h('small', {}, etatStation(o).libelle)))))) : null;
   const corps = h('div', { className: 'lecon-corps' },
     h('div', { className: 'lecon-tete' },
-      l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`),
+      !pasCommencee(l) && l.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${l.niveauLecon}`),
       h('h4', {}, h('a', { href: adresse }, insecables(l.titre))),
-      l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise), // Acquis : dit par le terminus allumé, pas deux fois
+      !pasCommencee(l) && l.maitrise?.palier !== 'acquis' && badgeMaitrise(l.maitrise), // Acquis : dit par le terminus allumé, pas deux fois
       archiver && menuLecon(l, archiver)),
     ligneLecon(l, { ici: !!prochaineStation(l), expliquer: l.versAcquis && (() => montrerCheminVersAcquis(details)) }),
     h('div', { className: 'lecon-bas' },
@@ -961,7 +965,7 @@ function carteLecon(l, { enTete = false, cartes, archiver } = {}) {
       controleAVenir(l) && h('span', { className: 'controle' }, `📅 Contrôle ${texteControle(l.joursAvantControle)}`),
       l.terminee && h('span', { className: 'terminee' }, '🏁 Terminée'),
       recompensesLecon(l),
-      h('a', { className: `bouton${enTete ? ' plein' : ''}`, href: adresse }, 'Continuer')),
+      h('a', { className: `bouton${enTete ? ' plein' : ''}`, href: adresse }, pasCommencee(l) ? 'Commencer' : 'Continuer')),
     details);
   return h('article', { className: `lecon${enTete ? ' en-tete' : ''}${cartes ? ' avec-carte' : ''}`, style: styleLigne(l.categorie) },
     corps, cartes && emplacementCarteLecon(l, cartes));
@@ -2280,9 +2284,9 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     entete.replaceChildren(...garder([
       retourAccueil(),
       h('div', { className: 'seance-titre' },
-        lecon.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${lecon.niveauLecon}`),
+        !pasCommencee(lecon) && lecon.niveauLecon && h('span', { className: 'niveau', title: 'Niveau de Leçon' }, `Niveau ${lecon.niveauLecon}`),
         h('h2', { title: lecon.titre }, lecon.titre),
-        lecon.maitrise?.palier !== 'acquis' && badgeMaitrise(lecon.maitrise)),
+        !pasCommencee(lecon) && lecon.maitrise?.palier !== 'acquis' && badgeMaitrise(lecon.maitrise)),
       ligneLecon(lecon, { ici: true }),
       lecon.references.length > 0 && boutonFiche,
       erreur]));
@@ -2345,6 +2349,12 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
         bulle(prof.texte),
         h('div', { className: 'choix' }, choix.map((c, i) => h('button', { className: suite && i === choix.length - 1 ? 'secondaire' : '', onclick: () => repondre(c) }, c))));
     }
+    else if (pasCommencee(lecon) && !lecon.messages.length) {
+      // Leçon ouverte par le Point (#298) : première Séance sans Cadrage ni Pré-test.
+      contenu = h('div', { className: 'seance-centre' },
+        bulle(`En classe, tu as vu « ${lecon.point.notion} ». On commence par là ?`),
+        h('div', { className: 'choix' }, h('button', { onclick: demarrer }, 'Commencer')));
+    }
     calque.replaceChildren(...garder([contenu]));
   };
 
@@ -2362,6 +2372,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     afficher();
     afficherBarreRevisions();
   };
+  const demarrer = () => tour({ texte: '⏳ Ton prof prépare ta première page…', centre: true },
+    () => api(`eleves/${profil.slug}/lecons/${id}/demarrage`, { method: 'POST', body: {} }));
   const repondre = (texte) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true },
     () => api(`eleves/${profil.slug}/lecons/${id}/messages`, { method: 'POST', body: { texte } }));
   const choisirRebond = (action) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true },

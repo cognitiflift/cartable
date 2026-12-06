@@ -595,9 +595,11 @@ const motifSuspect = (m) => (m.type === 'reponse-fausse-sure'
   : `La Variante ${m.variante + 1} est ratée ${m.ratees} fois sur ${m.reponses}, la Question d’origine ${m.origine.ratees} sur ${m.origine.reponses}.`);
 
 // Tendance des Matières à soutenir (#247) : pour chacune, le dernier bulletin en tête, puis semaine par semaine la notion
-// vue au Point et son score, les notions fragiles, les interros photographiées et leurs erreurs, et ses Leçons par
+// vue au Point et son diagnostic, les notions fragiles, les interros photographiées et leurs erreurs, et ses Leçons par
 // chapitre. Un repère quand le Point est raté (sous 80 %) deux semaines de suite. Jamais de comparaison ni de note inventée.
 const semaineLisible = (semaine) => `Semaine ${Number(semaine.split('-W')[1])}`;
+// Le diagnostic d'une notion du Point (#296), en mots : « 3 justes sur 4 », « en attente » ou « non testée ». Aucune note.
+const texteDiagnostic = ({ etat, justes, repondues }) => (etat === 'resultat' ? `${pluriel(justes, 'juste')} sur ${repondues}` : etat === 'non-testee' ? 'non testée' : 'en attente');
 function tendanceParent(tendance) {
   if (!tendance.length) return h('p', { className: 'doux' }, 'Aucune Matière à soutenir : coche-en dans « Bulletin et Matières à soutenir » pour suivre leur tendance ici.');
   return h('div', { className: 'tendance-parent' }, tendance.map((m) => h('article', { className: 'tendance-matiere', style: styleLigne(m.categorie) },
@@ -612,8 +614,7 @@ function tendanceParent(tendance) {
         : h('p', { className: 'doux' }, 'Pas de bulletin enregistré pour cette matière.'),
       m.semaines.length
         ? h('dl', { className: 'tendance-semaines' }, m.semaines.map((w) => [h('dt', {}, semaineLisible(w.semaine)), h('dd', {}, w.notion, h('br'),
-          w.score === null ? h('span', { className: 'doux' }, 'questions du Point pas encore faites')
-            : h('span', {}, `Point : ${w.score} %${w.ratees ? `, ${pluriel(w.ratees, 'question')} ratée${w.ratees > 1 ? 's' : ''} (en Révision du jour)` : ''}`))]))
+          h('span', { className: w.diagnostic.etat === 'resultat' ? '' : 'doux' }, texteDiagnostic(w.diagnostic)))]))
         : h('p', { className: 'doux' }, 'Pas encore de Point de la semaine pour cette matière.')],
     m.fragiles.length > 0 && [h('p', {}, h('strong', {}, 'Encore fragile en révision :')), h('ul', {}, m.fragiles.map((o) => avecLecon(o.texte, o)))],
     m.interros.length > 0 && [h('p', {}, h('strong', {}, 'Interros photographiées :')), h('ul', {}, m.interros.map((i) => h('li', {},
@@ -625,15 +626,14 @@ function tendanceParent(tendance) {
         l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
 }
 
-// Questions du Point (#292) de chaque matière vue, semaine par semaine : « en attente » (questions prêtes ou en
-// préparation, sans réponse) ou « non testée ». Ni note ni comparaison. Rien quand aucun Point n'a de questions préparées.
+// Diagnostic des questions du Point (#292, #296) de chaque matière vue, soutenue ou non, semaine par semaine : « x justes
+// sur y », « en attente » ou « non testée ». Ni note ni comparaison. Rien quand aucun Point n'a de questions préparées.
 function diagnosticsParent(diagnostics) {
   if (!diagnostics.length) return null;
-  const ETATS = { 'en-attente': 'en attente', 'non-testee': 'non testée' };
   return h('section', { className: 'diagnostics-point' },
     h('h5', {}, 'Questions du Point, matière par matière'),
     h('dl', { className: 'tendance-semaines' }, diagnostics.map((d) => [h('dt', {}, semaineLisible(d.semaine)),
-      h('dd', { style: styleLigne(d.categorie) }, `${d.categorie} : ${d.notion}`, h('br'), h('span', { className: 'doux' }, ETATS[d.etat] ?? ETATS['en-attente']))])));
+      h('dd', { style: styleLigne(d.categorie) }, `${d.categorie} : ${d.notion}`, h('br'), h('span', { className: d.etat === 'resultat' ? '' : 'doux' }, texteDiagnostic(d)))])));
 }
 
 // Absences relevées au Point de la semaine (#268) : ce que le journal en dit, semaine par semaine, sans reproche ni

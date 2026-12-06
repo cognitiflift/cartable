@@ -1480,7 +1480,7 @@ async function api(req, res, segments) {
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
       // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
       const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsDuPoint(pointsDe(point)) });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsDuPoint(pointsDe(point), lecons) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

@@ -61,12 +61,16 @@ before(async () => {
   // Mathématiques : Point raté deux semaines de suite ; Sciences : à soutenir, sans Point ni bulletin.
   const a = (await store.creerLecon(slug, { sujet: 'Les fractions', mode: 'libre', point: { categorie: 'Mathématiques', notion: 'Les fractions' } })).id;
   const b = (await store.creerLecon(slug, { sujet: 'Les décimaux', mode: 'libre', point: { categorie: 'Mathématiques', notion: 'Les décimaux' } })).id;
-  await store.enregistrerScore(slug, a, { score: 50 }, { maintenant: Date.parse('2026-11-17T10:00:00Z') });
-  await store.enregistrerScore(slug, b, { score: 25 }, { maintenant: Date.parse('2026-11-24T10:00:00Z') });
+  // Questions du Point rangées dans la Banque de chaque Leçon (#296) : S47 à 2 justes sur 4, S48 à 1 juste sur 4.
+  const banque = (semaine, bonnes) => Object.fromEntries([...Array(4)].map((_, i) => [`${semaine}#p${i}`, {
+    id: `p${i}`, page: semaine, contenu: { enonce: `Question ${i}`, reponses: ['A', 'B'], bonne: 0, objectifs: [] }, lienFigure: true,
+    point: { semaine, categorie: 'Mathématiques', role: 'soutenir' }, journal: [{ date: '2026-11-25T10:00:00Z', juste: i < bonnes, origine: 'revision' }] }]));
+  await fs.writeFile(path.join(eleves, slug, 'lecons', a, 'questions.json'), JSON.stringify(banque('2026-W47', 2)));
+  await fs.writeFile(path.join(eleves, slug, 'lecons', b, 'questions.json'), JSON.stringify(banque('2026-W48', 1)));
   await store.modifierBulletins(slug, () => [{ bulletins: [{ id: 'b1', date: '2026-10-01T10:00:00Z', releve: { echelle: '', matieres: [
     { intitule: 'Mathématiques', categorie: 'Mathématiques', resultat: { forme: 'points', valeur: 8, sur: 20 }, competences: [{ intitule: 'Calculer', appreciation: 'Non acquis' }], remarques: '' }] } }],
   matieresASoutenir: ['Mathématiques', 'Sciences'] }, null]);
-  const entree = (lecon, notion) => ({ categorie: 'Mathématiques', notion, questions: true, lecon });
+  const entree = (lecon, notion) => ({ categorie: 'Mathématiques', notion, questions: true, lecon, preparation: 'prete' });
   await store.modifierPoint(slug, () => [{ points: [
     { semaine: '2026-W47', date: '2026-11-17T09:00:00Z', matieres: [entree(a, 'Les fractions')] },
     { semaine: '2026-W48', date: '2026-11-24T09:00:00Z', matieres: [entree(b, 'Les décimaux')], absences: [{ jour: 'vendredi', periodes: [1, 2] }, { jour: 'lundi', periodes: [] }] }] }, null]);
@@ -108,7 +112,8 @@ test('Vue parent : tendance des Matières à soutenir, repère des deux semaines
   assert.match(maths, /Dernier bulletin .*8 \/ 20/);
   assert.match(maths, /Compétences en échec : Calculer : Non acquis/);
   assert.ok(maths.indexOf('Semaine 48') < maths.indexOf('Semaine 47'), 'la semaine la plus récente d’abord');
-  assert.match(maths, /Semaine 48Les décimauxPoint : 25 %/);
+  assert.match(maths, /Semaine 48Les décimaux1 juste sur 4/);
+  assert.match(maths, /Semaine 47Les fractions2 justes sur 4/);
   assert.match(maths, /Ses Leçons par chapitre \(2\)/);
   assert.doesNotMatch(sciences, /deux semaines/);
   assert.match(sciences, /Pas encore de bulletin ni de Point de la semaine/);

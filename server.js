@@ -37,7 +37,7 @@ import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, v
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, scoreDuPoint, consignesReperage, consignePoint, attenduDeLaNotion, consigneSondage, consigneRelanceSondage, reponsesDeSondage, noterSondage, marquerDur, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
-import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage } from './lib/veille.js';
+import { alertesVeille, planSondage, matieresRetention, questionsDeSondage } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -739,11 +739,12 @@ function preparerQuestionsDuPoint(slug, semaine) {
     const traitees = new Set();
     for (;;) {
       const [fichier, bulletins] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
-      const m = pointsDe(fichier).find((p) => p.semaine === semaine)?.matieres.find((x) => x.preparation === 'en-cours' && x.lecon && !traitees.has(`${x.categorie}/${x.lecon}/${x.notion}`));
+      const pointDeLaSemaine = pointsDe(fichier).find((p) => p.semaine === semaine);
+      const m = pointDeLaSemaine?.matieres.find((x) => x.preparation === 'en-cours' && x.lecon && !traitees.has(`${x.categorie}/${x.lecon}/${x.notion}`));
       if (!m) return;
       traitees.add(`${m.categorie}/${m.lecon}/${m.notion}`);
       const role = (bulletins?.matieresASoutenir ?? []).includes(m.categorie) ? 'soutenir' : 'veille';
-      const prete = await questionsDeLaMatiere(slug, semaine, m, role).catch((e) => { console.error(`Questions du Point de ${slug}/${m.categorie} : ${e.message}`); return false; });
+      const prete = await questionsDeLaMatiere(slug, semaine, m, role, pointDeLaSemaine.date).catch((e) => { console.error(`Questions du Point de ${slug}/${m.categorie} : ${e.message}`); return false; });
       await store.modifierPoint(slug, (f) => [marquerPreparation(f, semaine, m.categorie, prete ? 'prete' : 'non-testee'), null]);
     }
   })()
@@ -753,7 +754,7 @@ function preparerQuestionsDuPoint(slug, semaine) {
 
 // Les questions d'une matière vue : deux essais au plus ; vrai si au moins une question est rangée. Le coût de chaque
 // tour, échoué compris, va au Coût de la Leçon.
-async function questionsDeLaMatiere(slug, semaine, m, role) {
+async function questionsDeLaMatiere(slug, semaine, m, role, date) {
   const lecon = await store.lireLecon(slug, m.lecon);
   const attendu = lecon.attendu?.texte ?? null;
   const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu });
@@ -771,16 +772,9 @@ async function questionsDeLaMatiere(slug, semaine, m, role) {
     } catch (e) {
       console.error(`Questions du Point de ${slug}/${m.categorie} (essai ${essai + 1}) : ${e.message}`);
     }
-    if (await store.rattacherQuestionsDuPoint(slug, m.lecon, { semaine, categorie: m.categorie, role, nRetention: m.retention ? 1 : 0 })) return true;
+    if (await store.rattacherQuestionsDuPoint(slug, m.lecon, { semaine, categorie: m.categorie, role, date, nRetention: m.retention ? 1 : 0 })) return true;
   }
   return false;
-}
-
-// Leçons des questions de veille (#250) : celles où un Point a rangé le sondage d'une matière encore non soutenue.
-async function leconsDeVeille(slug) {
-  const [point, bulletins] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
-  const soutenir = bulletins?.matieresASoutenir ?? [];
-  return new Set(pointsDe(point).flatMap((p) => p.matieres).filter((e) => e.veille && e.lecon && !soutenir.includes(e.categorie)).map((e) => e.lecon));
 }
 
 // Sondage de veille (#250) : l'entrée du Point de cette semaine sondée dans la Leçon `id`, encore en cours.
@@ -1264,15 +1258,13 @@ async function api(req, res, segments) {
       const parametres = new URL(req.url, 'http://x').searchParams;
       const suite = parametres.get('suite') === '1';
       const lecons = await store.leconsLues(slug, { maintenant });
-      // `lecon` : Révision de la Leçon (« Rejouer les questions », menu ⋯ de sa carte), sans plafond de veille : toutes
+      // `lecon` : Révision de la Leçon (« Rejouer les questions », menu ⋯ de sa carte), toutes
       // ses Questions prêtes, série après série.
       if (parametres.get('lecon')) {
         const { questions } = revisionDeLaLecon(lecons, parametres.get('lecon'));
         return json(res, 200, { questions: questions.map((q) => avecAdresseDImage(slug, q)) });
       }
-      const { dues, questions } = revisionsDuJour(lecons, { maintenant, suite });
-      const veille = await leconsDeVeille(slug);
-      const serie = plafonnerVeille(questions.map((q) => (veille.has(q.lecon) ? { ...q, veille: true } : q))).map(({ veille: _v, ...q }) => q);
+      const { dues, questions: serie } = revisionsDuJour(lecons, { maintenant, suite });
       // `controles` : les contrôles des 3 prochains jours (#261), pour le bandeau en tête de l'accueil.
       return json(res, 200, { dues, questions: serie.map((q) => avecAdresseDImage(slug, q)), controles: controlesProches(lecons, maintenant) });
     }

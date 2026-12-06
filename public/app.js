@@ -1847,11 +1847,11 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null } = {}) {
         return serie(suite, nouvelles);
       }
       const q = questions[i++];
-      const lien = h('a', { href: `#/lecon/${q.lecon}/${encodeURIComponent(q.page)}`, target: '_blank' }, '📖 Relire la page');
+      const lien = q.point ? null : h('a', { href: `#/lecon/${q.lecon}/${encodeURIComponent(q.page)}`, target: '_blank' }, '📖 Relire la page'); // une question du Point n'a pas de page (#294)
       const ensuite = h('p', { hidden: true }, h('button', { onclick: suivante }, i < questions.length ? 'Question suivante ▶️' : 'Continuer ▶️'));
       zone.replaceChildren(
         ...(i === 1 ? annonces(recompenses) : []),
-        h('p', { className: 'revision-origine' }, h('small', {}, lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length} · `, lien)),
+        h('p', { className: 'revision-origine' }, h('small', {}, lecon ? `${REJOUER.compteur(i, questions.length)} · ` : `${q.titreLecon} · question ${i} sur ${questions.length}${lien ? ' · ' : ''}`, lien)),
         rendreQuestion(q, {
           lecture: profil.lectureVoixHaute,
           // Copie de la figure de sa page (#126), dépliée d'office : reconstruite élément par élément, sans balisage.

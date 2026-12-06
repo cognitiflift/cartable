@@ -1,9 +1,9 @@
 // Veille des matières non soutenues (#250, lib/veille.js) : alertes sur des historiques fictifs, sondage du Point,
-// rétention à tour de rôle, plafond des questions de veille par Révision du jour.
+// rétention à tour de rôle.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertesVeille, planSondage, matieresRetention, plafonnerVeille, questionsDeSondage,
-  FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, VEILLE_PAR_REVISION } from '../lib/veille.js';
+import { alertesVeille, planSondage, matieresRetention, questionsDeSondage,
+  FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN } from '../lib/veille.js';
 import { POINT_MINUTES_MAX } from '../lib/point-semaine.js';
 
 const MAINTENANT = Date.parse('2026-11-28T12:00:00Z');
@@ -11,7 +11,7 @@ const quiz = (date, justes, fausses) => ({ date, score: 0, questions: [...Array(
 const lecon = (id, categorie, scores, extra = {}) => ({ id, titre: id, categorie, scores, questions: [], ...extra });
 
 test('seuils nommés : 3 semaines, 6 réponses, 60 %, 2 questions de veille, Point sous 10 min', () => {
-  assert.deepEqual([FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, VEILLE_PAR_REVISION, POINT_MINUTES_MAX], [3, 6, 0.6, 2, 10]);
+  assert.deepEqual([FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, POINT_MINUTES_MAX], [3, 6, 0.6, 10]);
 });
 
 test('Matière à surveiller : 4/9 sur 3 semaines, raison en clair avec la notion la plus ratée', () => {
@@ -82,7 +82,3 @@ test('rétention : une ou deux matières à tour de rôle, chacune environ une s
   assert.deepEqual(matieresRetention([], '2026-W49'), []);
 });
 
-test('au plus 2 questions de veille par Révision du jour, les autres gardées dans l’ordre', () => {
-  const qs = [{ id: 1, veille: true }, { id: 2 }, { id: 3, veille: true }, { id: 4, veille: true }, { id: 5 }];
-  assert.deepEqual(plafonnerVeille(qs).map((q) => q.id), [1, 2, 3, 5]);
-});

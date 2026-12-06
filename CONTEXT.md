@@ -275,6 +275,9 @@ Le parent demande, en un clic, un nouveau dessin d'une carte de ligne dont la Le
 **Carte « À découvrir » d'une Leçon**:
 Dans l'encart d'une Leçon sur l'accueil, la carte hachurée, statique, sans dessin ni décompte, qui tient la place d'une Leçon sans Carte de ligne (pas encore Acquise, ou Acquise avant la livraison des cartes). Même langage que les cartes « À découvrir » de Mes badges ; elle n'est pas cliquable.
 
+**Coup d'envoi**:
+La cérémonie d'une Carte de ligne : la ligne de la Leçon attend sous la carte face cachée ; au geste, un point parcourt les stations (une par Objectif, avec leur intitulé et une note), puis au terminus la carte tremble, un éclair passe et elle se retourne. « Passer » saute à l'état final. Les Cartes de Badge gardent la cérémonie simple.
+
 **Carte à retourner**:
 Carte gagnée (carte de ligne, Palier gagné depuis la livraison) que l'Élève n'a pas encore retournée : elle attend face cachée, autant de temps qu'il le veut. Elle peut être ouverte **à l'endroit du gain** (écran du Retour de quiz ou de fin de Révision du jour, à côté de l'annonce), sinon dans « Nouvelles cartes » de Mes badges ; une carte de ligne attend aussi dans l'encart de sa Leçon sur l'accueil. Une carte de ligne est proposée au gain même quand l'agent ne l'a pas fini de composer : la toucher ouvre alors une attente (l'esquisse de la carte, mouvement arrêtable, sans chiffre) qui se fond dans la cérémonie dès que la carte est prête ; le retournement n'est enregistré qu'à ce moment, et passé 60 s un texte calme renvoie à l'encart de la Leçon. Le retournement ouvre la cérémonie (depuis l'un ou l'autre endroit), enregistré une fois pour toutes ; une fois retournée, fermer la cérémonie range la carte d'office, sans étape « Ajouter ». « Plus tard » avant le retournement la laisse face cachée. « Nouveau » reste affiché, partout, tant qu'il reste une carte à retourner.
 

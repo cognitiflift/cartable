@@ -7,7 +7,8 @@ import { rangerCollection, rangDeCarte, crans, aFeuilleHolo, libelleCarteBadge, 
 import { artDeBadge } from '/carte-badge-art.js';
 import { esquisseCarte } from '/carte-attente-art.js';
 import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, cleCarte, emplacementCarte, cartesDuGain, ATTENTE, TEXTES_CEREMONIE } from '/nouvelles-cartes.js';
-import { jouerCarillon } from '/carillon.js';
+import { jouerCarillon, jouerNote, jouerAccord } from '/carillon.js';
+import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
 import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee } from '/carte-parent-texte.js';
@@ -1464,6 +1465,9 @@ function carteFaceCachee(c, ouvrir) {
 // carte salue et le bouton « Fermer ». Fermer (bouton, Échap) après le retournement range la carte d'office ; « Plus tard »
 // avant le retournement la laisse face cachée. Partagée : Mes badges et l'accueil (#196). Les animations
 // sont bornées (moins de 3 s, aucun clignotement) et coupées sous prefers-reduced-motion : tout apparaît d'emblée.
+// Une carte de ligne joue le « coup d'envoi » (#305) : la ligne de la Leçon attend sous la carte ; au geste, un point
+// parcourt les stations (0,4 s chacune, intitulé et note), la carte se charge de lumière, puis au terminus elle tremble,
+// un seul éclair passe et elle se retourne. « Passer » (une fois la carte prête) saute à l'état final.
 const DUREE_CEREMONIE = 2400;
 function ceremonie(c, { son, slug, retourner }) {
   const ligne = c.type === 'ligne';
@@ -1476,21 +1480,33 @@ function ceremonie(c, { son, slug, retourner }) {
   const scene = h('div', { className: 'cer-carte' });
   const ok = h('button', { type: 'button', className: 'cer-ok', hidden: true, onclick: () => dlg.close() }, TEXTES_CEREMONIE.fermerRetournee);
   const plusTard = h('button', { type: 'button', className: 'secondaire cer-plus-tard', onclick: () => dlg.close() }, TEXTES_CEREMONIE.fermer);
-  let retournee = false;
+  const passer = h('button', { type: 'button', className: 'secondaire cer-passer', hidden: true }, TEXTES_CEREMONIE.passer);
+  // La ligne de la Leçon sous la carte de ligne : une station par Objectif, plus le terminus, éteints jusqu'au coup d'envoi.
+  const stationsSous = ligne ? objectifsDeCarte(c.ligne.objectifs).map((o) => ({ ...o, atteint: false, retenu: false })) : [];
+  const ligneSous = ligne ? h('div', { className: 'cer-ligne', ariaHidden: 'true', style: styleLigne(c.ligne.categorie) }, ligneLecon({ objectifs: stationsSous })) : null;
+  const allumer = (n) => { // les n premières stations (n > nombre : le terminus aussi), la dernière allumée porte le point
+    ligneSous.querySelectorAll('.station').forEach((st, i) => { st.classList.toggle('retenue', i < n); st.classList.toggle('pas-encore', i >= n); st.classList.toggle('ici', i === n - 1 && n <= stationsSous.length); });
+    ligneSous.querySelectorAll('.troncon').forEach((t, i) => t.classList.toggle('fait', i < n));
+    const terminus = ligneSous.querySelector('.terminus');
+    terminus.classList.toggle('allume', n > stationsSous.length);
+  };
+  let retournee = false, passe = false;
   const minuteurs = [];
   const apres = (ms, f) => minuteurs.push(setTimeout(() => { if (dlg.isConnected) f(); }, ms));
-  const reveler = () => {
+  const reveler = ({ direct = false } = {}) => {
     if (retournee) return;
     retournee = true;
     pause.hidden = true;
+    passer.hidden = true;
+    direct ||= moinsDeMouvement();
     api(`eleves/${slug}/cartes/retournement`, { method: 'POST', body: ligne ? { type: 'ligne', id: c.id } : { type: 'palier', id: c.id, palier: c.palier } }).catch(() => {});
-    jouerCarillon(ligne ? 4 : rangDeCarte(badge) /* carte de ligne : rang fixe, le plus long (voir public/carillon.js) */, { actif: son });
+    if (!ligne) jouerCarillon(rangDeCarte(badge), { actif: son }); // une carte de ligne joue ses notes de coup d'envoi, pas le carillon
     const vraie = ligne ? carteLigne(c.ligne, { mode: 'retourner' }) : carteBadge(badge, false, { mode: 'retourner' });
     vraie.classList.add('entree');
-    scene.replaceChildren(vraie, h('div', { className: 'cer-eclats', ariaHidden: 'true' }, Array.from({ length: 18 }, (_, i) => {
+    scene.replaceChildren(...garder([vraie, !direct && h('div', { className: 'cer-eclats', ariaHidden: 'true' }, Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2, d = 90 + (i % 3) * 30;
       return h('i', { style: `--dx:${(Math.cos(a) * d).toFixed(0)}px; --dy:${(Math.sin(a) * d).toFixed(0)}px; animation-delay:${(1.5 + (i % 4) * 0.03).toFixed(2)}s` });
-    })));
+    }))]));
     vraie.focus(); // le dos retourné est retiré de la scène : le focus suit la vraie carte (ses boucles tournent, bornées)
     plusTard.hidden = true; // retournée : un seul bouton, « Fermer », qui range la carte
     retourner(c); // rangée d'office : l'écran derrière la cérémonie la montre déjà à sa place
@@ -1499,7 +1515,40 @@ function ceremonie(c, { son, slug, retourner }) {
       texte.replaceChildren(h('h3', {}, nom), h('p', {}, salue));
       ok.hidden = false;
       ok.focus();
-    }, moinsDeMouvement() ? 0 : DUREE_CEREMONIE);
+    }, direct ? 0 : DUREE_CEREMONIE);
+  };
+  // Le coup d'envoi (#305), carte de ligne prête : stations, charge de lumière, secousse, éclair, retournement. Un seul
+  // éclair adouci, jamais de clignotement (WCAG 2.3.1) ; les notes suivent le réglage du carillon (`son`).
+  let coupEnCours = false;
+  const coupDEnvoi = () => {
+    if (retournee || coupEnCours) return;
+    coupEnCours = true;
+    dos.disabled = true;
+    const { stations, terminus } = etapesCoupDEnvoi(c.ligne);
+    if (moinsDeMouvement()) { allumer(stations.length + 1); return reveler({ direct: true }); }
+    const eclair = h('div', { className: 'cer-eclair', ariaHidden: 'true' });
+    scene.replaceChildren(h('div', { className: 'cer-rayons', ariaHidden: 'true' }), dos);
+    scene.classList.add('charge');
+    dlg.append(eclair);
+    passer.hidden = false;
+    passer.focus();
+    passer.onclick = () => { passe = true; allumer(stations.length + 1); reveler({ direct: true }); };
+    const etape = (ms, f) => apres(ms, () => { if (!passe && !retournee) f(); });
+    stations.forEach((st, i) => etape(st.debut, () => {
+      allumer(i + 1);
+      scene.style.setProperty('--charge', ((i + 1) / (stations.length + 1)).toFixed(2));
+      texte.replaceChildren(h('p', { className: 'cer-station' }, st.intitule));
+      jouerNote(i, { actif: son });
+    }));
+    etape(terminus.debut, () => {
+      allumer(stations.length + 1);
+      scene.style.setProperty('--charge', '1');
+      scene.classList.add('tremble');
+      texte.replaceChildren(h('p', { className: 'cer-station' }, TEXTES_CEREMONIE.terminus));
+      jouerAccord({ actif: son });
+    });
+    etape(terminus.debut + SECOUSSE, () => eclair.classList.add('passe'));
+    etape(terminus.debut + SECOUSSE + Math.round(ECLAIR * 0.4), () => reveler());
   };
   // Carte de ligne pas encore composée (#197) : l'esquisse se dessine en boucle jusqu'à ce que la carte soit prête, puis
   // la cérémonie prend le relais sans second geste. Le retournement n'est enregistré qu'à ce moment (le serveur refuse
@@ -1538,7 +1587,7 @@ function ceremonie(c, { son, slug, retourner }) {
       carte.classList.remove('pause', 'rejoue-sortie');
       carte.classList.add('fin');
       texte.replaceChildren(h('p', {}, ''));
-      apres(reduit ? 0 : ATTENTE.profil, reveler);
+      apres(reduit ? 0 : ATTENTE.profil, coupDEnvoi);
     };
     const relire = async () => {
       let nouvelle = null;
@@ -1563,9 +1612,9 @@ function ceremonie(c, { son, slug, retourner }) {
     });
   };
   let attenteEnCours = false;
-  const dos = carteFaceCachee(c, () => (ligne && !c.ligne.calques ? attendre() : reveler()));
+  const dos = carteFaceCachee(c, () => (!ligne ? reveler() : c.ligne.calques ? coupDEnvoi() : attendre()));
   scene.append(dos);
-  dlg.append(h('div', { className: 'cer-scene' }, scene, texte, ok, pause, plusTard));
+  dlg.append(h('div', { className: 'cer-scene' }, scene, ligneSous, texte, ok, pause, passer, plusTard));
   // À la fermeture, le focus revient à l'Élève là où il était. L'écran derrière a été redessiné au retournement et l'ancien
   // bouton n'existe plus : le focus va à la carte rangée au même endroit (encart de la Leçon, Mon réseau), sinon au titre.
   dlg.addEventListener('close', () => {

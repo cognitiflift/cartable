@@ -94,6 +94,8 @@ export const TEXTES_CEREMONIE = {
   attente: 'Ta carte se prépare',
   pause: 'Mettre en pause', // libellé seul, sans aria-pressed
   reprendre: 'Reprendre',
+  passer: 'Passer', // coup d'envoi (#305) : saute à l'état final, seulement une fois la carte prête
+  terminus: 'Terminus : Acquis',
   repli: 'Ta carte arrive, elle t’attend sur l’accueil.', // passé le délai maximal : calme, le dialogue reste ouvert
   propose: (n) => (n > 1 ? 'De nouvelles cartes t’attendent, à retourner quand tu veux.' : 'Une nouvelle carte t’attend, à retourner quand tu veux.'), // sur l'écran du gain (#197)
   dialogue: (nom) => `Nouvelle carte : ${nom}`,

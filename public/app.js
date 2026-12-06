@@ -1508,7 +1508,7 @@ function ceremonie(c, { son, slug, retourner }) {
     direct ||= moinsDeMouvement();
     api(`eleves/${slug}/cartes/retournement`, { method: 'POST', body: ligne ? { type: 'ligne', id: c.id } : { type: 'palier', id: c.id, palier: c.palier } }).catch(() => {});
     if (!ligne) jouerCarillon(rangDeCarte(badge), { actif: son }); // une carte de ligne joue ses notes de coup d'envoi, pas le carillon
-    const vraie = ligne ? carteLigne(c.ligne, { mode: 'retourner' }) : carteBadge(badge, false, { mode: 'retourner' });
+    const vraie = ligne ? carteLigne(c.ligne, { mode: 'retourner', respire: true }) : carteBadge(badge, false, { mode: 'retourner', respire: true });
     vraie.classList.add('entree');
     scene.replaceChildren(...garder([vraie, !direct && h('div', { className: 'cer-eclats', ariaHidden: 'true' }, Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2, d = 90 + (i % 3) * 30;
@@ -1647,7 +1647,7 @@ function ceremonie(c, { son, slug, retourner }) {
 // pour la Vue parent.
 let calquesBadgeChoisis = {}; // { id: calques }, de GET …/badges (calquesBadge)
 const retenirCalquesBadge = (donnees) => { calquesBadgeChoisis = donnees.calquesBadge ?? {}; };
-function carteBadge(b, nouveau, { calques, apercu = false, mode = 'ouvrir' } = {}) {
+function carteBadge(b, nouveau, { calques, apercu = false, mode = 'ouvrir', respire = false } = {}) {
   // Un aperçu montre la version donnée (null : le dessin du code) ; la carte de l'Élève, celle que le parent a choisie.
   const palier = b.surprise ? 'unique' : b.palier, art = (apercu ? calques : calquesBadgeChoisis[b.id]) ?? artDeBadge(b, rangDeCarte(b)), dos = dosCarteBadge(b, jourEnMots);
   const calque = (classe, svg) => h('div', { className: `cl-calque ${classe}`, ariaHidden: 'true', innerHTML: svg });
@@ -1670,7 +1670,7 @@ function carteBadge(b, nouveau, { calques, apercu = false, mode = 'ouvrir' } = {
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue),
       !b.surprise && ligneBadge(b, () => false),
       h('small', {}, dos.date, b.surprise ? '' : ` ${dos.prochain}`))));  // le cartouche « Unique » dit déjà « surprise »
-  if (!apercu) animerCarte(el, { mode, ouvrir: () => ouvrirEnGrand(el, () => carteBadge(b, nouveau, { mode: 'grande' }), b.nom) });
+  if (!apercu) animerCarte(el, { mode, respire, ouvrir: () => ouvrirEnGrand(el, () => carteBadge(b, nouveau, { mode: 'grande' }), b.nom) });
   return el;
 }
 
@@ -1782,12 +1782,18 @@ function ouvrirEnGrand(ouvreur, fabrique, nom, { apres } = {}) {
 // carte : partagés par la carte de ligne et la carte de Badge. `mode` : 'ouvrir' (toucher ouvre la carte en grand, `ouvrir()` ;
 // les petites cartes suivent le doigt puis reviennent à plat, sans bouger seules), 'retourner' (toucher ou Entrée la retourne :
 // cérémonie, Vue parent) ou 'grande' (la carte du dialogue : respire, gyroscope, retourne au toucher).
-function animerCarte(el, { mode = 'ouvrir', ouvrir } = {}) {
+function animerCarte(el, { mode = 'ouvrir', ouvrir, respire = false } = {}) {
   let arret;
   const bouger = (x, y) => { el.style.setProperty('--px', x.toFixed(3)); el.style.setProperty('--py', y.toFixed(3)); };
   const regarder = () => { el.classList.add('regarde'); clearTimeout(arret); arret = setTimeout(() => el.classList.remove('regarde'), DUREE_BOUCLES); };
   const retourner = () => { const retournee = el.classList.toggle('retournee'); if (el.localName === 'button') el.ariaPressed = String(retournee); regarder(); };
   if (mode === 'grande') { inclinerEnGrand(el); regarder(); el.addEventListener('click', retourner); return; }
+  if (respire) { // la carte d'une cérémonie : la respiration du dialogue en grand, mais le toucher la retourne toujours
+    inclinerEnGrand(el); regarder();
+    el.addEventListener('pointerenter', regarder); el.addEventListener('focus', regarder);
+    el.addEventListener('click', retourner);
+    return;
+  }
   const pointeur = (e) => { // inclinaison au pointeur et au toucher, de -1 à 1 depuis le centre
     if (moinsDeMouvement()) return;
     const r = el.getBoundingClientRect();
@@ -1824,7 +1830,7 @@ function couchesDeSaison(c, saison, pousse) {
 
 // `saison` : la Saison montrée (par défaut, la dernière dont l'Élève a vu la cérémonie) ; `pousse` : voir couchesDeSaison ;
 // `surOuvrir` : remplace l'ouverture en grand (la cérémonie d'une Saison à découvrir). Une Saison à découvrir porte « Nouveau ».
-function carteLigne(c, { mode = 'ouvrir', saison, pousse, surOuvrir } = {}) {
+function carteLigne(c, { mode = 'ouvrir', saison, pousse, surOuvrir, respire = false } = {}) {
   const cle = cleCategorieCarte(c.categorie), calques = calquesDeCarte(c), dos = dosCarteLigne(c, jourEnMots);
   const montree = saisonMontree(c, saison), couches = couchesDeSaison(c, montree, pousse);
   const nouveau = !!c.saisonADecouvrir && mode !== 'grande';
@@ -1855,7 +1861,7 @@ function carteLigne(c, { mode = 'ouvrir', saison, pousse, surOuvrir } = {}) {
       nouveau && h('span', { className: 'nouveau', ariaHidden: 'true' }, TEXTES_SAISONS.nouveau)),
     h('div', { className: 'cl-face cl-dos', ariaHidden: 'true' },
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue), h('small', {}, dos.date))));
-  animerCarte(el, { mode, ouvrir: nouveau && surOuvrir ? () => surOuvrir(el) : () => ouvrirEnGrand(el, () => carteLigne(c, { mode: 'grande', saison: montree }), c.titre) });
+  animerCarte(el, { mode, respire, ouvrir: nouveau && surOuvrir ? () => surOuvrir(el) : () => ouvrirEnGrand(el, () => carteLigne(c, { mode: 'grande', saison: montree }), c.titre) });
   return el;
 }
 

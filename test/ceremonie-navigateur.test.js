@@ -366,6 +366,30 @@ test('Coup d\'envoi : « Passer » mène à l\'état final, carte retournée et 
   assert.match(await cdp.evaluer(`document.querySelector('dialog[open] .cer-texte h3').textContent`), /volcans/);
 });
 
+// La respiration au repos (#304) ne joue que dans le dialogue en grand et dans les cérémonies : la carte retournée de la
+// cérémonie s'incline d'elle-même, sans pointeur ; sous mouvement réduit, elle reste à plat.
+const inclinaison = () => cdp.evaluer(`(() => { const c = document.querySelector('dialog[open] .cer-carte .carte-ligne-carte'); return c ? Math.abs(parseFloat(c.style.getPropertyValue('--px') || '0')) + Math.abs(parseFloat(c.style.getPropertyValue('--py') || '0')) : -1; })()`);
+test('Cérémonie : la carte retournée respire au repos, sans pointeur', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Respire');
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » affiché', 9000);
+  await jusqua(async () => (await inclinaison()) > 0.02, 'la carte s\'incline seule', 4000);
+});
+
+test('Cérémonie : sous mouvement réduit, la carte retournée reste à plat', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Respire-Reduit');
+  await ouvrirBadges(slug, { mouvementReduit: true });
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » d\'emblée', 1500);
+  await attendre(1500);
+  assert.ok(await inclinaison() <= 0.001, 'à plat');
+});
+
 test('Coup d\'envoi : avec le son coupé dans le Profil, aucune note ne joue', { skip: raison, timeout: 30_000 }, async () => {
   const slug = await eleveAvecCarte('Cdp-Muet', { son: false });
   await ouvrirBadges(slug);

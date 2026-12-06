@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -37,6 +37,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
+import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion } from './lib/suggestions.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
@@ -276,6 +277,17 @@ async function chronometrer(slug, id, maintenant, operation) {
   }
 }
 
+// Suggestion de Leçon suivie (#297) : la Leçon `id` a une suggestion du Point pas encore transmise au prof, avec des
+// questions du Point ratées ; la consigne de son prochain tour les reçoit une seule fois.
+async function suggestionSuivie(slug, id, lecon) {
+  const fichier = await store.modifierPoint(slug, (f) => [f, f]);
+  for (const s of (fichier?.suggestions ?? []).filter((x) => x.lecon === id && !x.transmis)) {
+    const lignes = consigneQuestionsPointRatees(questionsDeLaSuggestion(lecon.questions, s), s);
+    if (lignes.length) return { cle: s.cle, lignes };
+  }
+  return null;
+}
+
 async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLecon, tache, resultatsQuiz = true, maintenant, rebond, choixImposes }) {
   try {
     const profil = await store.lireEleve(slug);
@@ -283,6 +295,8 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     // Session neuve dès que la Leçon a sa première page : le prof relance le skill teach et reçoit le préambule de relais.
     const neuve = RELAIS && lecon.pages.length > 0;
     const pagesAvant = await store.instantanePages(slug, id);
+    const pointRate = premier || !lecon.pages.length ? null : await suggestionSuivie(slug, id, lecon);
+    if (pointRate) prompt = `${pointRate.lignes.join('\n')}\n\n${prompt}`;
     const { reponse, sessionId, cout } = await lancerAgent({
       cwd: store.leconDir(slug, id),
       prompt: premier ? `/mattpocock-skills:teach ${prompt}` : neuve ? `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz })}\n\n${prompt}` : preambule(prompt, lecon, { resultatsQuiz }),
@@ -292,6 +306,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
       tache: tache ?? (lecon.pages.length ? 'page' : 'premiereSeance'),
     });
     // Les Questions signalées que ce tour a données au prof (#146) ne lui seront plus données.
+    if (pointRate) await store.modifierPoint(slug, (f) => [{ ...f, suggestions: (f?.suggestions ?? []).map((x) => (x.cle === pointRate.cle ? { ...x, transmis: true } : x)) }, null]).catch((e) => console.error(`Point de ${id} : ${e.message}`));
     if (!premier) await store.signalementsTransmis(slug, id, questionsASignaler(lecon.questions).map((q) => `${q.page}#${q.id}`)).catch((e) => console.error(`Signalements de ${id} : ${e.message}`));
     return await conclureTour({ slug, id, lecon, premier, pagesAvant, affiche, etatLecon, reponse, sessionId, cout: cout && { ...cout, relais: neuve }, maintenant, rebond, choixImposes });
   } catch (e) {
@@ -626,6 +641,28 @@ async function leconDAttenduOuNouvelle(slug, idAttendu, brut, maintenant) {
   }
 }
 
+// Diagnostic du parent (#296) avec, quand il y en a une, la suggestion de Leçon de sa notion et son issue (#297).
+function diagnosticsAvecSuggestions(diagnostics, suggestions = [], lecons, maintenant) {
+  const avecIssue = suggestionsAvecIssue(suggestions, lecons, maintenant);
+  return diagnostics.map((d) => {
+    const s = avecIssue.find((x) => x.semaine === d.semaine && x.categorie === d.categorie && x.lecon === d.lecon);
+    return s ? { ...d, suggestion: { date: s.date, issue: s.issue } } : d;
+  });
+}
+
+// Lacune (#297) : après une réponse aux questions du Point, une notion qui montre une lacune fait enregistrer une
+// suggestion de Leçon (point.json, `suggestions`) ; l'issue (suivie, expirée) se dérive à la lecture, sans autre écriture.
+async function noterSuggestions(slug, maintenant) {
+  const [fichier, lecons] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant })]);
+  const nouvelles = nouvellesSuggestions({ diagnostics: diagnosticsDuPoint(pointsDe(fichier), lecons), suggestions: fichier?.suggestions ?? [], maintenant });
+  if (!nouvelles.length) return;
+  await store.modifierPoint(slug, (f) => {
+    const connues = new Set((f?.suggestions ?? []).map((s) => s.cle));
+    const ajoutees = nouvelles.filter((n) => !connues.has(n.cle));
+    return ajoutees.length ? [{ ...(f ?? {}), suggestions: [...(f?.suggestions ?? []), ...ajoutees] }, null] : [f, null];
+  });
+}
+
 // Point de la semaine (#246, lib/point-semaine.js) : ce que l'Élève voit cette semaine. Un repérage « en cours » sans tour
 // qui travaille (serveur redémarré) est montré comme raté : l'Élève passe aux Réponses proposées.
 async function etatPoint(slug, maintenant) {
@@ -647,6 +684,7 @@ async function etatPoint(slug, maintenant) {
     aProposer: pointAProposer(fichier, semaine),
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
+    suggestions: encartsDeLAccueil(fichier?.suggestions, lecons, maintenant).map((s) => ({ ...s, titreLecon: leconDe(s.lecon)?.titre ?? s.notion })),
     proposees: reponsesProposees(listes, profil.niveau, categories),
     // Le rapprochement notion → attendu (#282) reste côté serveur : l'Élève ne le voit pas.
     reperage: reperage && { etat: reperage.etat, matieres: (reperage.matieres ?? []).map(({ attendu: _a, ...m }) => m), absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
@@ -1249,6 +1287,7 @@ async function api(req, res, segments) {
       const reponse = await store.repondreEnRevision(slug, corps, { maintenant });
       await noterEvenement(slug, { type: 'revision', date: new Date(maintenant).toISOString(), lecon: corps.lecon, juste: reponse.juste });
       varierQuestions(slug, corps.lecon);
+      await noterSuggestions(slug, maintenant).catch((e) => console.error(`Suggestions de ${slug} : ${e.message}`));
       const recompenses = await recompensesDeReponseDeRevision(slug, maintenant, reponse.juste);
       return json(res, 200, { ...reponse, ...(recompenses && { recompenses }) });
     }
@@ -1451,7 +1490,7 @@ async function api(req, res, segments) {
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
       // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
       const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsDuPoint(pointsDe(point), lecons) });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsAvecSuggestions(diagnosticsDuPoint(pointsDe(point), lecons), point?.suggestions, lecons, maintenant) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.

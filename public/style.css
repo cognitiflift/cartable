@@ -553,6 +553,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .encart-action { margin-top:.2rem; color:var(--accent); font-weight:800; text-decoration:underline; text-underline-offset:3px; }
 .encart-point:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 /* Contrôle proche (#261) : en tête de l'accueil ; contour de 2px accent comme les Révisions du jour quand il reste à revoir. */
+.encarts-lacune { display:grid; gap:.6rem; }
 .encarts-controles { margin:0 0 1rem; }
 .encarts-controles .encart-point { margin:0; }
 .encart-controle:not(.pret) { border:2px solid var(--accent); }

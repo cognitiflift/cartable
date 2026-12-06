@@ -625,6 +625,7 @@ Décisions actuelles pour lesquelles aucun cadre solide n'a été trouvé. Ce so
 | **Chapitre principal d'une Catégorie** au Point : celui qui occupe le plus de Périodes de la semaine, le plus récent à égalité ; une activité sans notion ou un créneau illisible rejoint la ligne sans doute quand une notion est lue ailleurs dans la semaine | `validerReperage` (`ligneDeCategorie`), `lib/point-semaine.js`, ticket #270, spec #265 | Aucun cadre, hypothèse à mesurer (part des notions corrigées par l'Élève avec ✏️). |
 | **Prérequis acquis décidés par le parent** (CEB réussi) : le niveau d'avant sort des Bilans à venir | `niveauxDuBilan`, `lib/bilan.js` ; case de la Vue parent, ticket #279 | Aucun cadre, hypothèse à mesurer (Bilans jugés trop faciles ou trop durs par l'Élève ou le parent). |
 | **« Vu en classe » en tête** de la vue d'une matière du Programme, sur **14 jours** | `vuEnClasse`, `JOURS_VU_EN_CLASSE`, `lib/programme.js`, ticket #283 | Aucun cadre, hypothèse à mesurer (part des attendus ouverts depuis « Vu en classe »). |
+| **Lacune** : au moins **2 réponses fausses** et **moins de 60 %** de réussite au diagnostic d'une notion ; **2 encarts** de Leçon suggérée au plus sur l'accueil, chacun **2 semaines** au plus | `estLacune`, `LACUNE_ERREURS_MIN`, `LACUNE_REUSSITE_MAX`, `ENCARTS_MAX`, `SUGGESTION_SEMAINES`, `lib/veille.js`, `lib/suggestions.js`, ticket #297 | Aucun cadre, hypothèse à mesurer (suggestions suivies, puis réussie ou non à la question suivante ; encarts ignorés jusqu'à expiration). |
 
 ## Écarts relevés
 

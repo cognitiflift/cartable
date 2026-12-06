@@ -25,7 +25,7 @@ import { J_AI_FINI } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, encartsLacune, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
@@ -626,6 +626,9 @@ function tendanceParent(tendance) {
         l.dateControle && `, contrôle le ${new Date(`${l.dateControle}T12:00`).toLocaleDateString('fr-BE')}`)))))));
 }
 
+// La Leçon suggérée après une lacune (#297) et son issue, sans reproche : « suivie » ou « pas suivie, expirée ».
+const texteSuggestion = ({ date, issue }) => `Leçon suggérée le ${new Date(date).toLocaleDateString('fr-BE')} : ${issue === 'suivie' ? 'suivie' : issue === 'expiree' ? 'pas suivie, expirée' : 'en cours'}`;
+
 // Diagnostic des questions du Point (#292, #296) de chaque matière vue, soutenue ou non, semaine par semaine : « x justes
 // sur y », « en attente » ou « non testée ». Ni note ni comparaison. Rien quand aucun Point n'a de questions préparées.
 function diagnosticsParent(diagnostics) {
@@ -633,7 +636,8 @@ function diagnosticsParent(diagnostics) {
   return h('section', { className: 'diagnostics-point' },
     h('h5', {}, 'Questions du Point, matière par matière'),
     h('dl', { className: 'tendance-semaines' }, diagnostics.map((d) => [h('dt', {}, semaineLisible(d.semaine)),
-      h('dd', { style: styleLigne(d.categorie) }, `${d.categorie} : ${d.notion}`, h('br'), h('span', { className: d.etat === 'resultat' ? '' : 'doux' }, texteDiagnostic(d)))])));
+      h('dd', { style: styleLigne(d.categorie) }, `${d.categorie} : ${d.notion}`, h('br'), h('span', { className: d.etat === 'resultat' ? '' : 'doux' }, texteDiagnostic(d)),
+        d.suggestion && [h('br'), h('span', { className: 'doux' }, texteSuggestion(d.suggestion))])])));
 }
 
 // Absences relevées au Point de la semaine (#268) : ce que le journal en dit, semaine par semaine, sans reproche ni
@@ -1201,6 +1205,7 @@ async function ecranAccueil(profil) {
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
+    encartsLacune(lectures.point.valeur, { h }), // Leçons suggérées après une lacune au Point (#297)
     encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),

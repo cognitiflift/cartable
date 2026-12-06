@@ -37,6 +37,17 @@ export function encartPoint(etat, { h }) {
   return h('a', { className: 'carte encart-point', href: '#/point' }, h('span', { className: 'cartouche-type' }, 'Cette semaine'), h('strong', {}, TITRE_POINT), h('span', { className: 'doux' }, detail));
 }
 
+// Lacune (#297) : jusqu'à 2 invitations discrètes à reprendre la Leçon du chapitre, sans reproche ni note ; chacune est le
+// lien vers la Leçon et disparaît d'elle-même (page terminée, ou 2 semaines).
+export function encartsLacune(etat, { h }) {
+  const suggestions = etat?.suggestions ?? [];
+  if (!suggestions.length) return null;
+  return h('div', { className: 'encarts-lacune' }, suggestions.map((s) => h('a', { className: 'carte encart-point encart-lacune', href: `#/lecon/${s.lecon}` },
+    h('span', { className: 'cartouche-type' }, 'Cette semaine'),
+    h('strong', {}, `${s.notion} : on le revoit ensemble ?`),
+    h('span', { className: 'doux' }, s.titreLecon ?? s.categorie))));
+}
+
 export async function ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon }) {
   const url = `eleves/${profil.slug}/point`;
   let etat = await api(url);

@@ -853,7 +853,7 @@ button.cg-fermer, button.cg-gyro, button.cg-fermer:hover, button.cg-gyro:hover {
    le halo de rayons qui grandit derrière, la secousse puis un seul éclair adouci (opacité max .55, une fois, WCAG 2.3.1). */
 .cer-ligne { width:min(86vw, 19rem); padding:.5rem .8rem; border-radius:12px; background:var(--carte); color:var(--texte); }
 .cer-ligne .ligne { min-height:1.6rem; }
-.cer-station { font-weight:700; color:var(--sur-nuit); }
+.cer-legende { font-weight:700; color:var(--sur-nuit); }
 .cer-passer { min-height:2.75rem; padding-inline:1.2rem; background:transparent; color:var(--sur-nuit); border-color:color-mix(in srgb, var(--sur-nuit) 32%, transparent); }
 .cer-passer[hidden] { display:none; }
 .cer-carte.charge { --charge:0; }

@@ -1146,7 +1146,7 @@ function emplacementCarteLecon(l, { cartesLigne, son, slug, retourner }) {
     if (e.etat === 'a-decouvrir') return zone.replaceChildren(carteLeconADecouvrir());
     const carte = { type: 'ligne', id: l.id };
     zone.dataset.cle = cleCarte(carte);
-    if (e.etat === 'rangee') return zone.replaceChildren(carteLigne(e.carte, { surOuvrir: (el) => ceremonieSaison(el, e.carte, { slug, retourner: () => { retourner({ type: 'saison', id: l.id, saison: e.carte.saisonADecouvrir, cle: `saison/${l.id}/${e.carte.saisonADecouvrir}` }); dessiner(); } }) }));
+    if (e.etat === 'rangee') return zone.replaceChildren(carteLigne(e.carte, { surOuvrir: (el) => ceremonieSaisonARetourner(el, e.carte, { slug, retourner, apres: dessiner }) }));
     const c = { ...carte, cle: cleCarte(carte), medaillon: e.medaillon, ligne: e.carte, libelle: e.libelle };
     const dos = carteFaceCachee(c, () => ceremonie(c, { son, slug, retourner: (x) => { retourner(x); dessiner(); } }));
     zone.replaceChildren(dos);
@@ -1545,14 +1545,14 @@ function ceremonie(c, { son, slug, retourner }) {
     stations.forEach((st, i) => etape(st.debut, () => {
       allumer(i + 1);
       scene.style.setProperty('--charge', ((i + 1) / (stations.length + 1)).toFixed(2));
-      texte.replaceChildren(h('p', { className: 'cer-station' }, st.intitule));
+      texte.replaceChildren(h('p', { className: 'cer-legende' }, st.intitule));
       jouerNote(i, { actif: son });
     }));
     etape(terminus.debut, () => {
       allumer(stations.length + 1);
       scene.style.setProperty('--charge', '1');
       scene.classList.add('tremble');
-      texte.replaceChildren(h('p', { className: 'cer-station' }, TEXTES_CEREMONIE.terminus));
+      texte.replaceChildren(h('p', { className: 'cer-legende' }, TEXTES_CEREMONIE.terminus));
       jouerAccord({ actif: son });
     });
     etape(terminus.debut + SECOUSSE, () => eclair.classList.add('passe'));
@@ -1710,12 +1710,12 @@ function diorama(calques, calque) {
 // un bouton la redemande dans le dialogue.
 let etatGyro = 'inconnu'; // 'inconnu' | 'actif' | 'refuse' | 'a-demander'
 const profilGyro = () => gyroscope({ securise: window.isSecureContext === true, capteur: typeof DeviceOrientationEvent !== 'undefined', permission: typeof DeviceOrientationEvent?.requestPermission === 'function' });
-function demanderGyro() {
-  if (profilGyro() !== 'permission' || etatGyro === 'actif' || etatGyro === 'refuse') return Promise.resolve();
+function demanderPermissionGyro() { // pose `etatGyro` selon la réponse ; ne rejette jamais
   const fin = (r) => { etatGyro = r === 'granted' ? 'actif' : 'refuse'; };
   const rate = () => { etatGyro = 'a-demander'; };
   try { return DeviceOrientationEvent.requestPermission().then(fin, rate); } catch { rate(); return Promise.resolve(); }
 }
+const demanderGyro = () => (profilGyro() !== 'permission' || etatGyro === 'actif' || etatGyro === 'refuse' ? Promise.resolve() : demanderPermissionGyro());
 
 // La carte ouverte en grand : inclinaison au pointeur, au toucher et au gyroscope, lissée image par image ; au repos elle
 // respire (un va-et-vient lent) pendant `DUREE_RESPIRATION`, puis se pose (WCAG 2.2.2) ; un geste la relance. Sous mouvement
@@ -1760,10 +1760,7 @@ function ouvrirEnGrand(ouvreur, fabrique, nom, { apres } = {}) {
   const zoneGyro = h('div', { className: 'cg-gyro-zone' });
   const proposerGyro = () => {
     if (!dlg.isConnected || profilGyro() !== 'permission' || etatGyro !== 'a-demander') return zoneGyro.replaceChildren();
-    zoneGyro.replaceChildren(h('button', { type: 'button', className: 'secondaire cg-gyro', onclick: async () => {
-      try { etatGyro = (await DeviceOrientationEvent.requestPermission()) === 'granted' ? 'actif' : 'refuse'; } catch { etatGyro = 'a-demander'; }
-      proposerGyro();
-    } }, TEXTES_CARTE_GRANDE.gyroscope));
+    zoneGyro.replaceChildren(h('button', { type: 'button', className: 'secondaire cg-gyro', onclick: async () => { await demanderPermissionGyro(); proposerGyro(); } }, TEXTES_CARTE_GRANDE.gyroscope));
   };
   attenteGyro.then(proposerGyro);
   dlg.append(h('div', { className: 'cg-scene' }, carte, h('div', { className: 'cg-actions' }, retourner, fermer), zoneGyro));
@@ -1875,6 +1872,13 @@ function ceremonieSaison(ouvreur, c, { slug, retourner, saison = c.saisonADecouv
   ouvrirEnGrand(ouvreur, () => carteLigne(c, { mode: 'grande', saison, pousse: saison }), TEXTES_SAISONS.dialogue(c.titre, saison), { apres: () => enregistre.then((ok) => ok && retourner()) });
 }
 
+// La cérémonie de la Saison qu'une carte de ligne attend (`saisonADecouvrir`) : une fois retournée, `retourner` reçoit la carte
+// à ranger (même forme que celles de `cartesDuGain`), puis `apres` redessine.
+const ceremonieSaisonARetourner = (ouvreur, c, { slug, retourner, apres }) => ceremonieSaison(ouvreur, c, { slug, retourner: () => {
+  retourner({ type: 'saison', id: c.lecon, saison: c.saisonADecouvrir, cle: `saison/${c.lecon}/${c.saisonADecouvrir}` });
+  apres?.();
+} });
+
 // « Mon réseau » : les cartes de ligne retournées, de la plus récente à la plus ancienne (le serveur les range ainsi).
 // Une carte prête mais pas encore retournée attend dans « Nouvelles cartes ». Vide : une phrase, sans pression.
 // `saisons` : { slug, retourner } pour la cérémonie d'une Saison à découvrir (« Nouveau » sur la carte, #306) ; `retourner(c)` met
@@ -1884,7 +1888,7 @@ function monReseau(cartesLigne, saisons) {
   return [
     h('h4', { className: 'cl-groupe' }, 'Mon réseau'),
     visibles.length
-      ? h('ul', { className: 'cartes-reseau', ariaLabel: 'Mon réseau' }, visibles.map((c) => { const li = h('li', {}, carteLigne(c, saisons && { surOuvrir: (el) => ceremonieSaison(el, c, { slug: saisons.slug, retourner: () => saisons.retourner({ type: 'saison', id: c.lecon, saison: c.saisonADecouvrir, cle: `saison/${c.lecon}/${c.saisonADecouvrir}` }) }) })); li.dataset.cle = `ligne/${c.lecon}`; return li; }))
+      ? h('ul', { className: 'cartes-reseau', ariaLabel: 'Mon réseau' }, visibles.map((c) => { const li = h('li', {}, carteLigne(c, saisons && { surOuvrir: (el) => ceremonieSaisonARetourner(el, c, { slug: saisons.slug, retourner: saisons.retourner }) })); li.dataset.cle = `ligne/${c.lecon}`; return li; }))
       : h('p', { className: 'doux' }, 'Chaque Leçon Acquise ajoutera ici sa carte.')];
 }
 

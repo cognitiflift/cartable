@@ -323,7 +323,7 @@ test('Retour de quiz : la carte de ligne gagnée est proposée face cachée, la 
 // Ticket #305 : le coup d'envoi d'une carte de ligne. Un observateur note chaque intitulé affiché sous la carte et le nombre
 // de stations allumées à ce moment-là.
 const espionnerStations = () => cdp.evaluer(`window.__vus = []; new MutationObserver(() => {
-  const t = document.querySelector('dialog[open] .cer-station')?.textContent;
+  const t = document.querySelector('dialog[open] .cer-legende')?.textContent;
   if (t && window.__vus.at(-1)?.t !== t) window.__vus.push({ t, allumees: document.querySelectorAll('dialog[open] .cer-ligne .station.retenue').length });
 }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); true`);
 const stationsAllumees = () => cdp.evaluer(`({ stations: document.querySelectorAll('dialog[open] .cer-ligne .station').length, allumees: document.querySelectorAll('dialog[open] .cer-ligne .station.retenue').length, terminus: !!document.querySelector('dialog[open] .cer-ligne .terminus.allume') })`);

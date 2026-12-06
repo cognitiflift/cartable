@@ -250,3 +250,23 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   ]);
   assert.equal(JSON.stringify(enregistre.cetteSemaine).includes('Retour éval'), false, '« Pas un cours » ne laisse aucune trace');
 });
+
+// Lacune (#297) : la suggestion enregistrée au Point devient un encart discret sur l'accueil, qui mène à la Leçon.
+test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers la Leçon, pas de défilement horizontal', { skip: raison, timeout: 60_000 }, async () => {
+  const eleves = path.join(dossier, 'eleves');
+  const magasin = createStore(eleves);
+  const lac = (await magasin.creerEleve({ pseudo: 'Cdp-Lacune', age: 12, niveau: 'Secondaire 1' })).slug;
+  const lecon = await magasin.creerLecon(lac, { sujet: 'Les structures de textes', mode: 'libre' });
+  await fs.writeFile(path.join(eleves, lac, 'point.json'), JSON.stringify({ points: [], suggestions: [
+    { cle: '2026-W48|Français|x', semaine: '2026-W48', categorie: 'Français', notion: 'Les structures de textes', lecon: lecon.id, date: new Date().toISOString() }] }));
+  await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await cdp.envoyer('Page.navigate', { url: base });
+  await jusqua(() => cdp.evaluer(`document.readyState === 'complete' && !!document.getElementById('app')`), 'page chargée');
+  await cdp.evaluer(`localStorage.setItem('pseudo', ${JSON.stringify(lac)}); true`);
+  await cdp.envoyer('Page.navigate', { url: `${base}?lacune=${Date.now()}#/` });
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('a.encart-lacune')`), 'encart de lacune sur l’accueil');
+  assert.match(await cdp.evaluer(`document.querySelector('a.encart-lacune').textContent`), /Les structures de textes : on le revoit ensemble \?/);
+  assert.equal(await cdp.evaluer(`document.querySelector('a.encart-lacune').getAttribute('href')`), `#/lecon/${lecon.id}`);
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
+  assert.equal(await cdp.evaluer(`!/\\d\\s*%/.test(document.querySelector('a.encart-lacune').textContent)`), true, 'aucun pourcentage');
+});

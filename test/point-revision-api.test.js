@@ -34,6 +34,8 @@ case "$(basename "$PWD")" in
     echo '{"result":"ok","session_id":"s-qp","is_error":false'"$COUT"'}'
     exit 0;;
 esac
+# Tour de Leçon : le fichier témoin « objectifs » lui fait écrire un Objectif dans lesson.json.
+[ -e '${dossier}/objectifs' ] && echo '{"objectifs":["Additionner des fractions"]}' > lesson.json
 echo '{"result":"Bonjour !","session_id":"s-1","is_error":false'"$COUT"'}'
 `, { mode: 0o755 });
   serveur = await lancerServeur({ env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier, ELEVES_DIR: path.join(dossier, 'eleves'), CARTABLE_HORLOGE_INJECTABLE: '1', CARTABLE_PREPARATION: '0' } });
@@ -136,7 +138,7 @@ test('Une Matière à soutenir réussie compte pour les Objectifs atteints, une 
     const prete = await preparationFinie(slug);
     const maths = prete.matieres.find((m) => m.categorie === 'Mathématiques').lecon;
     const francais = prete.matieres.find((m) => m.categorie === 'Français').lecon;
-    for (const id of [maths, francais]) await fs.writeFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'lesson.json'), JSON.stringify({ objectifs: ['Additionner des fractions'] }));
+    for (const id of [maths, francais]) assert.equal((await appel(`/api/eleves/${slug}/lecons/${id}/messages`, 'POST', { texte: 'Bonjour' })).status, 200);
     for (const q of (await lecons(slug, francais)).questions) await repondre(slug, francais, q, J1, 0);
     assert.deepEqual((await lecons(slug, francais)).objectifs.map((o) => o.atteint), [false], 'la veille ne rend rien atteint');
     const qs = (await lecons(slug, maths)).questions;

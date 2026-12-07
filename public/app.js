@@ -1708,12 +1708,14 @@ function diorama(calques, calque) {
 // Le gyroscope (#304) : on écoute l'orientation de l'appareil, sauf hors HTTPS (rien ne s'affiche, l'inclinaison reste au
 // doigt). Sur iOS la permission se demande au premier geste (le toucher qui ouvre la carte) ; si ce geste n'a pas suffi,
 // un bouton la redemande dans le dialogue.
+// Hors HTTPS, Chrome ne définit même pas `DeviceOrientationEvent` : on le lit sur `window`, jamais par son nom nu (une
+// ReferenceError empêchait alors d'ouvrir la carte en grand).
 let etatGyro = 'inconnu'; // 'inconnu' | 'actif' | 'refuse' | 'a-demander'
-const profilGyro = () => gyroscope({ securise: window.isSecureContext === true, capteur: typeof DeviceOrientationEvent !== 'undefined', permission: typeof DeviceOrientationEvent?.requestPermission === 'function' });
+const profilGyro = () => gyroscope({ securise: window.isSecureContext === true, capteur: typeof window.DeviceOrientationEvent !== 'undefined', permission: typeof window.DeviceOrientationEvent?.requestPermission === 'function' });
 function demanderPermissionGyro() { // pose `etatGyro` selon la réponse ; ne rejette jamais
   const fin = (r) => { etatGyro = r === 'granted' ? 'actif' : 'refuse'; };
   const rate = () => { etatGyro = 'a-demander'; };
-  try { return DeviceOrientationEvent.requestPermission().then(fin, rate); } catch { rate(); return Promise.resolve(); }
+  try { return window.DeviceOrientationEvent.requestPermission().then(fin, rate); } catch { rate(); return Promise.resolve(); }
 }
 const demanderGyro = () => (profilGyro() !== 'permission' || etatGyro === 'actif' || etatGyro === 'refuse' ? Promise.resolve() : demanderPermissionGyro());
 

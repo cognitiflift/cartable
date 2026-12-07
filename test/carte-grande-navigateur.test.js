@@ -194,11 +194,20 @@ test('Mouvement réduit : rien ne bouge seul, la carte en grand reste à plat', 
   assert.deepEqual(cdp.erreursPage, []);
 });
 
-test('Gyroscope : hors HTTPS, aucun bouton et aucune erreur ; en HTTPS sur iOS, un bouton si le premier geste n\'a pas suffi', { skip: raison, timeout: 30_000 }, async () => {
+test('Gyroscope : hors HTTPS, aucun bouton et aucune erreur, même sans DeviceOrientationEvent ; en HTTPS sur iOS, un bouton si le premier geste n\'a pas suffi', { skip: raison, timeout: 30_000 }, async () => {
   await ouvrirBadges({ avant: `Object.defineProperty(window, 'isSecureContext', { get: () => false }); window.DeviceOrientationEvent = class { static requestPermission() { throw new Error('ne doit pas être appelée hors HTTPS'); } };` });
   await focusEt(VOLCANS);
   await jusqua(() => existe(GRANDE), 'dialogue en grand ouvert');
   assert.equal(await existe('dialog.carte-grande[open] .cg-gyro'), false, 'aucun bouton gyroscope hors HTTPS');
+  assert.deepEqual(cdp.erreursPage, []);
+  await echap();
+
+  // Hors HTTPS, Chrome ne définit pas DeviceOrientationEvent (le NAS servi par son adresse IP) : la carte s'ouvre quand même.
+  await ouvrirBadges({ avant: `Object.defineProperty(window, 'isSecureContext', { get: () => false }); delete window.DeviceOrientationEvent;` });
+  assert.equal(await evaluer(`'DeviceOrientationEvent' in window`), false);
+  await focusEt(VOLCANS);
+  await jusqua(() => existe(GRANDE), 'dialogue en grand ouvert sans DeviceOrientationEvent');
+  assert.equal(await existe('dialog.carte-grande[open] .cg-gyro'), false);
   assert.deepEqual(cdp.erreursPage, []);
   await echap();
 

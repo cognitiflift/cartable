@@ -18,9 +18,9 @@ test('Modèle selon la tâche : les Propositions et les Variantes passent toujou
   }
 });
 
-test('Modèle selon la tâche : la carte de ligne passe toujours par Sonnet, effort medium, secours Haiku, quel que soit le Profil', () => {
+test('Modèle selon la tâche : la carte de ligne passe toujours par Opus, effort medium, secours Sonnet, quel que soit le Profil', () => {
   for (const profil of ['haiku', 'sonnet', 'opus']) {
-    assert.deepEqual(modeleDeLaTache('carte', profil), { modele: 'sonnet', effort: 'medium', secours: 'haiku' });
+    assert.deepEqual(modeleDeLaTache('carte', profil), { modele: 'opus', effort: 'medium', secours: 'sonnet' });
   }
 });
 

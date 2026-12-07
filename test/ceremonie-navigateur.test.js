@@ -36,13 +36,13 @@ async function jusqua(fn, message, delai = 10_000) {
 }
 
 // Un Élève dont la seule carte de ligne attend, composée (scène générique) et pas encore retournée.
-async function eleveAvecCarte(pseudo, { avecLecon = false } = {}) {
+async function eleveAvecCarte(pseudo, { avecLecon = false, son = false } = {}) {
   const eleves = path.join(dossier, 'eleves');
   const store = createStore(eleves);
   const profil = await store.creerEleve({ pseudo, age: 11, niveau: 'Primaire 6' });
   const lecon = avecLecon ? (await store.creerLecon(profil.slug, { sujet: 'Les volcans', mode: 'libre' })).id : '0001-volcans';
-  const carte = { lecon, titre: 'Les volcans', categorie: 'sciences', objectifs: 3, jourAcquisition: '2026-11-02', etat: 'generique', essais: 2, calques: sceneGenerique({ lecon, categorie: 'sciences' }), prete: '2026-11-02T10:00:00.000Z', retourne: null };
-  await fs.writeFile(path.join(eleves, profil.slug, 'cartes.json'), JSON.stringify({ version: 1, livraison: '2026-10-01T10:00:00.000Z', son: false, ecartees: [], cartes: { [carte.lecon]: carte }, paliers: {} }));
+  const carte = { lecon, titre: 'Les volcans', categorie: 'sciences', objectifs: 3, intitules: ['Le magma monte', 'Le cratère', 'La coulée'], jourAcquisition: '2026-11-02', etat: 'generique', essais: 2, calques: sceneGenerique({ lecon, categorie: 'sciences' }).calques, prete: '2026-11-02T10:00:00.000Z', retourne: null };
+  await fs.writeFile(path.join(eleves, profil.slug, 'cartes.json'), JSON.stringify({ version: 1, livraison: '2026-10-01T10:00:00.000Z', son, ecartees: [], cartes: { [carte.lecon]: carte }, paliers: {} }));
   return profil.slug;
 }
 
@@ -106,6 +106,10 @@ before(async () => {
   const fichierPort = path.join(dossier, 'profil-chrome', 'DevToolsActivePort');
   const portDebug = Number((await jusqua(() => fs.readFile(fichierPort, 'utf8'), 'Chromium démarré', 45_000)).split('\n')[0]);
   cdp = await ouvrirPage(portDebug);
+  // Espions du coup d'envoi (#305) : les oscillateurs créés (une note = au moins un) et les retournements envoyés.
+  await cdp.envoyer('Page.addScriptToEvaluateOnNewDocument', { source: `window.__oscillateurs = 0; window.__retournements = 0;
+    const Ctx = window.AudioContext; if (Ctx) window.AudioContext = class extends Ctx { createOscillator() { window.__oscillateurs++; return super.createOscillator(); } };
+    const f = window.fetch; window.fetch = (u, o) => { if (String(u).endsWith('/cartes/retournement') && o?.method === 'POST') window.__retournements++; return f(u, o); };` });
 });
 
 after(async () => {
@@ -226,7 +230,7 @@ async function eleveCartePasPrete(pseudo) {
   const fichier = path.join(eleves, profil.slug, 'cartes.json');
   const ecrire = (c) => fs.writeFile(fichier, JSON.stringify({ version: 1, livraison: '2026-10-01T10:00:00.000Z', son: false, ecartees: [], cartes: { [lecon]: c }, paliers: {} }));
   await ecrire(carte);
-  const rendrePrete = () => ecrire({ ...carte, etat: 'prete', calques: sceneGenerique({ lecon, categorie: 'sciences' }), prete: '2026-11-02T10:00:00.000Z' });
+  const rendrePrete = () => ecrire({ ...carte, etat: 'prete', calques: sceneGenerique({ lecon, categorie: 'sciences' }).calques, prete: '2026-11-02T10:00:00.000Z' });
   return { slug: profil.slug, fichier, rendrePrete, lecon };
 }
 
@@ -250,6 +254,7 @@ test('Attente : la carte pas prête s\'ouvre sur l\'esquisse, puis la cérémoni
   assert.equal(await cdp.evaluer(`document.querySelector('dialog[open] .cer-texte').textContent`), 'Ta carte se prépare');
   assert.equal(await existe('dialog[open] .cl-heros'), false, 'aucun héros annoncé');
   assert.equal(await visible('dialog[open] .att-pause'), true, 'pause visible dès le départ');
+  assert.equal(await visible('dialog[open] .cer-passer'), false, '« Passer » absent tant que la carte n\'est pas prête');
   assert.equal(await cdp.evaluer(`document.querySelector('dialog[open] .att-pause').hasAttribute('aria-pressed')`), false);
   // La pause change seulement de libellé.
   await clic('dialog[open] .att-pause');
@@ -259,7 +264,8 @@ test('Attente : la carte pas prête s\'ouvre sur l\'esquisse, puis la cérémoni
   // Pas prête : rien n'est enregistré.
   assert.equal(JSON.parse(await fs.readFile(fichier, 'utf8')).cartes[lecon].retourne, null);
   await rendrePrete();
-  await jusqua(() => existe('dialog[open] .cer-carte .carte-ligne-carte.entree'), 'cérémonie sans second geste', 8000);
+  await jusqua(() => visible('dialog[open] .cer-passer'), '« Passer » présent dès que la carte est prête, coup d\'envoi sans second geste', 8000);
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-ligne-carte.entree'), 'carte retournée au terminus', 8000);
   assert.equal(await existe('dialog[open] .att-carte'), false, 'l\'esquisse a cédé la place');
   await jusqua(() => visible('dialog[open] .cer-ok'), 'bouton « Fermer » affiché', 6000);
   await jusqua(async () => JSON.parse(await fs.readFile(fichier, 'utf8')).cartes[lecon].retourne, 'retournement enregistré');
@@ -304,7 +310,7 @@ test('Retour de quiz : la carte de ligne gagnée est proposée face cachée, la 
   await jusqua(() => existe('dialog.cartes-ceremonie[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
   assert.equal(await cdp.evaluer('location.hash'), adresse, 'sans quitter la page');
   await clic('dialog[open] .cer-carte .carte-cachee');
-  await jusqua(() => visible('dialog[open] .cer-ok'), 'bouton « Fermer » affiché', 6000);
+  await jusqua(() => visible('dialog[open] .cer-ok'), 'bouton « Fermer » affiché', 10_000);
   assert.ok(JSON.parse(await fs.readFile(fichier, 'utf8')).cartes[lecon].retourne, 'retournement enregistré');
   await clic('dialog[open] .cer-ok');
   await jusqua(async () => !(await existe('dialog[open]')) && !(await visible('.apres-quiz .cartes-gain')), 'carte plus proposée');
@@ -312,4 +318,109 @@ test('Retour de quiz : la carte de ligne gagnée est proposée face cachée, la 
   await jusqua(() => existe('.apres-quiz .retour'), 'Retour réaffiché');
   assert.equal(await visible('.apres-quiz .cartes-gain'), false, 'après rechargement : plus à retourner');
   assert.deepEqual(cdp.erreursPage, []);
+});
+
+// Ticket #305 : le coup d'envoi d'une carte de ligne. Un observateur note chaque intitulé affiché sous la carte et le nombre
+// de stations allumées à ce moment-là.
+const espionnerStations = () => cdp.evaluer(`window.__vus = []; new MutationObserver(() => {
+  const t = document.querySelector('dialog[open] .cer-legende')?.textContent;
+  if (t && window.__vus.at(-1)?.t !== t) window.__vus.push({ t, allumees: document.querySelectorAll('dialog[open] .cer-ligne .station.retenue').length });
+}).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); true`);
+const stationsAllumees = () => cdp.evaluer(`({ stations: document.querySelectorAll('dialog[open] .cer-ligne .station').length, allumees: document.querySelectorAll('dialog[open] .cer-ligne .station.retenue').length, terminus: !!document.querySelector('dialog[open] .cer-ligne .terminus.allume') })`);
+
+test('Coup d\'envoi : la ligne attend sous la carte, les stations s\'allument dans l\'ordre avec leur intitulé, puis le retournement est enregistré une fois', { skip: raison, timeout: 40_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Coup', { son: true });
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog.cartes-ceremonie[open] .cer-carte .carte-cachee'), 'cérémonie ouverte sur le dos');
+  assert.deepEqual(await stationsAllumees(), { stations: 3, allumees: 0, terminus: false }, 'la ligne attend sous la carte : trois stations et le terminus, éteints');
+  assert.equal(await visible('dialog[open] .cer-passer'), true, '« Passer » présent dès que la carte est prête, même avant le geste');
+  await espionnerStations();
+  await clic('dialog.cartes-ceremonie .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-passer'), '« Passer » présent une fois la carte prête');
+  await jusqua(() => visible('dialog[open] .cer-ok'), 'bouton « Fermer » affiché', 9000);
+  assert.deepEqual(await cdp.evaluer('window.__vus'), [{ t: 'Le magma monte', allumees: 1 }, { t: 'Le cratère', allumees: 2 }, { t: 'La coulée', allumees: 3 }, { t: 'Terminus : Acquis', allumees: 3 }], 'chaque station s\'allume avec son intitulé, dans l\'ordre');
+  assert.deepEqual(await stationsAllumees(), { stations: 3, allumees: 3, terminus: true });
+  assert.equal(await existe('dialog[open] .cer-carte .carte-ligne-carte.entree'), true, 'carte retournée');
+  assert.equal(await visible('dialog[open] .cer-passer'), false, '« Passer » disparaît une fois retournée');
+  assert.ok(await cdp.evaluer('window.__oscillateurs') >= 7, 'trois notes puis l\'accord');
+  await attendre(300);
+  assert.equal(await cdp.evaluer('window.__retournements'), 1, 'retournement envoyé une seule fois');
+  assert.ok(JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slug, 'cartes.json'), 'utf8')).cartes['0001-volcans'].retourne);
+  assert.deepEqual(cdp.erreursPage, []);
+});
+
+test('Coup d\'envoi : « Passer » mène à l\'état final, carte retournée et stations allumées, retournement enregistré une fois', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Passer');
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-passer'), '« Passer » présent');
+  await clic('dialog[open] .cer-passer');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » d\'emblée', 1500);
+  assert.deepEqual(await stationsAllumees(), { stations: 3, allumees: 3, terminus: true });
+  assert.equal(await existe('dialog[open] .cer-carte .carte-ligne-carte'), true);
+  await attendre(1500); // les minuteurs du parcours ne rejouent rien
+  assert.equal(await cdp.evaluer('window.__retournements'), 1);
+  assert.match(await cdp.evaluer(`document.querySelector('dialog[open] .cer-texte h3').textContent`), /volcans/);
+});
+
+// La respiration au repos (#304) ne joue que dans le dialogue en grand et dans les cérémonies : la carte retournée de la
+// cérémonie s'incline d'elle-même, sans pointeur ; sous mouvement réduit, elle reste à plat.
+const inclinaison = () => cdp.evaluer(`(() => { const c = document.querySelector('dialog[open] .cer-carte .carte-ligne-carte'); return c ? Math.abs(parseFloat(c.style.getPropertyValue('--px') || '0')) + Math.abs(parseFloat(c.style.getPropertyValue('--py') || '0')) : -1; })()`);
+test('Cérémonie : la carte retournée respire au repos, sans pointeur', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Respire');
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » affiché', 9000);
+  await jusqua(async () => (await inclinaison()) > 0.02, 'la carte s\'incline seule', 4000);
+});
+
+test('Cérémonie : les calques du fond entrent l\'un après l\'autre, chacun à son tour', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Montee');
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-ligne-carte.entree .cl-fond'), 'carte retournée');
+  const delais = await cdp.evaluer(`[...document.querySelectorAll('dialog[open] .cer-carte .entree .cl-fond:not(.cl-ajout) svg')].map((s) => parseFloat(getComputedStyle(s).animationDelay))`);
+  assert.ok(delais.length >= 3, 'trois calques de fond au moins');
+  assert.deepEqual([...delais].sort((a, b) => a - b), delais, 'dans l\'ordre du fond vers le héros');
+  assert.equal(new Set(delais).size, delais.length, 'chacun à son tour');
+});
+
+test('Cérémonie : sous mouvement réduit, la carte retournée reste à plat', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Respire-Reduit');
+  await ouvrirBadges(slug, { mouvementReduit: true });
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » d\'emblée', 1500);
+  await attendre(1500);
+  assert.ok(await inclinaison() <= 0.001, 'à plat');
+});
+
+test('Coup d\'envoi : avec le son coupé dans le Profil, aucune note ne joue', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Muet', { son: false });
+  await ouvrirBadges(slug);
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » affiché', 9000);
+  assert.equal(await cdp.evaluer('window.__oscillateurs'), 0);
+});
+
+test('Coup d\'envoi : sous mouvement réduit, l\'état final s\'affiche d\'emblée, sans « Passer »', { skip: raison, timeout: 30_000 }, async () => {
+  const slug = await eleveAvecCarte('Cdp-Coup-Reduit');
+  await ouvrirBadges(slug, { mouvementReduit: true });
+  await clic('.cl-nouvelles .carte-cachee');
+  await jusqua(() => existe('dialog[open] .cer-carte .carte-cachee'), 'cérémonie ouverte');
+  await clic('dialog[open] .cer-carte .carte-cachee');
+  await jusqua(() => visible('dialog[open] .cer-ok'), '« Fermer » d\'emblée', 1500);
+  assert.deepEqual(await stationsAllumees(), { stations: 3, allumees: 3, terminus: true });
+  assert.equal(await visible('dialog[open] .cer-passer'), false);
+  assert.equal(await cdp.evaluer('window.__retournements'), 1);
 });

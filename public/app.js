@@ -6,12 +6,16 @@ import { nomEtPalier, morceauxRecompensesLecon } from '/recompenses-texte.js';
 import { rangerCollection, rangDeCarte, crans, aFeuilleHolo, libelleCarteBadge, libelleADecouvrir, dosCarteBadge } from '/carte-badge-texte.js';
 import { artDeBadge } from '/carte-badge-art.js';
 import { esquisseCarte } from '/carte-attente-art.js';
-import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, cleCarte, emplacementCarte, cartesDuGain, ATTENTE, TEXTES_CEREMONIE } from '/nouvelles-cartes.js';
-import { jouerCarillon } from '/carillon.js';
+import { saisonMontree, ajoutsDeSaison, particulesDeLumiere, urlMotifGrave, ASTRE, TEXTES_SAISONS } from '/carte-saisons.js';
+import { badgeAuPalier, collectionRangee, nouvellesCartes, cartesLigneRangees, contientNouveau, cleCarte, emplacementCarte, cartesDuGain, aUnGain, ATTENTE, TEXTES_CEREMONIE } from '/nouvelles-cartes.js';
+import { jouerCarillon, jouerNote, jouerAccord } from '/carillon.js';
+import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
-import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee } from '/carte-parent-texte.js';
-import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte } from '/carte-ligne-texte.js';
+import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee, notesSaisons } from '/carte-parent-texte.js';
+import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond, profondeurDeLAjout } from '/carte-ligne-texte.js';
+import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
+import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
@@ -396,12 +400,15 @@ function cartesParent(lignes, contexte) {
   const regenerer = (c) => {
     if (c.leconSupprimee) return null;
     const erreur = h('span', { className: 'erreur', role: 'alert' });
+    // Style imposé (#303) : « Au choix de l'agent » par défaut.
+    const choixStyle = h('select', { className: 'regenerer-style', ariaLabel: libelleChoixStyle(c), disabled: c.regeneration },
+      OPTIONS_STYLE.map(({ valeur, libelle }) => h('option', { value: valeur }, libelle)));
     const bouton = h('button', { className: 'secondaire regenerer', type: 'button', disabled: c.regeneration, ariaBusy: String(c.regeneration), ariaLabel: libelleRegenererCarte(c), onclick: async () => {
       bouton.disabled = true;
-      try { await api(`eleves/${contexte.slug}/parent/cartes/regeneration`, { method: 'POST', body: { id: c.lecon } }); await contexte.recharger(); }
+      try { await api(`eleves/${contexte.slug}/parent/cartes/regeneration`, { method: 'POST', body: { id: c.lecon, ...(choixStyle.value && { style: choixStyle.value }) } }); await contexte.recharger(); }
       catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
     } }, c.regeneration ? libelleRegenerationEnCours : libelleRegenerer);
-    return [bouton, erreur];
+    return [choixStyle, bouton, erreur];
   };
   const choisir = (c, v) => {
     const erreur = h('span', { className: 'erreur', role: 'alert' });
@@ -418,8 +425,9 @@ function cartesParent(lignes, contexte) {
       ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) galeriesOuvertes.add(cle); else galeriesOuvertes.delete(cle); } },
     h('summary', {}, titreVersions(c)),
     h('ul', { className: 'versions-carte' }, c.versions.map((v) => h('li', { className: v.active ? 'active' : '' },
-      carteLigne({ ...c, calques: v.calques }),
+      carteLigne({ ...c, calques: v.calques, ajout: v.ajout }, { mode: 'retourner', saison: c.saison }),
       h('strong', {}, libelleVersion(v)),
+      noteStyleVersion(v) && h('span', { className: 'doux version-style' }, noteStyleVersion(v)),
       v.active ? h('span', { className: 'doux' }, 'Active') : choisir(c, v))),
     c.regeneration && h('li', { className: 'version-en-composition', role: 'status' },
       h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }), h('strong', {}, VERSION_EN_COMPOSITION), h('span', { className: 'doux' }, libelleRegenerationEnCours))));
@@ -430,10 +438,11 @@ function cartesParent(lignes, contexte) {
       const active = c.versions.find((v) => v.active);
       const note = noteCarte(c);
       return h('li', { className: 'carte-parent' },
-        active ? carteLigne({ ...c, calques: active.calques }) : h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }),
+        active ? carteLigne({ ...c, calques: active.calques, ajout: active.ajout }, { mode: 'retourner', saison: c.saison }) : h('div', { className: 'carte-parent-vide', ariaHidden: 'true' }),
         h('strong', { className: 'carte-parent-titre' }, c.titre),
         h('p', { className: 'carte-parent-reperes' }, reperesCarte(c).join(' · ')),
         note && h('p', { className: 'doux carte-parent-note' }, note),
+        notesSaisons(c, jourEnMots) && h('p', { className: 'doux carte-parent-saisons' }, notesSaisons(c, jourEnMots)),
         notesRegeneration(c).map((t) => h('p', { className: regenerationAbandonnee(c) && t.includes('abandonnée') ? 'erreur carte-parent-note' : 'doux carte-parent-note', role: regenerationAbandonnee(c) && t.includes('abandonnée') ? 'alert' : null }, t)),
         regenerer(c),
         c.versions.length > 0 && galerie(c));
@@ -1137,7 +1146,7 @@ function emplacementCarteLecon(l, { cartesLigne, son, slug, retourner }) {
     if (e.etat === 'a-decouvrir') return zone.replaceChildren(carteLeconADecouvrir());
     const carte = { type: 'ligne', id: l.id };
     zone.dataset.cle = cleCarte(carte);
-    if (e.etat === 'rangee') return zone.replaceChildren(carteLigne(e.carte));
+    if (e.etat === 'rangee') return zone.replaceChildren(carteLigne(e.carte, { surOuvrir: (el) => ceremonieSaisonARetourner(el, e.carte, { slug, retourner, apres: dessiner }) }));
     const c = { ...carte, cle: cleCarte(carte), medaillon: e.medaillon, ligne: e.carte, libelle: e.libelle };
     const dos = carteFaceCachee(c, () => ceremonie(c, { son, slug, retourner: (x) => { retourner(x); dessiner(); } }));
     zone.replaceChildren(dos);
@@ -1364,6 +1373,11 @@ function ligneBadge(b, estNouveau) {
 // (la carte n'est plus à retourner, la carte de ligne l'est) sans nouvel appel.
 function carteRetournee(donnees, c) {
   donnees.aRetourner = (donnees.aRetourner ?? []).filter((x) => cleCarte(x) !== c.cle);
+  if (c.type === 'saison') { // la Saison est vue : la carte la montre, et la suivante à découvrir, s'il y en a une, attend
+    const l = donnees.cartesLigne?.find((x) => x.lecon === c.id);
+    if (l) Object.assign(l, { saisonVue: Math.max(l.saisonVue ?? 1, c.saison), saisonADecouvrir: donnees.aRetourner.filter((x) => x.type === 'saison' && x.id === c.id).map((x) => x.saison).sort((x, y) => x - y)[0] ?? null });
+    return;
+  }
   const l = c.type === 'ligne' && donnees.cartesLigne?.find((x) => x.lecon === c.id);
   if (l) Object.assign(l, { retourne: new Date().toISOString(), ...(c.ligne?.calques && { calques: c.ligne.calques, etat: c.ligne.etat, prete: c.ligne.prete }) }); // carte composée pendant l'attente (#197)
 }
@@ -1384,7 +1398,7 @@ async function ecranBadges(profil) {
     collection.replaceChildren(...garder([
       h('h3', {}, 'Ma collection'),
       attente.length > 0 && nouvellesCartesGroupe(attente, { son: donnees.son === true, slug: profil.slug, retourner: (c) => { carteRetournee(donnees, c); afficherCollection(); } }),
-      monReseau(cartesLigneRangees(cartesLigne)),
+      monReseau(cartesLigneRangees(cartesLigne), { slug: profil.slug, retourner: (c) => { carteRetournee(donnees, c); afficherCollection(); } }),
       h('h4', {}, 'Mes badges'),
       obtenues.length
         ? h('ul', { className: 'cartes-reseau cartes-badges', ariaLabel: 'Mes badges' }, obtenues.map((b) => h('li', {}, carteBadge(b, estNouveau(b, b.palier)))))
@@ -1425,7 +1439,7 @@ function nouvellesCartesGroupe(cartes, { son, slug, retourner }) {
 // impossible : rien n'est dessiné, le Retour reste tel quel (la carte attend dans Mes badges ou l'encart de la Leçon).
 function cartesDuGainEcran(profil, gain) {
   const zone = h('div', { className: 'cartes-gain', hidden: true });
-  if (!gain.paliers?.length && !gain.lignes?.length) return zone;
+  if (!gain.paliers?.length && !gain.lignes?.length && !gain.saisons?.length) return zone;
   api(`eleves/${profil.slug}/badges`).then((donnees) => {
     retenirCalquesBadge(donnees);
     donnees.aRetourner ??= [];
@@ -1435,7 +1449,7 @@ function cartesDuGainEcran(profil, gain) {
       zone.hidden = cartes.length === 0;
       zone.replaceChildren(...(cartes.length ? [h('p', { className: 'cg-mot' }, TEXTES_CEREMONIE.propose(cartes.length)),
         h('ul', { className: 'cartes-attente', ariaLabel: TEXTES_CEREMONIE.titreGroupe }, cartes.map((c) => {
-          const li = h('li', {}, carteFaceCachee(c, () => ceremonie(c, { son: donnees.son === true, slug: profil.slug, retourner })));
+          const li = h('li', {}, carteFaceCachee(c, (e) => (c.type === 'saison' ? ceremonieSaison(e.currentTarget, c.ligne, { slug: profil.slug, saison: c.saison, retourner: () => retourner(c) }) : ceremonie(c, { son: donnees.son === true, slug: profil.slug, retourner }))));
           li.dataset.cle = c.cle; // retrouver la carte quand la cérémonie se ferme
           return li;
         }))] : []));
@@ -1446,7 +1460,7 @@ function cartesDuGainEcran(profil, gain) {
 }
 
 function carteFaceCachee(c, ouvrir) {
-  return h('button', { type: 'button', className: `carte-ligne-carte carte-cachee ${c.type === 'ligne' ? 'ligne' : c.badge.surprise ? 'palier-unique' : 'palier-neutre'}`, ariaLabel: c.libelle, onclick: ouvrir },
+  return h('button', { type: 'button', className: `carte-ligne-carte carte-cachee ${c.type === 'ligne' || c.type === 'saison' ? 'ligne' : c.badge.surprise ? 'palier-unique' : 'palier-neutre'}`, ariaLabel: c.libelle, onclick: ouvrir },
     h('span', { className: 'cl-cachee-face' },
       h('span', { className: 'cl-medaillon', ariaHidden: 'true' }, c.medaillon),
       h('span', { className: 'nouveau', ariaHidden: 'true' }, 'Nouveau')));
@@ -1458,6 +1472,9 @@ function carteFaceCachee(c, ouvrir) {
 // carte salue et le bouton « Fermer ». Fermer (bouton, Échap) après le retournement range la carte d'office ; « Plus tard »
 // avant le retournement la laisse face cachée. Partagée : Mes badges et l'accueil (#196). Les animations
 // sont bornées (moins de 3 s, aucun clignotement) et coupées sous prefers-reduced-motion : tout apparaît d'emblée.
+// Une carte de ligne joue le « coup d'envoi » (#305) : la ligne de la Leçon attend sous la carte ; au geste, un point
+// parcourt les stations (0,4 s chacune, intitulé et note), la carte se charge de lumière, puis au terminus elle tremble,
+// un seul éclair passe et elle se retourne. « Passer » (une fois la carte prête) saute à l'état final.
 const DUREE_CEREMONIE = 2400;
 function ceremonie(c, { son, slug, retourner }) {
   const ligne = c.type === 'ligne';
@@ -1470,21 +1487,33 @@ function ceremonie(c, { son, slug, retourner }) {
   const scene = h('div', { className: 'cer-carte' });
   const ok = h('button', { type: 'button', className: 'cer-ok', hidden: true, onclick: () => dlg.close() }, TEXTES_CEREMONIE.fermerRetournee);
   const plusTard = h('button', { type: 'button', className: 'secondaire cer-plus-tard', onclick: () => dlg.close() }, TEXTES_CEREMONIE.fermer);
-  let retournee = false;
+  const passer = h('button', { type: 'button', className: 'secondaire cer-passer', hidden: true }, TEXTES_CEREMONIE.passer);
+  // La ligne de la Leçon sous la carte de ligne : une station par Objectif, plus le terminus, éteints jusqu'au coup d'envoi.
+  const stationsSous = ligne ? objectifsDeCarte(c.ligne.objectifs).map((o) => ({ ...o, atteint: false, retenu: false })) : [];
+  const ligneSous = ligne ? h('div', { className: 'cer-ligne', ariaHidden: 'true', style: styleLigne(c.ligne.categorie) }, ligneLecon({ objectifs: stationsSous })) : null;
+  const allumer = (n) => { // les n premières stations (n > nombre : le terminus aussi), la dernière allumée porte le point
+    ligneSous.querySelectorAll('.station').forEach((st, i) => { st.classList.toggle('retenue', i < n); st.classList.toggle('pas-encore', i >= n); st.classList.toggle('ici', i === n - 1 && n <= stationsSous.length); });
+    ligneSous.querySelectorAll('.troncon').forEach((t, i) => t.classList.toggle('fait', i < n));
+    const terminus = ligneSous.querySelector('.terminus');
+    terminus.classList.toggle('allume', n > stationsSous.length);
+  };
+  let retournee = false, passe = false;
   const minuteurs = [];
   const apres = (ms, f) => minuteurs.push(setTimeout(() => { if (dlg.isConnected) f(); }, ms));
-  const reveler = () => {
+  const reveler = ({ direct = false } = {}) => {
     if (retournee) return;
     retournee = true;
     pause.hidden = true;
+    passer.hidden = true;
+    direct ||= moinsDeMouvement();
     api(`eleves/${slug}/cartes/retournement`, { method: 'POST', body: ligne ? { type: 'ligne', id: c.id } : { type: 'palier', id: c.id, palier: c.palier } }).catch(() => {});
-    jouerCarillon(ligne ? 4 : rangDeCarte(badge) /* carte de ligne : rang fixe, le plus long (voir public/carillon.js) */, { actif: son });
-    const vraie = ligne ? carteLigne(c.ligne) : carteBadge(badge, false);
+    if (!ligne) jouerCarillon(rangDeCarte(badge), { actif: son }); // une carte de ligne joue ses notes de coup d'envoi, pas le carillon
+    const vraie = ligne ? carteLigne(c.ligne, { mode: 'retourner', respire: true }) : carteBadge(badge, false, { mode: 'retourner', respire: true });
     vraie.classList.add('entree');
-    scene.replaceChildren(vraie, h('div', { className: 'cer-eclats', ariaHidden: 'true' }, Array.from({ length: 18 }, (_, i) => {
+    scene.replaceChildren(...garder([vraie, !direct && h('div', { className: 'cer-eclats', ariaHidden: 'true' }, Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2, d = 90 + (i % 3) * 30;
       return h('i', { style: `--dx:${(Math.cos(a) * d).toFixed(0)}px; --dy:${(Math.sin(a) * d).toFixed(0)}px; animation-delay:${(1.5 + (i % 4) * 0.03).toFixed(2)}s` });
-    })));
+    }))]));
     vraie.focus(); // le dos retourné est retiré de la scène : le focus suit la vraie carte (ses boucles tournent, bornées)
     plusTard.hidden = true; // retournée : un seul bouton, « Fermer », qui range la carte
     retourner(c); // rangée d'office : l'écran derrière la cérémonie la montre déjà à sa place
@@ -1493,7 +1522,41 @@ function ceremonie(c, { son, slug, retourner }) {
       texte.replaceChildren(h('h3', {}, nom), h('p', {}, salue));
       ok.hidden = false;
       ok.focus();
-    }, moinsDeMouvement() ? 0 : DUREE_CEREMONIE);
+    }, direct ? 0 : DUREE_CEREMONIE);
+  };
+  // Le coup d'envoi (#305), carte de ligne prête : stations, charge de lumière, secousse, éclair, retournement. Un seul
+  // éclair adouci, jamais de clignotement (WCAG 2.3.1) ; les notes suivent le réglage du carillon (`son`).
+  const sauter = () => { passe = true; allumer(stationsSous.length + 1); reveler({ direct: true }); };
+  passer.onclick = sauter;
+  let coupEnCours = false;
+  const coupDEnvoi = () => {
+    if (retournee || coupEnCours) return;
+    coupEnCours = true;
+    dos.disabled = true;
+    const { stations, terminus } = etapesCoupDEnvoi(c.ligne);
+    if (moinsDeMouvement()) { allumer(stations.length + 1); return reveler({ direct: true }); }
+    const eclair = h('div', { className: 'cer-eclair', ariaHidden: 'true' });
+    scene.replaceChildren(h('div', { className: 'cer-rayons', ariaHidden: 'true' }), dos);
+    scene.classList.add('charge');
+    dlg.append(eclair);
+    passer.hidden = false;
+    passer.focus();
+    const etape = (ms, f) => apres(ms, () => { if (!passe && !retournee) f(); });
+    stations.forEach((st, i) => etape(st.debut, () => {
+      allumer(i + 1);
+      scene.style.setProperty('--charge', ((i + 1) / (stations.length + 1)).toFixed(2));
+      texte.replaceChildren(h('p', { className: 'cer-legende' }, st.intitule));
+      jouerNote(i, { actif: son });
+    }));
+    etape(terminus.debut, () => {
+      allumer(stations.length + 1);
+      scene.style.setProperty('--charge', '1');
+      scene.classList.add('tremble');
+      texte.replaceChildren(h('p', { className: 'cer-legende' }, TEXTES_CEREMONIE.terminus));
+      jouerAccord({ actif: son });
+    });
+    etape(terminus.debut + SECOUSSE, () => eclair.classList.add('passe'));
+    etape(terminus.debut + SECOUSSE + Math.round(ECLAIR * 0.4), () => reveler());
   };
   // Carte de ligne pas encore composée (#197) : l'esquisse se dessine en boucle jusqu'à ce que la carte soit prête, puis
   // la cérémonie prend le relais sans second geste. Le retournement n'est enregistré qu'à ce moment (le serveur refuse
@@ -1532,7 +1595,7 @@ function ceremonie(c, { son, slug, retourner }) {
       carte.classList.remove('pause', 'rejoue-sortie');
       carte.classList.add('fin');
       texte.replaceChildren(h('p', {}, ''));
-      apres(reduit ? 0 : ATTENTE.profil, reveler);
+      apres(reduit ? 0 : ATTENTE.profil, coupDEnvoi);
     };
     const relire = async () => {
       let nouvelle = null;
@@ -1557,9 +1620,10 @@ function ceremonie(c, { son, slug, retourner }) {
     });
   };
   let attenteEnCours = false;
-  const dos = carteFaceCachee(c, () => (ligne && !c.ligne.calques ? attendre() : reveler()));
+  const dos = carteFaceCachee(c, () => (!ligne ? reveler() : c.ligne.calques ? coupDEnvoi() : attendre()));
   scene.append(dos);
-  dlg.append(h('div', { className: 'cer-scene' }, scene, texte, ok, pause, plusTard));
+  if (ligne && c.ligne.calques && !moinsDeMouvement()) passer.hidden = false; // « Passer » dès que la carte est prête, même avant le geste
+  dlg.append(h('div', { className: 'cer-scene' }, scene, ligneSous, texte, ok, pause, passer, plusTard));
   // À la fermeture, le focus revient à l'Élève là où il était. L'écran derrière a été redessiné au retournement et l'ancien
   // bouton n'existe plus : le focus va à la carte rangée au même endroit (encart de la Leçon, Mon réseau), sinon au titre.
   dlg.addEventListener('close', () => {
@@ -1583,16 +1647,19 @@ function ceremonie(c, { son, slug, retourner }) {
 // pour la Vue parent.
 let calquesBadgeChoisis = {}; // { id: calques }, de GET …/badges (calquesBadge)
 const retenirCalquesBadge = (donnees) => { calquesBadgeChoisis = donnees.calquesBadge ?? {}; };
-function carteBadge(b, nouveau, { calques, apercu = false } = {}) {
+function carteBadge(b, nouveau, { calques, apercu = false, mode = 'ouvrir', respire = false } = {}) {
   // Un aperçu montre la version donnée (null : le dessin du code) ; la carte de l'Élève, celle que le parent a choisie.
   const palier = b.surprise ? 'unique' : b.palier, art = (apercu ? calques : calquesBadgeChoisis[b.id]) ?? artDeBadge(b, rangDeCarte(b)), dos = dosCarteBadge(b, jourEnMots);
   const calque = (classe, svg) => h('div', { className: `cl-calque ${classe}`, ariaHidden: 'true', innerHTML: svg });
-  const el = h(apercu ? 'div' : 'button', { ...(apercu ? { ariaHidden: 'true' } : { type: 'button', ariaPressed: 'false', ariaLabel: `${libelleCarteBadge(b, jourEnMots, nouveau)} ${dos.prochain}` }), className: `carte-ligne-carte carte-badge-carte ${palier}${apercu ? ' apercu' : ''}`, style: `--ligne: var(--palier-${palier}); --sur-ligne: var(--sur-accent)` },
+  const { fond, heros } = diorama([art.l1, art.l2, art.heros], calque); // le dessin du code d'un Badge reste à trois calques
+  const grande = mode === 'grande', label = `${libelleCarteBadge(b, jourEnMots, nouveau)} ${dos.prochain}`;
+  const el = h(apercu || grande ? 'div' : 'button', { ...(apercu ? { ariaHidden: 'true' } : grande ? { role: 'group', ariaLabel: label } : { type: 'button', ariaPressed: 'false', ariaLabel: label }), className: `carte-ligne-carte carte-badge-carte ${palier}${apercu ? ' apercu' : ''}${grande ? ' grande' : ''}`, style: `--ligne: var(--palier-${palier}); --sur-ligne: var(--sur-accent)` },
+  h('div', { className: 'cl-sol', ariaHidden: 'true' }),
   h('div', { className: 'cl-incl' },
     h('div', { className: 'cl-face cl-avant' },
-      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, calque('cl-l1', art.l1), calque('cl-l2', art.l2)),
+      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, fond),
       h('div', { className: 'cl-bord', ariaHidden: 'true' }),
-      calque('cl-heros', art.heros),
+      heros,
       h('div', { className: 'cl-texte', ariaHidden: 'true' }, h('span', { className: 'cl-titre' }, b.nom),
         h('span', { className: 'cl-bas' }, h('span', { className: b.surprise ? 'cl-etiquette mot' : 'cl-etiquette' }, b.surprise ? 'Surprise' : b.emoji),
           h('span', { className: 'cl-crans' }, crans(b).map((allume) => h('i', { className: allume ? '' : 'vide' }))))),
@@ -1603,7 +1670,7 @@ function carteBadge(b, nouveau, { calques, apercu = false } = {}) {
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue),
       !b.surprise && ligneBadge(b, () => false),
       h('small', {}, dos.date, b.surprise ? '' : ` ${dos.prochain}`))));  // le cartouche « Unique » dit déjà « surprise »
-  if (!apercu) animerCarte(el);
+  if (!apercu) animerCarte(el, { mode, respire, ouvrir: () => ouvrirEnGrand(el, () => carteBadge(b, nouveau, { mode: 'grande' }), b.nom) });
   return el;
 }
 
@@ -1624,12 +1691,106 @@ const jourEnMots = (jour) => `le ${new Date(`${jour}T12:00:00`).toLocaleDateStri
 const moinsDeMouvement = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DUREE_BOUCLES = 6000; // les boucles du décor s'arrêtent d'elles-mêmes
 
-// L'inclinaison au pointeur et au toucher, le retournement (toucher ou Entrée) et les boucles du décor, qui ne tournent
-// que quand on regarde la carte : partagés par la carte de ligne et la carte de Badge.
-function animerCarte(el) {
+// Le diorama (#304) : de 3 à 5 calques, du fond vers le héros. Les calques du fond glissent dans le cadre, chacun à sa
+// profondeur fixe selon sa place (`--k` : glissement, `--e` : agrandissement) ; le héros (le dernier) sort du cadre, en 3D CSS.
+// `calque(classe, svg)` : le constructeur de calque du gabarit appelant. Le premier du fond garde `cl-l1`, les autres `cl-l2`
+// (les entrées de la cérémonie s'y accrochent).
+function diorama(calques, calque) {
+  const profondeurs = profondeursDuFond(calques.length);
+  const fond = calques.slice(0, -1).map((svg, i) => {
+    const el = calque(`cl-fond ${i === 0 ? 'cl-l1' : 'cl-l2'}`, svg);
+    el.style.cssText = `--k:${profondeurs[i].k}; --e:${profondeurs[i].e}; --r:${i}`; // --r : le rang, qui échelonne l'entrée en cérémonie
+    return el;
+  });
+  return { fond, heros: calque('cl-heros', calques.at(-1)) };
+}
+
+// Le gyroscope (#304) : on écoute l'orientation de l'appareil, sauf hors HTTPS (rien ne s'affiche, l'inclinaison reste au
+// doigt). Sur iOS la permission se demande au premier geste (le toucher qui ouvre la carte) ; si ce geste n'a pas suffi,
+// un bouton la redemande dans le dialogue.
+let etatGyro = 'inconnu'; // 'inconnu' | 'actif' | 'refuse' | 'a-demander'
+const profilGyro = () => gyroscope({ securise: window.isSecureContext === true, capteur: typeof DeviceOrientationEvent !== 'undefined', permission: typeof DeviceOrientationEvent?.requestPermission === 'function' });
+function demanderPermissionGyro() { // pose `etatGyro` selon la réponse ; ne rejette jamais
+  const fin = (r) => { etatGyro = r === 'granted' ? 'actif' : 'refuse'; };
+  const rate = () => { etatGyro = 'a-demander'; };
+  try { return DeviceOrientationEvent.requestPermission().then(fin, rate); } catch { rate(); return Promise.resolve(); }
+}
+const demanderGyro = () => (profilGyro() !== 'permission' || etatGyro === 'actif' || etatGyro === 'refuse' ? Promise.resolve() : demanderPermissionGyro());
+
+// La carte ouverte en grand : inclinaison au pointeur, au toucher et au gyroscope, lissée image par image ; au repos elle
+// respire (un va-et-vient lent) pendant `DUREE_RESPIRATION`, puis se pose (WCAG 2.2.2) ; un geste la relance. Sous mouvement
+// réduit : rien, la carte reste à plat. S'arrête quand la carte quitte le document.
+const ATTENTE_REPOS = 1800;
+function inclinerEnGrand(el) {
+  if (moinsDeMouvement()) return;
+  let cible = { x: 0, y: 0 }, courant = { x: 0, y: 0 }, dernierGeste = performance.now() - ATTENTE_REPOS; // elle respire dès l'ouverture
+  const viser = (p) => { cible = { x: Math.max(-1, Math.min(1, p.x)), y: Math.max(-1, Math.min(1, p.y)) }; dernierGeste = performance.now(); };
+  const pointeur = (e) => { const r = el.getBoundingClientRect(); viser({ x: ((e.clientX - r.left) / r.width - .5) * 2, y: ((e.clientY - r.top) / r.height - .5) * 2 }); el.classList.add('actif'); };
+  const repos = () => { viser({ x: 0, y: 0 }); el.classList.remove('actif'); };
+  el.addEventListener('pointermove', pointeur);
+  el.addEventListener('pointerdown', pointeur);
+  el.addEventListener('pointerleave', repos);
+  el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') repos(); });
+  el.addEventListener('pointercancel', repos);
+  const gyro = (e) => { const p = inclinaisonGyro(e); if (p) viser(p); };
+  if (profilGyro() !== 'aucun') window.addEventListener('deviceorientation', gyro);
+  const image = (t) => {
+    if (!el.isConnected) return window.removeEventListener('deviceorientation', gyro);
+    const sansGeste = t - dernierGeste;
+    if (sansGeste > ATTENTE_REPOS && sansGeste < ATTENTE_REPOS + DUREE_RESPIRATION) cible = respiration(t);
+    else if (sansGeste >= ATTENTE_REPOS + DUREE_RESPIRATION) cible = { x: 0, y: 0 };
+    courant = versLaCible(courant, cible, sansGeste < ATTENTE_REPOS ? .25 : .05);
+    el.style.setProperty('--px', courant.x.toFixed(3)); el.style.setProperty('--py', courant.y.toFixed(3));
+    requestAnimationFrame(image);
+  };
+  requestAnimationFrame(image);
+}
+
+// Le dialogue de la carte en grand (#304) : la carte à sa taille, « Retourner » et « Fermer ». `fabrique()` dessine la carte
+// en mode `grande`. Échap ferme aussi ; le focus revient à la petite carte (ou, si l'écran a été redessiné, à la carte du même
+// emplacement). `ouvreur` : la petite carte touchée.
+function ouvrirEnGrand(ouvreur, fabrique, nom, { apres } = {}) {
+  const attenteGyro = demanderGyro(); // le toucher qui ouvre est le premier geste
+  const cle = ouvreur.closest('[data-cle]')?.dataset.cle;
+  const carte = fabrique();
+  const dlg = h('dialog', { className: 'carte-grande', ariaLabel: TEXTES_CARTE_GRANDE.dialogue(nom) });
+  const retourner = h('button', { type: 'button', className: 'cg-retourner', onclick: () => carte.classList.toggle('retournee') }, TEXTES_CARTE_GRANDE.retourner);
+  const fermer = h('button', { type: 'button', className: 'secondaire cg-fermer', onclick: () => dlg.close() }, TEXTES_CARTE_GRANDE.fermer);
+  // Le bouton gyroscope n'existe que s'il sert : HTTPS, un appareil qui demande la permission, et le premier geste n'a pas suffi.
+  const zoneGyro = h('div', { className: 'cg-gyro-zone' });
+  const proposerGyro = () => {
+    if (!dlg.isConnected || profilGyro() !== 'permission' || etatGyro !== 'a-demander') return zoneGyro.replaceChildren();
+    zoneGyro.replaceChildren(h('button', { type: 'button', className: 'secondaire cg-gyro', onclick: async () => { await demanderPermissionGyro(); proposerGyro(); } }, TEXTES_CARTE_GRANDE.gyroscope));
+  };
+  attenteGyro.then(proposerGyro);
+  dlg.append(h('div', { className: 'cg-scene' }, carte, h('div', { className: 'cg-actions' }, retourner, fermer), zoneGyro));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => {
+    dlg.remove();
+    apres?.(); // la cérémonie d'une Saison redessine ce que son retournement change
+    const cible = ouvreur.isConnected ? ouvreur : cle && document.querySelector(`[data-cle="${CSS.escape(cle)}"] .carte-ligne-carte`);
+    if (cible) cible.focus();
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+// L'inclinaison au pointeur et au toucher, le retournement et les boucles du décor, qui ne tournent que quand on regarde la
+// carte : partagés par la carte de ligne et la carte de Badge. `mode` : 'ouvrir' (toucher ouvre la carte en grand, `ouvrir()` ;
+// les petites cartes suivent le doigt puis reviennent à plat, sans bouger seules), 'retourner' (toucher ou Entrée la retourne :
+// cérémonie, Vue parent) ou 'grande' (la carte du dialogue : respire, gyroscope, retourne au toucher).
+function animerCarte(el, { mode = 'ouvrir', ouvrir, respire = false } = {}) {
   let arret;
   const bouger = (x, y) => { el.style.setProperty('--px', x.toFixed(3)); el.style.setProperty('--py', y.toFixed(3)); };
   const regarder = () => { el.classList.add('regarde'); clearTimeout(arret); arret = setTimeout(() => el.classList.remove('regarde'), DUREE_BOUCLES); };
+  const retourner = () => { const retournee = el.classList.toggle('retournee'); if (el.localName === 'button') el.ariaPressed = String(retournee); regarder(); };
+  if (mode === 'grande') { inclinerEnGrand(el); regarder(); el.addEventListener('click', retourner); return; }
+  if (respire) { // la carte d'une cérémonie : la respiration du dialogue en grand, mais le toucher la retourne toujours
+    inclinerEnGrand(el); regarder();
+    el.addEventListener('pointerenter', regarder); el.addEventListener('focus', regarder);
+    el.addEventListener('click', retourner);
+    return;
+  }
   const pointeur = (e) => { // inclinaison au pointeur et au toucher, de -1 à 1 depuis le centre
     if (moinsDeMouvement()) return;
     const r = el.getBoundingClientRect();
@@ -1644,41 +1805,90 @@ function animerCarte(el) {
   el.addEventListener('pointerleave', repos);
   el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') repos(); });
   el.addEventListener('pointercancel', repos);
-  el.addEventListener('click', () => { const retournee = el.classList.toggle('retournee'); el.ariaPressed = String(retournee); regarder(); });
+  el.addEventListener('click', mode === 'ouvrir' ? () => { regarder(); ouvrir(); } : retourner);
 }
 
 const CRANS_MAX = 8; // la pastille d'une carte de ligne (#232) ; DESIGN.md « Les stations »
-function carteLigne(c) {
+// Les couches des Saisons de carte (#306), posées sur le diorama : l'ajout (ou les particules) sous le héros, dans le cadre ;
+// la feuille gravée, le liseré et l'astre devant, enfants de `.cl-avant`. `pousse` : la Saison dont les ajouts poussent sous
+// les yeux de l'Élève (cérémonie) ; les autres sont déjà là. Rien de tout cela n'est dans le dessin du calque.
+function couchesDeSaison(c, saison, pousse) {
+  const classe = (a, base) => `${base}${a.saison === pousse ? ' pousse' : ''}`;
+  const sous = [], devant = [];
+  for (const a of ajoutsDeSaison(c, saison)) {
+    if (a.type === 'ajout') { const el = h('div', { className: classe(a, 'cl-calque cl-fond cl-ajout'), ariaHidden: 'true', innerHTML: c.ajout }); const { k, e } = profondeurDeLAjout(calquesDeCarte(c).length); el.style.cssText = `--k:${k}; --e:${e}`; sous.push(el); }
+    else if (a.type === 'particules') sous.push(h('div', { className: classe(a, 'cl-poussiere'), ariaHidden: 'true' }, particulesDeLumiere(c.lecon ?? c.titre).map((p) => h('i', { style: `left:${p.gauche}%; bottom:${p.bas}%; width:${p.taille}rem; height:${p.taille}rem; animation-delay:${p.delai}s; --o:${p.opacite}` }))));
+    else if (a.type === 'grave') { const el = h('div', { className: classe(a, 'cl-grave'), ariaHidden: 'true' }); el.style.setProperty('--motif', urlMotifGrave(c.objectifs)); devant.push(el); }
+    else if (a.type === 'lisere') devant.push(h('div', { className: classe(a, 'cl-lisere'), ariaHidden: 'true' }));
+    else devant.push(h('div', { className: classe(a, 'cl-astre'), ariaHidden: 'true', innerHTML: ASTRE }));
+  }
+  return { sous, devant };
+}
+
+// `saison` : la Saison montrée (par défaut, la dernière dont l'Élève a vu la cérémonie) ; `pousse` : voir couchesDeSaison ;
+// `surOuvrir` : remplace l'ouverture en grand (la cérémonie d'une Saison à découvrir). Une Saison à découvrir porte « Nouveau ».
+function carteLigne(c, { mode = 'ouvrir', saison, pousse, surOuvrir, respire = false } = {}) {
   const cle = cleCategorieCarte(c.categorie), calques = calquesDeCarte(c), dos = dosCarteLigne(c, jourEnMots);
+  const montree = saisonMontree(c, saison), couches = couchesDeSaison(c, montree, pousse);
+  const nouveau = !!c.saisonADecouvrir && mode !== 'grande';
   // Une station par Objectif (tous Retenus), en petits crans comme ceux d'une carte de Badge, puis le ✓ de l'Acquisition.
   const nCrans = Math.min(objectifsDeCarte(c.objectifs).length, CRANS_MAX); // au-delà, la pastille ne grossit plus : le texte alternatif dit le compte exact
   const crans = Array.from({ length: nCrans }, (_, i) => h('i', { style: `--i:${i}` }));
   const calque = (classe, svg) => h('div', { className: `cl-calque ${classe}`, ariaHidden: 'true', innerHTML: svg });
-  const el = h('button', { type: 'button', className: `carte-ligne-carte ${cle}`, ariaPressed: 'false', ariaLabel: libelleCarteLigne(c, jourEnMots),
+  const { fond, heros } = diorama(calques, calque);
+  const grande = mode === 'grande';
+  const el = h(grande ? 'div' : 'button', { ...(grande ? { role: 'group' } : { type: 'button', ariaPressed: 'false' }), className: `carte-ligne-carte ${cle}${grande ? ' grande' : ''}${montree > 1 ? ` saison-${montree}` : ''}`, ariaLabel: libelleCarteLigne(c, jourEnMots, montree),
     style: `--ligne: var(--ligne-${cle})` },
+  h('div', { className: 'cl-sol', ariaHidden: 'true' }),
   h('div', { className: 'cl-incl' },
     h('div', { className: 'cl-face cl-avant' },
-      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, calque('cl-l1', calques.l1), calque('cl-l2', calques.l2)),
+      // Le fond dans le cadre (chaque calque à sa profondeur), l'ajout de la Saison 2 sous le héros, le héros devant, puis la
+      // feuille gravée, le titre et la pastille, plus en avant encore ; le liseré et l'astre de la Saison 4 par-dessus.
+      h('div', { className: 'cl-cadre', ariaHidden: 'true' }, fond, couches.sous),
       h('div', { className: 'cl-bord', ariaHidden: 'true' }),
-      calque('cl-heros', calques.heros),
+      heros,
+      couches.devant.filter((e) => e.classList.contains('cl-grave')),
       h('div', { className: 'cl-texte', ariaHidden: 'true' }, h('span', { className: 'cl-titre' }, c.titre),
         h('span', { className: 'cl-bas' }, h('span', { className: 'cl-etiquette' }, c.categorie),
-          h('span', { className: 'cl-crans cl-stations', style: `--nc:${nCrans}` }, crans, h('b', { className: 'cl-acquis' }, '✓')))),
-      h('div', { className: 'cl-reflet', ariaHidden: 'true' })),
+          h('span', { className: 'cl-crans cl-stations', style: `--nc:${nCrans}` }, crans, h('b', { className: 'cl-acquis' }, '✓'),
+            // Les Saisons gagnées, en petits crans dorés à côté du ✓ (le nombre, jamais une date).
+            montree > 1 && h('span', { className: 'cl-saisons' }, Array.from({ length: montree - 1 }, () => h('em', {})))))),
+      couches.devant.filter((e) => !e.classList.contains('cl-grave')),
+      h('div', { className: 'cl-reflet', ariaHidden: 'true' }),
+      nouveau && h('span', { className: 'nouveau', ariaHidden: 'true' }, TEXTES_SAISONS.nouveau)),
     h('div', { className: 'cl-face cl-dos', ariaHidden: 'true' },
       h('span', { className: 'cl-cartouche' }, dos.cartouche), h('strong', {}, dos.nom), h('p', {}, dos.salue), h('small', {}, dos.date))));
-  animerCarte(el);
+  animerCarte(el, { mode, respire, ouvrir: nouveau && surOuvrir ? () => surOuvrir(el) : () => ouvrirEnGrand(el, () => carteLigne(c, { mode: 'grande', saison: montree }), c.titre) });
   return el;
 }
 
+// La cérémonie d'une Saison (#306) : une courte ouverture de la carte en grand, sans retournement ni attente, où les ajouts de
+// la Saison poussent sous les yeux de l'Élève (sous mouvement réduit, la carte apparaît d'emblée avec ses ajouts). Le moment
+// où il l'a vue est enregistré une fois pour toutes (le serveur ne le pose qu'une fois) ; fermer redessine la carte, qui
+// montre la Saison et plus de « Nouveau » (ou la Saison suivante, s'il y en a une). `saison` : celle à découvrir.
+function ceremonieSaison(ouvreur, c, { slug, retourner, saison = c.saisonADecouvrir }) {
+  if (!saison) return;
+  const enregistre = api(`eleves/${slug}/cartes/retournement`, { method: 'POST', body: { type: 'saison', id: c.lecon, saison } }).then(() => true, () => false);
+  ouvrirEnGrand(ouvreur, () => carteLigne(c, { mode: 'grande', saison, pousse: saison }), TEXTES_SAISONS.dialogue(c.titre, saison), { apres: () => enregistre.then((ok) => ok && retourner()) });
+}
+
+// La cérémonie de la Saison qu'une carte de ligne attend (`saisonADecouvrir`) : une fois retournée, `retourner` reçoit la carte
+// à ranger (même forme que celles de `cartesDuGain`), puis `apres` redessine.
+const ceremonieSaisonARetourner = (ouvreur, c, { slug, retourner, apres }) => ceremonieSaison(ouvreur, c, { slug, retourner: () => {
+  retourner({ type: 'saison', id: c.lecon, saison: c.saisonADecouvrir, cle: `saison/${c.lecon}/${c.saisonADecouvrir}` });
+  apres?.();
+} });
+
 // « Mon réseau » : les cartes de ligne retournées, de la plus récente à la plus ancienne (le serveur les range ainsi).
 // Une carte prête mais pas encore retournée attend dans « Nouvelles cartes ». Vide : une phrase, sans pression.
-function monReseau(cartesLigne) {
+// `saisons` : { slug, retourner } pour la cérémonie d'une Saison à découvrir (« Nouveau » sur la carte, #306) ; `retourner(c)` met
+// les données à jour et redessine.
+function monReseau(cartesLigne, saisons) {
   const visibles = cartesLigne.filter((c) => c.retourne);
   return [
     h('h4', { className: 'cl-groupe' }, 'Mon réseau'),
     visibles.length
-      ? h('ul', { className: 'cartes-reseau', ariaLabel: 'Mon réseau' }, visibles.map((c) => { const li = h('li', {}, carteLigne(c)); li.dataset.cle = `ligne/${c.lecon}`; return li; }))
+      ? h('ul', { className: 'cartes-reseau', ariaLabel: 'Mon réseau' }, visibles.map((c) => { const li = h('li', {}, carteLigne(c, saisons && { surOuvrir: (el) => ceremonieSaisonARetourner(el, c, { slug: saisons.slug, retourner: saisons.retourner }) })); li.dataset.cle = `ligne/${c.lecon}`; return li; }))
       : h('p', { className: 'doux' }, 'Chaque Leçon Acquise ajoutera ici sa carte.')];
 }
 
@@ -1835,8 +2045,8 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
       recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // en fin de série ou dès la réponse qui l'atteint (#243)
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
-    recompenses && (recompenses.paliers?.length || recompenses.nouvellesCartesLigne?.length)
-      ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne }) : null,
+    recompenses && aUnGain({ paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne, saisons: recompenses.nouvellesSaisons })
+      ? cartesDuGainEcran(profil, { paliers: recompenses.paliers, lignes: recompenses.nouvellesCartesLigne, saisons: recompenses.nouvellesSaisons }) : null,
   ].filter(Boolean);
   const fin = (suite, recompenses, l = null) => point ? [
     ...annonces(recompenses),
@@ -2336,8 +2546,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   // Les cartes gagnées par ce quiz (#197) : lues une fois par Retour, la zone survit aux redessins de l'écran.
   const zonesCartes = new WeakMap();
   const cartesDuRetour = (retour) => {
-    if (!retour.nouveauxBadges?.length && !retour.nouvellesCartesLigne?.length) return null;
-    if (!zonesCartes.has(retour)) zonesCartes.set(retour, cartesDuGainEcran(profil, { paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne }));
+    if (!aUnGain({ paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne, saisons: retour.nouvellesSaisons })) return null;
+    if (!zonesCartes.has(retour)) zonesCartes.set(retour, cartesDuGainEcran(profil, { paliers: retour.nouveauxBadges, lignes: retour.nouvellesCartesLigne, saisons: retour.nouvellesSaisons }));
     return zonesCartes.get(retour);
   };
   const afficher = () => {

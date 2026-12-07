@@ -22,8 +22,25 @@ export function noteCarte(c) {
   return null;
 }
 
+// Les Saisons de la carte (#306), pour le parent seulement : le nombre gagné et la date à partir de laquelle la prochaine est
+// possible (l'Élève ne voit jamais de date ni de décompte). `dire(jour)` met le jour en mots. null sans Saisons dans la ligne.
+export function notesSaisons(c, dire) {
+  if (!Number.isInteger(c.saison)) return null;
+  const gagnees = `Saisons gagnées : ${c.saison} sur 4.`;
+  return c.prochaineSaisonLe ? `${gagnees} La prochaine est possible dès ${dire(c.prochaineSaisonLe)}, si la Leçon est encore Acquise et réussie en révision.` : `${gagnees} Toutes les Saisons sont gagnées.`;
+}
+
 export const titreVersions = (c) => `Versions (${c.versions.length})`;
 export const libelleVersion = (v) => `Version ${v.numero}`;
+
+// Style d'une version (#303) : moment, papier, musee ou libre ; une version ancienne n'en a pas.
+export const LIBELLES_STYLE = { moment: 'Le moment', papier: 'Papier découpé', musee: 'Pièce de musée', libre: 'Style libre' };
+// Le style dit sous la version, avec l'idée pour un style libre ; null pour une version ancienne.
+export const noteStyleVersion = (v) => (v.style ? [LIBELLES_STYLE[v.style] ?? v.style, v.style === 'libre' && v.idee ? `« ${v.idee} »` : null].filter(Boolean).join(' : ') : null);
+
+// Régénération avec un style imposé : « Au choix de l'agent » (aucun style transmis) par défaut.
+export const OPTIONS_STYLE = [{ valeur: '', libelle: 'Au choix de l’agent' }, ...Object.entries(LIBELLES_STYLE).map(([valeur, libelle]) => ({ valeur, libelle }))];
+export const libelleChoixStyle = (c) => `Style du nouveau dessin de la carte « ${c.titre} »`;
 export const libelleChoisir = (c, v) => `Utiliser la version ${v.numero} de la carte « ${c.titre} »`;
 export const libelleCarteParent = (c) => `Carte de la ligne « ${c.titre} », ${c.categorie}, ${pluriel(c.versions.length, 'version')}`;
 

@@ -41,6 +41,24 @@ colors:
   ligne-eps: "#dc2626"
   ligne-philo: "#4d7c0f"
   ligne-autre: "#4b5563"
+  il-nuit-1: "#0a0f2c"
+  il-nuit-2: "#1c2a7a"
+  il-ciel: "#3d63e6"
+  il-cyan: "#38d3ff"
+  il-violet: "#6d3fd9"
+  il-rose: "#ff5c8a"
+  il-crepuscule: "#ff7b4a"
+  il-or: "#ffbf2e"
+  il-or-clair: "#fff0b3"
+  il-or-fonce: "#b8741a"
+  il-herbe: "#2fbf6b"
+  il-herbe-fonce: "#0f7a43"
+  il-argent: "#c8d2e0"
+  il-argent-fonce: "#5f6d85"
+  il-blanc: "#ffffff"
+  il-encre: "#070914"
+  il-bleu-fr: "#1d47c9"
+  il-rouge-fr: "#e5383b"
   fond-sombre: "#0f1220"
   carte-sombre: "#1a1e30"
   texte-sombre: "#e8eaf3"
@@ -333,6 +351,10 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 - **Mots de Maîtrise** (`rouge`, `orange`, `vert`) : la couleur du texte des paliers « à revoir », « à consolider », « bien en tête », et de « Objectif du jour atteint ». Texte seulement, jamais en aplat.
 - **Paliers des Badges** (`palier-bronze`, `palier-argent`, `palier-or`, `palier-diamant`, `palier-unique`, et leurs variantes `-sombre`) : l'anneau de la pastille d'un Badge, sur un fond pâle de la même teinte (`color-mix(in srgb, var(--palier) 18%, var(--carte))`). Les valeurs claires sont foncées et les sombres éclaircies pour que l'anneau tienne 3:1 contre la carte et contre son fond. Jamais en aplat plein, jamais hors d'un Badge : la pastille, et sur la ligne d'un Badge l'anneau de ses stations atteintes.
 
+
+### Illustration
+- **Palette d'illustration** (`il-nuit-1`, `il-nuit-2`, `il-ciel`, `il-cyan`, `il-violet`, `il-rose`, `il-crepuscule`, `il-or`, `il-or-clair`, `il-or-fonce`, `il-herbe`, `il-herbe-fonce`, `il-argent`, `il-argent-fonce`, `il-blanc`, `il-encre`, `il-bleu-fr`, `il-rouge-fr`) : dix-huit couleurs saturées, pensées pour peindre le dessin d'une carte de ligne. Elles sont **identiques en clair et en sombre** (pas de variante `-sombre`) : une carte est une image, elle garde ses couleurs dans les deux thèmes. Dans un dessin, le filtre SVG (`lib/carte-svg.js`) n'accepte que ces jetons, les couleurs de ligne et celles de Palier ; les autres jetons de l'interface y sont refusés. Les éléments que l'appli dessine elle-même (cadre, titre, pastille, stations) restent en jetons d'interface.
+
 ### Neutral
 - **Gris froid du fond** (`fond`) : le fond de page, sur lequel les cartes se détachent.
 - **Blanc des cartes** (`carte`) : cartes de ligne, bandeau du jour, boutons secondaires, champs.
@@ -352,6 +374,8 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 **La règle du vert qui tient.** Un aplat vert signifie Retenu ou Acquis, rien d'autre. Le vert des mots de Maîtrise reste du texte.
 
 **La règle de la seule couleur du nouveau.** Ce qui est nouveau porte le jaune `nouveau`, et rien d'autre ne le porte en pastille.
+
+**La règle de la palette d'illustration.** Les jetons `il-*` ne servent qu'à peindre le dessin d'une carte (calques de l'agent, scène générique) : jamais pour du texte, un bouton, un fond d'écran ni un élément d'interface.
 
 ## Typography
 
@@ -512,7 +536,10 @@ L'en-tête de page (« Mes badges » en display, le total d'Étoiles et de Fusé
 ### La carte de ligne (Mon réseau)
 Une Leçon Acquise gardée pour toujours, dessinée par `carteLigne` (`public/app.js`) ; son texte, ses stations et sa scène de repli viennent de `public/carte-ligne-texte.js`. C'est le seul composant « carte » de Mon réseau.
 - **Forme :** 5 sur 7, coins de 18px, cadre de 0.3rem à la couleur de la Catégorie (`ligne-…`), pose d'une carte (`ombre` à 25 %). Grille de 8.5rem à 12.5rem de large, deux cartes de front à 390px.
-- **Calques :** trois, en parallaxe à l'inclinaison au pointeur ou au toucher : `l1` (fond, 4px), `l2` (décor, 7px), le héros (14px, qui peut déborder sur le cadre sans être rogné). Un reflet doux (`sur-nuit`) suit le pointeur. Sous `prefers-reduced-motion`, ni inclinaison ni boucle : la carte reste entière.
+- **Calques :** de trois à cinq (voir Diorama), en parallaxe à l'inclinaison au pointeur ou au toucher ; le héros peut déborder sur le cadre sans être rogné. Un reflet doux (`sur-nuit`) suit le pointeur. Sous `prefers-reduced-motion`, ni inclinaison ni boucle : la carte reste entière.
+- **Diorama (#304) :** de 3 à 5 calques, du fond vers le héros (`diorama`, `public/app.js` ; la profondeur de chaque rang est fixe, `profondeursDuFond`). Les calques du fond glissent dans le cadre à l'inclinaison (`--k`, de -16 à -4 px, plus agrandis au loin) ; le héros, puis le titre et la pastille (`cl-texte`, devant le héros), sortent du plan en 3D CSS (`translateZ`, rétrécis de z/700 pour garder leur taille). Inclinaison jusqu'à 20° (`--incl`), perspective 700px, **ombre au sol** (`cl-sol`, `ombre` à 50 %) qui glisse à l'inverse. Profondeur `--z` : 1 sur la carte en grand, .5 sur les petites. Les cartes de Badge ont le même diorama (leur dessin reste à trois calques).
+- **Ouvrir en grand (#304) :** toucher une petite carte ouvre `dialog.carte-grande` (`ouvrirEnGrand`) : la carte à `min(78vw, 20rem)`, « Retourner » (`cg-retourner`, plein `nouveau`) et « Fermer » (`cg-fermer`, secondaire), sur le voile de la cérémonie ; Échap ferme, le focus revient à la petite carte. Seule cette carte (`.grande`) respire au repos : un va-et-vient lent de 6 secondes au plus (WCAG 2.2.2), relancé par un geste ; les petites cartes suivent le doigt puis reviennent à plat. Gyroscope : écouté en HTTPS seulement ; sur iOS la permission se demande au toucher qui ouvre, un bouton « Incliner avec le gyroscope » (`cg-gyro`) ne paraît que si ce geste n'a pas suffi ; hors HTTPS, rien. Sous `prefers-reduced-motion`, ni respiration ni inclinaison.
+- **Saisons de carte (#306) :** une carte gagne des couches quand sa Leçon tient dans le temps (`couchesDeSaison`, `public/app.js` ; données et motif dans `public/carte-saisons.js`). **Le cadre garde la couleur de la Catégorie**, jamais celle d'un Palier. Saison 2 : l'ajout de la Version (`cl-ajout`, dans le cadre, sous le héros) ou, sans ajout, des particules `il-or-clair` qui montent (`cl-poussiere`). Saison 3 : une feuille holographique gravée (`cl-grave`, `mix-blend-mode: color-dodge`, dégradé de `il-cyan`, `il-violet`, `il-rose` et `il-or` qui suit `--px` et `--py`, masqué par le motif de la ligne, ses stations et des alvéoles) qui s'allume avec l'inclinaison. Saison 4 : un liseré en `nouveau` (jeton d'interface, comme le cadre) d'un filet de 0.14rem sur le bord du cadre (`cl-lisere`, il court 6 secondes quand on regarde la carte) et un astre à huit branches `il-or` au-dessus du héros (`cl-astre`). Les Saisons gagnées sont de petits losanges `nouveau` (`cl-saisons`) dans la pastille, après le ✓. Une Saison à découvrir porte « Nouveau » (même pastille que la carte de Badge) ; sa cérémonie rouvre la carte en grand où les ajouts poussent (0.9 s, sans clignotement) ; sous `prefers-reduced-motion`, la carte apparaît d'emblée avec ses ajouts. L'Élève ne voit jamais de date ni de décompte de jours ; la Vue parent écrit « Saisons gagnées : n sur 4 » et la date de la prochaine, en texte `doux`.
 - **Les stations** (#232) : rien ne traverse le dessin. Une Leçon acquise range ses stations dans une pastille en bas à droite, le gabarit des crans de la carte de Badge (`cl-crans`, fond `ombre` à 55 %) : un petit cran `retenu` par Objectif (0.6rem au plus, 0.45rem au moins, huit crans au plus ; la pastille passe seule sur sa rangée si la Catégorie ne tient plus à côté), cerné d'un filet `sur-nuit`, puis un ✓ `sur-nuit`. Ce sont des décors de carte, pas une ligne de l'appli (même exception que `gare` et `tampon`) ; `ligneLecon` n'est plus employé sur la carte. Le mot « Acquis » n'est pas écrit : le ✓ et le texte alternatif (« Leçon acquise ») le disent. **Le trait de la ligne n'est plus tracé sur la carte** : sans stations, il serait une barre sans sens, et l'appli ne trace une ligne que par `ligneLecon`. À la cérémonie, les crans s'allument un à un, le ✓ en dernier.
 - **Texte :** titre en haut (Overpass 800, 0.92rem) et Catégorie en bas (0.78rem), en `sur-nuit` sur un voile d'ombre qui garde le texte lisible quel que soit le héros. Aucun décompte, aucune jauge.
 - **Dos :** cartouche de la Catégorie (`ligne`, texte `sur-accent`), nom, la phrase de ce que la carte salue, la date, sur `carte` ; toucher ou Entrée retourne la carte.
@@ -534,6 +561,7 @@ Un `h2` de page, puis un **sommaire** de trois ancres (liens `accent`, graisse 7
 
 ### Nouvelles cartes et cérémonie
 Les cartes à retourner attendent dans un groupe « Nouvelles cartes », au-dessus de « Mon réseau » (`nouvellesCartesGroupe`, `public/app.js` ; logique dans `public/nouvelles-cartes.js`). Une carte face cachée a la proportion de la carte (5 sur 7, coins de 18px) : rayures de `nuit` et de la couleur neutre `station-vide` (violette, `palier-unique`, pour une surprise ; `ligne-autre` pour une carte de ligne), jamais la couleur du Palier, qui ne se dit pas avant le geste ; au centre le médaillon du Badge (ou 🚉), sur un disque `nuit` cerclé de `nouveau` ; la marque « Nouveau » en haut à droite. La cérémonie est un `<dialog>` modal plein écran sur un fond `nuit` à 88 % : la carte à 62 % de la largeur (15rem au plus), puis le nom en Headline, ce que la carte salue en `sur-nuit-doux`, un seul bouton à la fois : « Plus tard » en secondaire transparent avant le retournement, puis « Fermer » plein `nouveau` (seul bouton plein de l'écran), qui range la carte d'office. L'entrée est bornée à moins de 2,5 s et jouée une fois : retournement, ciel, décor, ligne, héros qui tombe, stations allumées une à une, gerbe de pastilles `nouveau` ; l'état final est l'état naturel de la carte. Sous `prefers-reduced-motion`, tout apparaît d'emblée, sans gerbe. Une carte retournée est rangée d'office : plus d'étape « Ajouter ». Le réglage du carillon, dans le Profil, est une case à cocher comme les autres réglages.
+**Coup d'envoi (carte de ligne, #305).** La cérémonie d'une carte de ligne est un coup d'envoi ; celle d'une carte de Badge ne change pas. Avant le geste, la carte attend face cachée, la ligne de la Leçon dessous (`ligneLecon` : une station par Objectif plus le terminus, éteints, dans une pastille `carte`). Au geste, un point (le halo `ici`) parcourt les stations, 0,4 s chacune : la station s'allume, son intitulé (celui de la Version active, sinon « Objectif i ») s'affiche sous la carte et une note joue (`jouerNote`), pendant que la carte se charge de lumière (`--charge`, ombre `nouveau`) et qu'un halo de rayons (`cer-rayons`, cônes de `nouveau`) grandit derrière. Au terminus : accord (`jouerAccord`), secousse de 0,45 s, un seul éclair adouci (voile `sur-nuit`, opacité .55 au plus, 0,55 s, jamais de clignotement), retournement enregistré une seule fois, calques montés un à un, gerbe d'éclats une seule fois, puis nom, ce que la carte salue et « Fermer ». « Passer » (bouton secondaire) n'apparaît qu'une fois la carte prête et mène à l'état final ; sous mouvement réduit, l'état final s'affiche d'emblée. Les notes suivent le réglage du carillon ; le carillon de rang ne joue plus pour une carte de ligne. Une carte pas encore prête garde l'esquisse et son bouton Pause, puis le coup d'envoi part sans second geste.
 
 ### Emplacement de carte dans l'encart de Leçon (accueil)
 L'encart d'une Leçon porte, à droite du corps (7.5rem ; à 640px et moins, 6.5rem, posé à côté de « Prochaine station » et de Continuer, le titre et la ligne gardant toute la largeur), un emplacement de carte à trois états (`emplacementCarteLecon`, `public/app.js`) : le **template « À découvrir »**, le même gabarit hachuré que les cartes « À découvrir » de Mes badges (`carte-badge-carte verrou`), statique, sans dessin ni décompte, 🚉 grisé et « À découvrir » ; le **dos « Nouveau »** (`carteFaceCachee`), qui ouvre la cérémonie sans quitter l'accueil, inerte tant que la carte n'est pas composée ; la **carte de ligne** retournable une fois retournée. Aucune couleur nouvelle.

@@ -26,11 +26,12 @@ import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, repar
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal, jourDe } from './lib/jour.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations } from './lib/preparation.js';
-import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, prochaineARegenerer, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
+import { fusionnerSaisons } from './lib/saisons.js';
+import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
-import { lireCalques } from './lib/carte-svg.js';
+import { intituleCourt, lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
@@ -198,7 +199,10 @@ function composerCartes(slug) {
         const redoBadge = prochainBadgeARegenerer(f);
         if (redoBadge) return [commencerRegenerationBadge(f, redoBadge), { badge: redoBadge }];
         const id = prochaineAComposer(f);
-        return [id ? commencerComposition(f, id) : f, { carte: id && f.cartes[id] }];
+        if (id) return [commencerComposition(f, id), { carte: f.cartes[id] }];
+        // La Régénération automatique (#303) passe en dernier : après les tâches de Séance, les régénérations demandées et les compositions.
+        const auto = prochaineAutoARegenerer(f);
+        return [auto ? commencerRegeneration(f, auto) : f, { carte: auto && f.cartes[auto], regeneration: Boolean(auto) }];
       });
       if (badge) { await regenererUnBadge(slug, badge); continue; }
       if (!carte) break;
@@ -213,15 +217,17 @@ function composerCartes(slug) {
 // réponse illisible ou une panne est un échec de la tentative. Le Coût du tour, réussi ou non, est rattaché à la Leçon.
 // `regeneration` : le tour ajoute une version (#237) au lieu de composer la carte ; un échec n'ajoute jamais de scène générique.
 async function composerUneCarte(slug, carte, regeneration = false) {
-  let calques = null;
+  let dessin = null;
   const couts = []; // gardés aussi sur la carte : ils survivent à la suppression de la Leçon
   try {
-    const [titres, cwd] = await Promise.all([store.titresObjectifs(slug, carte.lecon), store.preparerDossierCarte(slug)]);
-    const { reponse, cout } = await lancerAgent({ cwd, prompt: promptCarte(carte, titres), consignes: consignesCarte(), tache: 'carte', teach: false });
+    const [titres, cwd, contexte, fichier] = await Promise.all([store.titresObjectifs(slug, carte.lecon), store.preparerDossierCarte(slug), store.contexteCarte(slug, carte.lecon), store.lireCartes(slug)]);
+    // MISSION.md, le dossier de la Leçon en lecture seule, les styles des 5 dernières cartes et le style imposé par le parent (#303).
+    const prompt = promptCarte(carte, titres, { mission: contexte.mission, dossier: contexte.dossier, derniersStyles: derniersStyles(fichier, carte.lecon), style: carte.regeneration?.style ?? null });
+    const { reponse, cout } = await lancerAgent({ cwd, prompt, consignes: consignesCarte(), tache: 'carte', teach: false, lectureSeule: contexte.dossier });
     await store.ajouterCoutLecon(slug, carte.lecon, cout).catch(() => {});
     couts.push(cout);
-    const lu = lireCalques(reponse, carte.lecon);
-    if (lu.ok) calques = lu.calques;
+    const lu = lireCarte(reponse, carte.lecon, titres);
+    if (lu.ok) dessin = lu;
     else console.error(`Carte de ${slug}/${carte.lecon} : calque refusé (${lu.erreurs.slice(0, 3).join(' ; ')})`);
   } catch (e) {
     console.error(`Carte de ${slug}/${carte.lecon} : ${e.message}`);
@@ -233,7 +239,7 @@ async function composerUneCarte(slug, carte, regeneration = false) {
   await store.viderDossierCarte(slug).catch(() => {});
   await store.modifierCartes(slug, (avant) => {
     const [reussir, echouer] = regeneration ? [terminerRegeneration, echouerRegeneration] : [terminerComposition, echouerComposition];
-    const composee = calques ? reussir(avant, carte.lecon, calques, Date.now()) : echouer(avant, carte.lecon, Date.now());
+    const composee = dessin ? reussir(avant, carte.lecon, dessin, Date.now()) : echouer(avant, carte.lecon, Date.now());
     return [couts.reduce((f, cout) => ajouterCoutCarte(f, carte.lecon, cout), composee), null];
   });
 }
@@ -1057,9 +1063,9 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   return occuper(slug, id, async () => {
     const { mode, defiEnCours, reviserEnCours, terminee, scores, scoresCommentes, cadrage, bilan } = await store.lireLecon(slug, id);
     const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // annoncé dans ce Retour seulement (#243)
-    const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+    const { nouveauxBadges, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
     // `nouvellesCartesLigne` (#197) : de quoi proposer la carte de ligne gagnée, face cachée, sur l'écran du Retour.
-    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(objectifAtteint && { objectifDuJour: true }) };
+    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }), ...(objectifAtteint && { objectifDuJour: true }) };
     if (pretest === true) {
       // Pré-test refait en cours de Leçon (après un vrai score) : toujours hors score, mais sans « Commencer », et le
       // Défi en cours continue.
@@ -1099,6 +1105,17 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   });
 }
 
+// Les cartes de ligne que le client dessine (#302) : une carte sans intitulés (scène générique, carte ancienne) en reçoit,
+// à la lecture seulement, la coupe du titre complet de chaque Objectif (comme `intituleCourt`) pour les stations du coup d'envoi.
+async function avecIntitulesDeRepli(slug, vue) {
+  const cartesLigne = await Promise.all(vue.cartesLigne.map(async (c) => {
+    if (c.intitules?.length || !c.calques) return c;
+    const titres = await store.titresObjectifs(slug, c.lecon);
+    return titres.length ? { ...c, intitules: titres.map((t) => intituleCourt('', t)) } : c;
+  }));
+  return { ...vue, cartesLigne };
+}
+
 // Badges (#95) : recalculés depuis tout l'historique de l'Élève à `maintenant`, puis fusionnés avec son fichier de Badges
 // (lib/badges.js), sans jamais en retirer. Renvoie { nouveaux, fichier, calcul, totaux, lecons, evenements } ;
 // `nouveaux` : Paliers gagnés par ce recalcul, [{ id, palier, jour }] (aucun au premier calcul, qui attribue d'office
@@ -1112,13 +1129,17 @@ async function recalculerBadges(slug, maintenant) {
   });
   // Cartes de ligne (#183) : au même endroit, une Leçon devenue Acquise enregistre sa carte « à composer ».
   let nouvellesLignes = [];
+  let nouvellesSaisons = [];
   const cartes = await store.modifierCartes(slug, (avant) => {
     const fusion = fusionnerCartes(avant, { lecons, badges: fichier, maintenant });
     nouvellesLignes = fusion.nouvelles;
-    return [fusion.fichier, fusion.fichier];
+    // Saisons de carte (#306) : au même endroit, une Leçon qui tient dans le temps fait grandir sa carte.
+    const saisons = fusionnerSaisons(fusion.fichier, { lecons, maintenant });
+    nouvellesSaisons = saisons.nouvelles;
+    return [saisons.fichier, saisons.fichier];
   });
   if (prochaineAComposer(cartes)) composerCartes(slug); // en arrière-plan : la réponse n'attend pas la composition
-  return { nouveaux, nouvellesLignes, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements, objectif };
+  return { nouveaux, nouvellesLignes, nouvellesSaisons, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements, objectif };
 }
 
 // Règle de l'Objectif du jour du Profil (#243) : en activité, ou en minutes de temps actif.
@@ -1172,10 +1193,11 @@ async function fixerLivraison(slug, maintenant) {
 // Après chaque quiz et chaque fin de Révision du jour : les nouveaux Paliers, nommés pour leur annonce (lib/retour.js),
 // `nouveauxBadges` [{ id, nom, palier, jour }], et les Leçons dont la carte de ligne vient d'être gagnée (#197).
 async function annoncerBadges(slug, maintenant) {
-  const { nouveaux, nouvellesLignes, calcul } = await recalculerBadges(slug, maintenant);
+  const { nouveaux, nouvellesLignes, nouvellesSaisons, calcul } = await recalculerBadges(slug, maintenant);
   return {
     nouveauxBadges: nouveaux.map(({ id, palier, jour }) => ({ id, nom: calcul.find((b) => b.id === id).nom, palier, jour })),
     nouvellesCartesLigne: nouvellesLignes,
+    nouvellesSaisons,
   };
 }
 
@@ -1215,7 +1237,7 @@ async function nouvelleDepuisProposition(slug, titre, brut, maintenant) {
 // Récompenses d'une réponse en révision, Révision du jour ou Révision de Leçon : une Étoile toutes les 5 bonnes réponses
 // (événement `cinq-bonnes`), et l'Étoile de l'Objectif du jour s'il vient d'être atteint (une par jour, comme à la fin
 // d'une page ou d'une série). Renvoie null sans nouveauté : { etoileBonnes?, objectifDuJour?, paliers?, annonce?,
-// nouvellesCartesLigne? }.
+// nouvellesCartesLigne?, nouvellesSaisons? }.
 async function recompensesDeReponseDeRevision(slug, maintenant, juste) {
   let etoileBonnes = false;
   if (juste === true) {
@@ -1228,10 +1250,10 @@ async function recompensesDeReponseDeRevision(slug, maintenant, juste) {
   }
   const objectifDuJour = await noterObjectifDuJour(slug, maintenant);
   if (!etoileBonnes && !objectifDuJour) return null;
-  const { nouveauxBadges, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+  const { nouveauxBadges, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
   const paliers = nouveauxBadges.map(({ id, palier, jour }) => ({ id, palier, jour }));
   const annonce = phraseBadges(nouveauxBadges);
-  return { ...(etoileBonnes && { etoileBonnes }), ...(objectifDuJour && { objectifDuJour }), ...(paliers.length && { paliers }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) };
+  return { ...(etoileBonnes && { etoileBonnes }), ...(objectifDuJour && { objectifDuJour }), ...(paliers.length && { paliers }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }) };
 }
 
 // Révision du jour menée jusqu'au bout (#94) : enregistre l'événement daté et renvoie les récompenses nouvelles
@@ -1248,11 +1270,11 @@ async function terminerRevisionDuJour(slug, maintenant, nbQuestions) {
   const evenement = { type: 'revision-terminee', date: new Date(maintenant).toISOString(), ...(Number.isInteger(nbQuestions) && nbQuestions > 0 && { questions: nbQuestions }) };
   await store.enregistrerEvenement(slug, evenement);
   const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // son Étoile s'ajoute à celle de la Révision (#243)
-  const { nouveauxBadges: nouveaux, nouvellesCartesLigne } = await annoncerBadges(slug, maintenant);
+  const { nouveauxBadges: nouveaux, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
   const paliers = nouveaux.map(({ id, palier, jour }) => ({ id, palier, jour }));
   // Annonce des nouveaux Paliers sur l'écran de fin (#98), par la même phrase préparée que le Retour de quiz.
   const annonce = phraseBadges(nouveaux);
-  return { recompenses: { etoile, paliers, ...(objectifAtteint && { objectifDuJour: true }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
+  return { recompenses: { etoile, paliers, ...(objectifAtteint && { objectifDuJour: true }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
 }
 
 async function api(req, res, segments) {
@@ -1407,11 +1429,12 @@ async function api(req, res, segments) {
     // Régénérer une carte de ligne (#237) : un clic, sans confirmation ni plafond. Le tour part en arrière-plan (un seul à la
     // fois par Élève, après les tâches de Séance) et ajoute une version ; la réponse n'attend pas l'agent.
     if (m === 'POST') {
-      const { id: carte } = await lireCorps(req);
+      const { id: carte, style } = await lireCorps(req);
+      if (style !== undefined && style !== null && !STYLES_CARTE.includes(style)) throw new HttpError(400, `Style inconnu (${STYLES_CARTE.join(', ')})`);
       const existantes = (await store.leconsLues(slug, { maintenant })).map((l) => l.id);
       const { statut } = await store.modifierCartes(slug, (avant) => {
         if (!avant) return [avant, { statut: 'introuvable' }];
-        const r = demanderRegeneration(avant, carte, existantes);
+        const r = demanderRegeneration(avant, carte, existantes, style ?? undefined);
         return [r.fichier, r];
       });
       if (statut === 'introuvable') throw new HttpError(404, 'Carte introuvable');
@@ -1576,15 +1599,15 @@ async function api(req, res, segments) {
       const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await recalculerBadges(slug, maintenant);
       if (new URL(req.url, 'http://x').searchParams.get('ouverture') === '1') await store.modifierBadges(slug, (f) => [marquerVu(f, maintenant), null]);
       const jours = calendrier({ lecons, evenements, paliers: paliersObtenus(fichier, calcul), maintenant, objectif });
-      return json(res, 200, { ...vueMesBadges(fichier, calcul), ...vueCartes(cartes), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
+      return json(res, 200, { ...vueMesBadges(fichier, calcul), ...await avecIntitulesDeRepli(slug, vueCartes(cartes)), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
     }
   } else if (r2 === 'cartes' && id === 'retournement' && !r3) {
-    // Retournement d'une carte (#183) : { type: 'ligne', id } ou { type: 'palier', id, palier } ; idempotent.
+    // Retournement d'une carte (#183) : { type: 'ligne', id }, { type: 'palier', id, palier } ou { type: 'saison', id, saison } (#306) ; idempotent.
     if (m === 'POST') {
-      const { type, id: carte, palier } = await lireCorps(req);
+      const { type, id: carte, palier, saison } = await lireCorps(req);
       const { statut } = await store.modifierCartes(slug, (avant) => {
         if (!avant) return [avant, { statut: 'introuvable' }];
-        const r = retournerCarte(avant, { type, id: carte, palier }, maintenant);
+        const r = retournerCarte(avant, { type, id: carte, palier, saison }, maintenant);
         return [r.fichier, r];
       });
       if (statut === 'introuvable') throw new HttpError(404, 'Carte introuvable');
@@ -1595,7 +1618,7 @@ async function api(req, res, segments) {
     // État d'une carte de ligne (#197) : relu pendant l'attente de la cérémonie, sans recalcul ni composition. Les
     // calques ne sont montrés que pour une carte prête ou générique.
     if (m === 'GET') {
-      const carte = vueCartes(await store.lireCartes(slug)).cartesLigne.find((c) => c.lecon === r3);
+      const carte = (await avecIntitulesDeRepli(slug, vueCartes(await store.lireCartes(slug)))).cartesLigne.find((c) => c.lecon === r3);
       if (!carte) throw new HttpError(404, 'Carte introuvable');
       return json(res, 200, { carte });
     }
@@ -1735,5 +1758,14 @@ for (const { slug } of await store.listerEleves()) {
   }
 }
 await store.reprendreCartes((f) => reprendreRegenerationsBadge(reprendreCompositions(f)));
+// Régénération automatique (#303) : une seule fois, pour les cartes de ligne de chaque Élève dont la Leçon existe encore.
+for (const { slug } of await store.listerEleves()) {
+  try {
+    const existantes = (await store.leconsLues(slug)).map((l) => l.id);
+    await store.modifierCartes(slug, (avant) => [demanderRegenerationsAuto(avant, existantes), null]);
+  } catch (e) {
+    console.error(`Régénération automatique des cartes de ${slug} : ${e.message}`);
+  }
+}
 for (const { slug } of await store.listerEleves()) composerCartes(slug); // les cartes restées « à composer »
 serveur.listen(PORT, HOST, () => console.log(messageDemarrage({ host: HOST, port: PORT, adressePublique: process.env.ADRESSE_PUBLIQUE })));

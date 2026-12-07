@@ -38,7 +38,7 @@ test('Cartes : le dessin (scène générique, art des Badges) est masqué aux le
   const scene = sceneGenerique({ lecon: 'l1', categorie: 'Sciences' });
   const familles = IDS_FAMILLES.map((id) => artDeBadge({ id, nom: id, palier: 'or' }, 3));
   // La scène générique vient du serveur : son svg est masqué par le div de calque (vérifié plus bas), pas par un attribut.
-  for (const svg of Object.values(scene)) assert.doesNotMatch(svg, /<(title|desc|text)\b/);
+  for (const svg of scene.calques) assert.doesNotMatch(svg, /<(title|desc|text)\b/);
   for (const svg of familles.flatMap((a) => [a.l1, a.l2, a.heros])) {
     assert.match(svg, /^<svg [^>]*aria-hidden="true"[^>]*focusable="false"/);
     assert.doesNotMatch(svg, /<(title|desc|text)\b/);
@@ -76,7 +76,8 @@ test('Mouvement : sous prefers-reduced-motion, ni animation, ni transition, ni i
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \* \{ transition:none !important; animation:none !important; \} \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.cer-eclats \{ display:none; \}/);
   assert.match(app, /const pointeur = \(e\) => \{[^]*?if \(moinsDeMouvement\(\)\) return;/, 'pas d\'inclinaison');
-  assert.match(bloc(app, 'function ceremonie('), /moinsDeMouvement\(\) \? 0 : DUREE_CEREMONIE/, 'le nom et le bouton d\'ajout apparaissent d\'emblée');
+  assert.match(bloc(app, 'function ceremonie('), /direct \|\|= moinsDeMouvement\(\)/, 'sous mouvement réduit, le retournement est direct');
+  assert.match(bloc(app, 'function ceremonie('), /direct \? 0 : DUREE_CEREMONIE/, 'le nom et le bouton d\'ajout apparaissent d\'emblée');
 });
 
 test('Mouvement : aucun éclair rapide (WCAG 2.3.1) : la lueur d\'éclair ne tombe jamais sous la moitié de son éclat', () => {

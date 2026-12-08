@@ -10,4 +10,4 @@
 
 - Le hook `.githooks/pre-commit` lance `check` et `test/style.test.js`. Activation, une fois par clone : `npm run hooks`.
 - La CI (`.github/workflows/ci.yml`) lance `check` puis `npm test` sur chaque PR et sur `main`.
-- En worktree, des commandes courtes et séparées passent ; les chaînes `cd … && … | …` sont refusées par le harnais. Les fichiers temporaires vont dans `$CLAUDE_JOB_DIR/tmp`.
+- Les tests navigateur (`test/*-navigateur.test.js`, aide dans `test/aide-navigateur.js`) ouvrent l'appli sur `http://cartable.test:<port>/` (hors contexte sécurisé) dans Chrome ou Chromium. Le navigateur se cherche dans `CARTABLE_CHROME`, le PATH, puis `/Applications` sur Mac. Absent, ces tests sont ignorés avec un message ; en CI (`CI` défini) la suite échoue.

@@ -83,3 +83,11 @@ test('Leçon scolaire au bout de sa mission : le prédicat est unique (objectifs
   assert.equal(estAuBoutDeSaMission({ ...ORIGINES_SCOLAIRES.Point, ...atteinte }), true);
   assert.equal(estAuBoutDeSaMission({ mode: 'libre', ...atteinte }), false);
 });
+
+test('suite annoncée : plus de suite dès que tous les Objectifs d’une Leçon scolaire sont atteints, quiz réussi ou non (#310)', async () => {
+  const { objectifsScolairesAtteints } = await import('../lib/objectifs.js');
+  const point = { mode: 'libre', point: { categorie: 'Mathématiques', notion: 'Fractions' } };
+  assert.equal(objectifsScolairesAtteints({ ...point, objectifs: [{ atteint: true }], messages: [] }), true);
+  assert.equal(objectifsScolairesAtteints({ ...point, objectifs: [{ atteint: true }, { atteint: false }] }), false);
+  assert.equal(objectifsScolairesAtteints({ mode: 'libre', objectifs: [{ atteint: true }] }), false);
+});

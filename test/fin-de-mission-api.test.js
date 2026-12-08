@@ -13,6 +13,7 @@ let serveur, base, dossier;
 const JOUR = '2026-11-23T10:00:00.000Z';
 const ID = 's1-sciences-10';
 const FIN = "J'ai fini pour aujourd'hui";
+const REFAIRE = 'Refaire un quiz';
 
 before(async () => {
   dossier = await fs.mkdtemp(path.join(os.tmpdir(), 'cartable-fin-mission-'));
@@ -89,7 +90,7 @@ test('Leçon scolaire avec un contrôle à venir : « Refaire un quiz » précè
   await fs.writeFile(fichier, JSON.stringify({ ...etat, dateControle: '2026-12-15' }));
   const r = await finirMission(slug, id);
   assertFinDeMission(await prompt(id));
-  assert.deepEqual(choixDe(r), ['Refaire un quiz', FIN]);
+  assert.deepEqual(choixDe(r), [REFAIRE, FIN]);
 });
 
 test('Leçon libre et Proposition au programme au bout de leur mission : pistes et « Continuer : <suite> » comme avant', async () => {
@@ -124,4 +125,22 @@ test('Leçon scolaire déjà élargie : elle garde ses Objectifs, et la fin de m
   const fin = (await appel(url)).data;
   assert.deepEqual(fin.objectifs.map((o) => [o.texte, o.atteint]), [['Distinguer un mélange', true], ['Comparer deux solutions', true]]);
   assert.equal(fin.ensuite, null);
+});
+
+test('« Refaire un quiz » lance un tour de quiz au lieu d\'un message libre ; sans contrôle à venir, c\'est un message ordinaire', async () => {
+  const slug = await creerEleve('Fin-Refaire');
+  const { id } = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { attendu: ID, cadrage: { deja: 'un-peu' } })).data;
+  const fichier = path.join(dossier, 'eleves', slug, 'lecons', id, 'etat.json');
+  const etat = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  await fs.writeFile(fichier, JSON.stringify({ ...etat, dateControle: '2026-12-15' }));
+  await finirMission(slug, id);
+  const r = await appel(`/api/eleves/${slug}/lecons/${id}/messages`, 'POST', { texte: 'Refaire un quiz' });
+  assert.equal(r.status, 200);
+  assert.match(await prompt(id), /Rebond : Refaire un quiz/);
+
+  const slug2 = await creerEleve('Fin-Refaire-Sans');
+  const l2 = (await appel(`/api/eleves/${slug2}/lecons`, 'POST', { attendu: ID, cadrage: { deja: 'un-peu' } })).data;
+  await finirMission(slug2, l2.id);
+  await appel(`/api/eleves/${slug2}/lecons/${l2.id}/messages`, 'POST', { texte: 'Refaire un quiz' });
+  assert.doesNotMatch(await prompt(l2.id), /Rebond : Refaire un quiz/);
 });

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -32,6 +32,7 @@ import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerati
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
 import { consigneMission, missionRevision, missionEpreuve } from './lib/mission-depart.js';
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
+import { REFAIRE_UN_QUIZ } from './public/libelle-continuer.js';
 import { intituleCourt, lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
@@ -1741,6 +1742,13 @@ async function api(req, res, segments) {
     } else if (r3 === 'messages' && m === 'POST') {
       const { texte } = await lireCorps(req);
       if (typeof texte !== 'string' || !texte.trim()) throw new HttpError(400, 'Message vide');
+      if (texte.trim() === REFAIRE_UN_QUIZ) {
+        // Réponse imposée en fin de mission d'une Leçon scolaire avec un contrôle à venir (choixElargir) : un quiz, pas un message.
+        const lecon = await store.lireLecon(slug, id, { maintenant });
+        if (estAuBoutDeSaMission(lecon) && aUnControleAVenir(lecon)) {
+          return json(res, 200, await occuper(slug, id, () => chronometrer(slug, id, maintenant, () => tourDuProf({ slug, id, prompt: CONSIGNE_REFAIRE_UN_QUIZ, affiche: REFAIRE_UN_QUIZ, premier: false, tache: 'rebond', resultatsQuiz: false, maintenant, rebond: 'reviser' }))));
+        }
+      }
       return json(res, 200, await tourDeParole({ slug, id, prompt: texte.trim(), premier: false, maintenant }));
     }
   }

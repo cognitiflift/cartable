@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consigneRebond, choixElargir, missionAElargir, estLeconScolaire, finDeMission } from '../lib/agent.js';
+import { consigneRebond, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission } from '../lib/agent.js';
 import { preparationUtilisable } from '../lib/preparation.js';
 
 // Leçon scolaire (#310) : fin de mission sans élargissement.
@@ -27,16 +27,16 @@ test('mission à élargir : fausse pour toute Leçon scolaire, vraie pour une Le
 
 test("fin de mission : Réponses imposées « J'ai fini » seul, précédé de « Refaire un quiz » si un contrôle est à venir", () => {
   for (const [nom, l] of Object.entries(ORIGINES_SCOLAIRES)) {
-    if (nom === 'révision') { assert.equal(finDeMission({ ...l, ...atteinte }), false); continue; }
+    if (nom === 'révision') { assert.equal(estAuBoutDeSaMission({ ...l, ...atteinte }), false); continue; }
     const lecon = { ...l, ...atteinte };
-    assert.equal(finDeMission(lecon), true, nom);
+    assert.equal(estAuBoutDeSaMission(lecon), true, nom);
     assert.deepEqual(choixElargir(lecon, ['Une piste']), ["J'ai fini pour aujourd'hui"], nom);
     assert.deepEqual(choixElargir({ ...lecon, joursAvantControle: 3 }), ['Refaire un quiz', "J'ai fini pour aujourd'hui"], nom);
     assert.deepEqual(choixElargir({ ...lecon, joursAvantControle: 0 }), ['Refaire un quiz', "J'ai fini pour aujourd'hui"], nom);
-    assert.equal(finDeMission({ ...lecon, scores: [{ score: 50, page: 'p' }] }), false, nom);
-    assert.equal(finDeMission({ ...lecon, objectifs: [{ texte: 'a', atteint: false }] }), false, nom);
+    assert.equal(estAuBoutDeSaMission({ ...lecon, scores: [{ score: 50, page: 'p' }] }), false, nom);
+    assert.equal(estAuBoutDeSaMission({ ...lecon, objectifs: [{ texte: 'a', atteint: false }] }), false, nom);
   }
-  assert.equal(finDeMission({ mode: 'libre', ...atteinte }), false);
+  assert.equal(estAuBoutDeSaMission({ mode: 'libre', ...atteinte }), false);
 });
 
 test('consigne de fin de mission : félicite, Révisions du jour, ni page ni piste ; la suite annoncée reste dans les Objectifs', () => {
@@ -52,4 +52,34 @@ test('consigne de fin de mission : félicite, Révisions du jour, ni page ni pis
 test('une page préparée ne sert pas en fin de mission scolaire', () => {
   const lecon = { ...ORIGINES_SCOLAIRES.Point, ...atteinte };
   assert.equal(preparationUtilisable({ action: 'suivante', page: 'p', reussi: true }, 'suivante', lecon), false);
+});
+
+test('la règle de la suite annoncée vaut à chaque tour qui peut écrire « ensuite » d\'une Leçon scolaire, pas en Leçon libre', async () => {
+  const { REGLE_SUITE_SCOLAIRE } = await import('../lib/agent.js');
+  const { consigneDepartPoint } = await import('../lib/point-semaine.js');
+  const { consignesAttendu } = await import('../lib/programme.js');
+  const { consignesBilan } = await import('../lib/bilan.js');
+  assert.ok(consigneDepartPoint({ categorie: 'Mathématiques', notion: 'Fractions', niveau: '6e', diagnostic: 'd' }).includes(REGLE_SUITE_SCOLAIRE));
+  assert.ok(consignesAttendu({ attendu: ORIGINES_SCOLAIRES.attendu.attendu }).includes(REGLE_SUITE_SCOLAIRE));
+  assert.ok(consignesBilan({ categorie: 'Mathématiques', niveau: '6e', attendus: [], repli: false }).includes(REGLE_SUITE_SCOLAIRE));
+  const enCours = { objectifs: [{ texte: 'a', atteint: false }], scores: [] };
+  for (const action of ['commencer', 'revoir', 'defi', 'suivante']) {
+    assert.ok(consigneRebond(action, { ...ORIGINES_SCOLAIRES.Point, ...enCours }).includes(REGLE_SUITE_SCOLAIRE), action);
+    assert.ok(!consigneRebond(action, { mode: 'libre', ...enCours }).includes(REGLE_SUITE_SCOLAIRE), action);
+  }
+});
+
+test('aUnControleAVenir : un nombre de jours entier, aujourd\'hui compris', async () => {
+  const { aUnControleAVenir } = await import('../lib/objectifs.js');
+  assert.equal(aUnControleAVenir({ joursAvantControle: 0 }), true);
+  assert.equal(aUnControleAVenir({ joursAvantControle: 5 }), true);
+  assert.equal(aUnControleAVenir({ joursAvantControle: -1 }), false);
+  assert.equal(aUnControleAVenir({ joursAvantControle: null }), false);
+  assert.equal(aUnControleAVenir({}), false);
+});
+
+test('Leçon scolaire au bout de sa mission : le prédicat est unique (objectifs et dernier quiz)', async () => {
+  const { estAuBoutDeSaMission } = await import('../lib/objectifs.js');
+  assert.equal(estAuBoutDeSaMission({ ...ORIGINES_SCOLAIRES.Point, ...atteinte }), true);
+  assert.equal(estAuBoutDeSaMission({ mode: 'libre', ...atteinte }), false);
 });

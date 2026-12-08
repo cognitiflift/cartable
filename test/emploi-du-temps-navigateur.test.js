@@ -12,10 +12,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-
 
 const raison = raisonNavigateur();
 
-// GET de l'API depuis la page (même origine) : Node ne résout pas cartable.test.
-const api = (chemin) => cdp.evaluer(`fetch('/api/${chemin}').then((r) => r.json())`);
-
-let dossier, environnement, base, cdp, slug;
+let dossier, environnement, base, hote, cdp, slug;
 
 // Faux claude : recopie la grille de référence (S1) dans grille.json.
 const FAUX = `#!/bin/sh
@@ -31,7 +28,7 @@ before(async () => {
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, FAUX, { mode: 0o755 });
   environnement = await ouvrirEnvironnement({ dossier, env: { CLAUDE_BIN: faux } });
-  ({ base, cdp } = environnement);
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });
@@ -82,7 +79,7 @@ test('Vue parent, au téléphone : relire la grille de l’horaire, corriger une
   await cliquer(BOUTON('Enregistrer l’emploi du temps'));
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.edt-active')`), 'grille enregistrée');
   assert.match(await cdp.evaluer(`document.querySelector('.edt-active').textContent`), /Enregistré le/);
-  const enregistree = (await api(`eleves/${slug}/parent/emploi-du-temps`)).active.grille;
+  const enregistree = (await (await fetch(`${hote}api/eleves/${slug}/parent/emploi-du-temps`)).json()).active.grille;
   assert.deepEqual(enregistree.periodes[0].cases.lundi, { type: 'cours', matieres: [{ categorie: 'Sciences', intitule: 'Éveil' }] });
   assert.deepEqual(enregistree.periodes[4].cases.mardi, { type: 'cours', matieres: [{ categorie: 'Mathématiques', intitule: 'Maths G2' }] });
   assert.deepEqual(enregistree.periodes[6].cases.mercredi, { type: 'pasUnCours', intitule: 'Étude' });
@@ -100,7 +97,7 @@ test('Vue parent, au téléphone : relire la grille de l’horaire, corriger une
   await saisir(`document.querySelector('[data-cle="intitule-0"]')`, 'Latin');
   await cliquer(BOUTON('Enregistrer l’emploi du temps'));
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.edt-active')`), 'grille à la main enregistrée');
-  const main = (await api(`eleves/${slug}/parent/emploi-du-temps`)).active.grille;
+  const main = (await (await fetch(`${hote}api/eleves/${slug}/parent/emploi-du-temps`)).json()).active.grille;
   assert.deepEqual(main.periodes.map((p) => p.numero), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepEqual(main.periodes[8].cases.jeudi, { type: 'cours', matieres: [{ categorie: 'Français', intitule: 'Latin' }] });
   const fichier = JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slug, 'emploi-du-temps.json'), 'utf8'));

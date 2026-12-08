@@ -26,8 +26,7 @@ before(async () => {
     await store.enregistrerScore(slug, id, { page: 'p.html', questions }, { maintenant: hier });
   }
   environnement = await ouvrirEnvironnement({ dossier });
-  ({ base, cdp } = environnement);
-  hote = base.replace('cartable.test', '127.0.0.1'); // appels de l'API depuis Node : cartable.test n'est résolu que par Chrome
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });

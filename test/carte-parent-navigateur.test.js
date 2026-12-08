@@ -13,10 +13,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-
 
 const raison = raisonNavigateur();
 
-// GET de l'API depuis la page (même origine) : Node ne résout pas cartable.test.
-const api = (chemin) => cdp.evaluer(`fetch('/api/${chemin}').then((r) => r.json())`);
-
-let dossier, environnement, base, cdp, slug, geyser;
+let dossier, environnement, base, hote, cdp, slug, geyser;
 
 // Deux cartes : « Les volcans » retournée avec deux versions (la Leçon n'existe plus), « Les dunes » face cachée, une version.
 before(async () => {
@@ -33,7 +30,7 @@ before(async () => {
   const deux = ajouterVersion(f, 'volcans', sceneGenerique({ lecon: 'autre-volcans', categorie: 'maths' }), Date.parse('2026-11-05T10:00:00.000Z'));
   await fs.writeFile(path.join(eleves, slug, 'cartes.json'), JSON.stringify(deux));
   environnement = await ouvrirEnvironnement({ dossier });
-  ({ base, cdp } = environnement);
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });
@@ -63,7 +60,7 @@ test('Vue parent : la rubrique Cartes liste les cartes, la galerie change la ver
   assert.equal(await cdp.evaluer(`document.querySelector(${JSON.stringify(versionsVolcans + ' .versions-carte li.active > strong')}).textContent`), 'Version 2');
 
   // Côté Élève : le dessin a changé, la carte reste retournée.
-  const carte = (await api(`eleves/${slug}/cartes/ligne/volcans`)).carte;
+  const carte = (await (await fetch(`${hote}api/eleves/${slug}/cartes/ligne/volcans`)).json()).carte;
   assert.equal(carte.retourne, '2026-11-03T10:00:00.000Z');
   assert.match(carte.calques.at(-1), /./);
   assert.notEqual(carte.calques.heros, avant);

@@ -34,8 +34,7 @@ before(async () => {
   await fs.mkdir(path.join(store.leconDir(slugPage, leconPage), 'lessons'), { recursive: true });
   await fs.writeFile(path.join(store.leconDir(slugPage, leconPage), 'lessons', '0001-fractions.html'), page(3));
   environnement = await ouvrirEnvironnement({ dossier });
-  ({ base, cdp } = environnement);
-  hote = base.replace('cartable.test', '127.0.0.1'); // appels de l'API depuis Node : cartable.test n'est résolu que par Chrome
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });

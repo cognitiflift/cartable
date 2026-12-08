@@ -18,23 +18,19 @@ Lancer `check`, un seul test ou la suite entière : `docs/agents/verifications.m
 
 ### Hébergement sur le NAS
 
-Installer et publier Cartable sur le NAS Synology (Docker, jeton Claude, pare-feu, migration, liste de contrôle) : `docs/agents/nas-synology.md`.
+Installer, publier et diagnostiquer Cartable sur le NAS Synology (Docker, jeton Claude, pare-feu, migration, logs, transcriptions des agents, données d'un Élève, liste de contrôle) : `docs/agents/nas-synology.md`.
 
 ## Fondement scientifique
 
-Facultatif. Une spec, un ticket ou une ADR n'a pas besoin de citer un cadre scientifique pour avancer : l'absence de cadre ne bloque ni la rédaction, ni le développement, ni la relecture.
-
-`docs/cadres-scientifiques.md` recense les cadres déjà utilisés (auteurs, année, effet, solidité). Quand une décision d'apprentissage ou d'ergonomie s'appuie sur l'un d'eux, on peut y renvoyer, et y ajouter un nouveau cadre si on en invoque un. Seule règle ferme : une référence dont on doute ne s'écrit pas, plutôt qu'une justification inventée.
+Facultatif : citer un cadre n'est jamais requis (son absence ne bloque rien), ceux déjà utilisés sont dans `docs/cadres-scientifiques.md`, et une référence dont on doute ne s'écrit pas.
 
 ## Style de l'appli
 
 `DESIGN.md` (avec `.impeccable/design.json`) est la source de vérité du style. Le lire avant de toucher l'interface.
 
-- Jetons uniquement : couleurs par `var(--…)` des `:root` clair et sombre de `public/style.css`, polices par `var(--police)` ou `var(--police-titre)`. Une nouvelle couleur se crée en jeton, dans DESIGN.md et dans les deux `:root`.
-- Reprendre les composants de DESIGN.md : la ligne, les stations, les cartouches, les tampons de jour, les cartes et les boutons.
-- `station`, `ligneLecon`, `carteLecon` et `ligneBadge` (`public/app.js`) sont les seules façons de dessiner une ligne ou ses stations.
-- Exception : les dessins de calque d'une carte (`gare` et `tampon` de `public/carte-badge-art.js`, scène de `lib/carte-generique.js`, feuille gravée de `public/carte-saisons.js`) sont du décor, pas des lignes de l'appli : ils peuvent dessiner leurs propres stations, en jetons uniquement.
-- `test/style.test.js` fait échouer `npm test` sur toute couleur ou police hors des jetons, et sur tout désaccord entre DESIGN.md et les jetons. Ses exceptions listent les écarts hérités : on en retire, on n'en ajoute pas.
+- Jetons uniquement : couleurs par `var(--…)` des `:root` clair et sombre de `public/style.css`, polices par `var(--police)` ou `var(--police-titre)`. Une nouvelle couleur se crée en jeton, dans DESIGN.md et dans les deux `:root`. Règle vérifiée par `test/style.test.js`.
+- `test/style.test.js` fait échouer `npm test` sur toute couleur ou police hors des jetons, et sur tout désaccord entre DESIGN.md et les jetons, et sur tout jeton `il-*` employé hors des décors listés dans le test. Ses exceptions listent les écarts hérités : on en retire, on n'en ajoute pas.
+- Composants, fonctions de dessin de la ligne et exceptions de décor : `CODING_STANDARDS.md` (racine), lu à la relecture.
 
 ### Skill impeccable
 

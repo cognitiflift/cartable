@@ -353,7 +353,7 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 
 
 ### Illustration
-- **Palette d'illustration** (`il-nuit-1`, `il-nuit-2`, `il-ciel`, `il-cyan`, `il-violet`, `il-rose`, `il-crepuscule`, `il-or`, `il-or-clair`, `il-or-fonce`, `il-herbe`, `il-herbe-fonce`, `il-argent`, `il-argent-fonce`, `il-blanc`, `il-encre`, `il-bleu-fr`, `il-rouge-fr`) : dix-huit couleurs saturées, pensées pour peindre le dessin d'une carte de ligne. Elles sont **identiques en clair et en sombre** (pas de variante `-sombre`) : une carte est une image, elle garde ses couleurs dans les deux thèmes. Dans un dessin, le filtre SVG (`lib/carte-svg.js`) n'accepte que ces jetons, les couleurs de ligne et celles de Palier ; les autres jetons de l'interface y sont refusés. Les éléments que l'appli dessine elle-même (cadre, titre, pastille, stations) restent en jetons d'interface.
+- **Palette d'illustration** (`il-nuit-1`, `il-nuit-2`, `il-ciel`, `il-cyan`, `il-violet`, `il-rose`, `il-crepuscule`, `il-or`, `il-or-clair`, `il-or-fonce`, `il-herbe`, `il-herbe-fonce`, `il-argent`, `il-argent-fonce`, `il-blanc`, `il-encre`, `il-bleu-fr`, `il-rouge-fr`) : dix-huit couleurs saturées, pensées pour peindre le dessin d'une carte de ligne. Elles sont **identiques en clair et en sombre** (pas de variante `-sombre`) : une carte est une image, elle garde ses couleurs dans les deux thèmes. Dans un dessin, le filtre SVG (`lib/carte-svg.js`) n'accepte que ces jetons, les couleurs de ligne et celles de Palier ; les autres jetons de l'interface y sont refusés. Les éléments que l'appli dessine elle-même (cadre, titre, pastille, stations) restent en jetons d'interface. Seuls les ornements de Saison de la carte (voir la règle de la palette d'illustration) emploient `il-*` hors d'un dessin.
 
 ### Neutral
 - **Gris froid du fond** (`fond`) : le fond de page, sur lequel les cartes se détachent.
@@ -375,7 +375,7 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 
 **La règle de la seule couleur du nouveau.** Ce qui est nouveau porte le jaune `nouveau`, et rien d'autre ne le porte en pastille.
 
-**La règle de la palette d'illustration.** Les jetons `il-*` ne servent qu'à peindre le dessin d'une carte (calques de l'agent, scène générique) : jamais pour du texte, un bouton, un fond d'écran ni un élément d'interface.
+**La règle de la palette d'illustration.** Les jetons `il-*` ne servent qu'à peindre le dessin d'une carte (calques de l'agent, scène générique) : jamais pour du texte, un bouton, un fond d'écran ni un élément d'interface. Exception écrite : les ornements de Saison posés sur la carte (poussière, gravure, liseré, astre ; `cl-poussiere`, `cl-grave`, `cl-lisere`, `cl-astre`) font partie du dessin de la carte ; le test de style (`DECORS_IL`) tient la liste de ceux qui emploient `il-*`. Le cadre, le titre, la pastille et les stations restent en jetons d'interface : une marque de Saison dans la pastille qui emploierait `il-*` repasse en jeton d'interface (aujourd'hui, les losanges de Saison gagnée sont en `nouveau`).
 
 ## Typography
 

@@ -9,6 +9,31 @@ test('Style : une couleur en dur dans une règle est signalée, avec quoi faire'
   assert.match(ecarts[0], /jeton de DESIGN\.md/);
 });
 
+test('Style : un jeton il-* dans une règle d\'interface est signalé, avec son sélecteur et quoi faire', () => {
+  const ecarts = ecartsIl('.bouton { color: var(--il-or); }', ['.cl-astre']);
+  assert.equal(ecarts.length, 2);
+  assert.match(ecarts[0], /^\.bouton : jeton d'illustration var\(--il-or\)\./);
+  assert.match(ecarts[0], /jeton d'interface de DESIGN\.md/);
+  assert.match(ecarts[0], /DECORS_IL/);
+});
+
+test('Style : un jeton il-* dans un décor listé passe ; une entrée de la liste sans règle il-* échoue', () => {
+  const css = '.cl-astre .astre-rayons { fill: var(--il-or); }\n.cl-poussiere i, .cl-poussiere b { background: var(--il-or-clair); }';
+  assert.deepEqual(ecartsIl(css, ['.cl-astre', '.cl-poussiere']), []);
+  assert.match(ecartsIl(css, ['.cl-astre', '.cl-poussiere', '.cl-grave'])[0], /Exception périmée : \.cl-grave n'emploie plus de jeton il-\*\. La retirer de la liste\./);
+  assert.equal(ecartsIl('.cl-astre-x { fill: var(--il-or); }', ['.cl-astre']).length, 2);
+});
+
+test('Style : une règle dont un seul sélecteur n\'est pas listé est signalée', () => {
+  const ecarts = ecartsIl('.cl-astre, .bouton { fill: var(--il-or); }', ['.cl-astre']);
+  assert.equal(ecarts.length, 1);
+  assert.match(ecarts[0], /^\.bouton :/);
+});
+
+test('Style : les jetons il-* de public/style.css restent dans les décors listés', async () => {
+  assert.deepEqual(ecartsIl(await lireStyle(), DECORS_IL), []);
+});
+
 test('Style : rgb(), rgba(), hsl(), oklch() et les couleurs nommées sont aussi des couleurs en dur', () => {
   const css = `.a { box-shadow: 0 6px 24px rgba(0,0,0,.2); border-color: rgb(255 255 255 / .32); }
     .b { background: hsl(120 50% 40%); color: oklch(0.7 0.1 200); outline-color: White; } .c { color: rgb(var(--ombre), 0, 0); }`;
@@ -282,6 +307,48 @@ function policeParJeton(propriete, valeur) {
   if (MOTS_CLES_CSS.test(valeur)) return true;
   const fin = valeur.match(/(^|\s)var\(--police(-titre)?\)$/);
   return Boolean(fin) && (propriete === 'font' || fin.index === 0);
+}
+
+// Les décors où un jeton il-* est permis : les ornements de Saison posés sur la carte (DESIGN.md, règle de la
+// palette d'illustration). Chaque entrée est une classe ; ses descendants (`.cl-astre .astre-rayons`) en font partie.
+// Ne jamais y ajouter un élément d'interface : utiliser un jeton d'interface.
+const DECORS_IL = ['.cl-poussiere', '.cl-grave', '.cl-astre'];
+
+function selecteurs(prelude) {
+  const liste = [];
+  let profondeur = 0;
+  let debut = 0;
+  for (let i = 0; i < prelude.length; i++) {
+    const c = prelude[i];
+    if (c === '(' || c === '[') profondeur++;
+    else if (c === ')' || c === ']') profondeur--;
+    else if (c === ',' && profondeur === 0) { liste.push(prelude.slice(debut, i).trim()); debut = i + 1; }
+  }
+  liste.push(prelude.slice(debut).trim());
+  return liste.filter(Boolean);
+}
+
+const DANS_DECOR = (selecteur, decor) => selecteur.startsWith(decor) && !/^[\w-]/.test(selecteur.slice(decor.length));
+
+// Les jetons il-* hors des décors listés, puis les entrées de la liste que plus aucune règle il-* n'emploie.
+function ecartsIl(css, decors) {
+  const messages = [];
+  const employes = new Set();
+  for (const { pile, lieu, valeur } of declarations(css)) {
+    if (estBlocDeJetons(pile)) continue;
+    const jetons = [...new Set(valeur.match(/var\(--il-[\w-]+\)/g) ?? [])];
+    if (!jetons.length) continue;
+    const prelude = pile.at(-1).startsWith('@') ? lieu : pile.at(-1);
+    for (const selecteur of selecteurs(prelude)) {
+      const decor = decors.find((d) => DANS_DECOR(selecteur, d));
+      if (decor) employes.add(decor);
+      else messages.push(`${selecteur} : jeton d'illustration ${jetons[0]}. Les jetons il-* ne servent qu'aux décors de carte : utiliser un jeton d'interface de DESIGN.md (var(--…)), ou, pour un ornement posé sur une carte, ajouter sa classe à DECORS_IL de test/style.test.js et l'écrire dans la règle de la palette d'illustration de DESIGN.md.`);
+    }
+  }
+  for (const decor of decors) {
+    if (!employes.has(decor)) messages.push(`Exception périmée : ${decor} n'emploie plus de jeton il-*. La retirer de la liste.`);
+  }
+  return [...new Set(messages)];
 }
 
 // Les écarts de la feuille de style aux jetons, hors exceptions, puis les exceptions qui ne correspondent plus à

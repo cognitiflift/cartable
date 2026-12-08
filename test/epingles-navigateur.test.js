@@ -12,10 +12,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-
 
 const raison = raisonNavigateur();
 
-// GET de l'API depuis la page (même origine) : Node ne résout pas cartable.test.
-const api = (chemin) => cdp.evaluer(`fetch('/api/${chemin}').then((r) => r.json())`);
-
-let dossier, environnement, base, cdp, slug;
+let dossier, environnement, base, hote, cdp, slug;
 
 // Attendus de la vraie liste de Sciences de S1 (attendus/secondaire-1/sciences.json), 15 dans l'ordre s1-sciences-01 à -15.
 const ECOSYSTEME = 'Décrire un écosystème : biotope, biocénose et relations entre vivants (prédation, parasitisme, coopération, compétition)';
@@ -40,7 +37,7 @@ before(async () => {
   await leconRetenue(store, eleves, 's1-sciences-02', ECOSYSTEME);
   await store.modifierProfil(slug, { epingles: { Sciences: ['s1-sciences-14', 's1-sciences-02'] } });
   environnement = await ouvrirEnvironnement({ dossier });
-  ({ base, cdp } = environnement);
+  ({ base, hote, cdp } = environnement);
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await cdp.envoyer('Page.navigate', { url: base });
   await jusqua(() => cdp.evaluer(`document.readyState === 'complete' && !!document.getElementById('app')`), 'page chargée');
@@ -71,7 +68,7 @@ test('Vue parent : rubrique Programme, Épingler redessine la matière ouverte, 
   const parRangee = await cdp.evaluer(`[...${sciencesParent}.querySelectorAll('.programme-attendu')].map((r) => r.querySelector('button')?.textContent ?? null)`);
   assert.equal(parRangee.length, 15);
   assert.deepEqual([parRangee[0], parRangee[1], parRangee[13]], ['📌 Épingler', null, 'Retirer l’épingle'], 'le Retenu a perdu son épingle');
-  assert.deepEqual((await api(`eleves/${slug}`)).epingles, { Sciences: ['s1-sciences-14'] });
+  assert.deepEqual((await (await fetch(`${hote}api/eleves/${slug}`)).json()).epingles, { Sciences: ['s1-sciences-14'] });
   assert.equal(await cdp.evaluer(`${boutons}.every((b) => b.getBoundingClientRect().height >= 43.5)`), true, 'boutons ≥ 44 px');
 
   for (const i of [0, 1]) {

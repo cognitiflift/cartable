@@ -62,8 +62,7 @@ before(async () => {
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, FAUX, { mode: 0o755 });
   environnement = await ouvrirEnvironnement({ dossier, env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier } });
-  ({ base, cdp } = environnement);
-  hote = base.replace('cartable.test', '127.0.0.1'); // appels de l'API depuis Node : cartable.test n'est résolu que par Chrome
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });

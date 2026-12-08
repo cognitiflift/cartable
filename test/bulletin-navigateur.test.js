@@ -11,10 +11,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-
 
 const raison = raisonNavigateur();
 
-// GET de l'API depuis la page (même origine) : Node ne résout pas cartable.test.
-const api = (chemin) => cdp.evaluer(`fetch('/api/${chemin}').then((r) => r.json())`);
-
-let dossier, environnement, base, cdp, slug;
+let dossier, environnement, base, hote, cdp, slug;
 
 // Faux claude : écrit un relevé de S1 en appréciations (FHGES « Non acquis », Sciences « Non évalué »).
 const FAUX = `#!/bin/sh
@@ -35,7 +32,7 @@ before(async () => {
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, FAUX, { mode: 0o755 });
   environnement = await ouvrirEnvironnement({ dossier, env: { CLAUDE_BIN: faux } });
-  ({ base, cdp } = environnement);
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });
@@ -63,7 +60,7 @@ test('Vue parent : déposer un bulletin, relire et corriger le relevé, l’enre
   assert.match(await cdp.evaluer(`document.querySelector('.bulletins-precedents').textContent`), /Absent au contrôle\./);
   const soutenues = await cdp.evaluer(`[...document.querySelectorAll('.matieres-soutenir input:checked')].map((i) => i.parentElement.textContent.trim())`);
   assert.deepEqual(soutenues, ['FHGES']);
-  const enregistre = await api(`eleves/${slug}/parent/bulletins`);
+  const enregistre = await (await fetch(`${hote}api/eleves/${slug}/parent/bulletins`)).json();
   assert.deepEqual(enregistre.matieresASoutenir, ['FHGES']);
   assert.equal(enregistre.bulletins.length, 1);
 });
@@ -76,7 +73,7 @@ test('Vue parent : Prérequis acquis décochés par défaut, cochés puis toujou
   assert.equal(await cdp.evaluer(`document.querySelector('.prerequis-acquis input').checked`), false);
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
   await cdp.evaluer(`document.querySelector('.prerequis-acquis input').click(); true`);
-  await jusqua(async () => (await api(`eleves/${slug}`)).prerequisAcquis === true, 'Prérequis acquis enregistrés');
+  await jusqua(async () => (await (await fetch(`${hote}api/eleves/${slug}`)).json()).prerequisAcquis === true, 'Prérequis acquis enregistrés');
   await cdp.envoyer('Page.navigate', { url: `${base}?parent=${Date.now()}#/parent` });
   await jusqua(() => cdp.evaluer(`document.querySelector('.prerequis-acquis input')?.checked === true`), 'toujours cochés après rechargement');
 });

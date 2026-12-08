@@ -13,10 +13,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-
 
 const raison = raisonNavigateur();
 
-// GET de l'API depuis la page (même origine) : Node ne résout pas cartable.test.
-const api = (chemin) => cdp.evaluer(`fetch('/api/${chemin}').then((r) => r.json())`);
-
-let dossier, environnement, base, cdp, slug, faux;
+let dossier, environnement, base, hote, cdp, slug, faux;
 
 // Un dessin d'agent reconnaissable : trois calques sans station ni texte. Mémoire a deux Paliers (bronze, argent) ; la
 // surprise « Cliché ! » n'est pas encore trouvée.
@@ -44,7 +41,7 @@ if [ -e '${dossier}/echec' ]; then printf '%s\\n' '{"result":"You have hit your 
 printf '%s\\n' '${reponse}'
 `, { mode: 0o755 });
   environnement = await ouvrirEnvironnement({ dossier, env: { CLAUDE_BIN: faux } });
-  ({ base, cdp } = environnement);
+  ({ base, hote, cdp } = environnement);
 });
 
 after(async () => { await environnement?.fermer(); });
@@ -68,7 +65,7 @@ async function capturer(nom, cible = `document.querySelector('.badges-parent').c
 test('Vue parent : les cartes de Badge listent Familles et surprises, la version active à chaque Palier, et le choix vaut pour la Famille', { skip: raison, timeout: 40_000 }, async () => {
   await ouvrirVueParent(1024, false);
   const fiches = await cdp.evaluer(`[...document.querySelectorAll('.badges-parent > li')].map((li) => [li.querySelector('.carte-parent-titre').textContent, li.querySelector('.carte-parent-reperes').textContent, li.querySelectorAll(':scope > .paliers-badge > li').length])`);
-  assert.equal(fiches.length, 8 + (await api(`eleves/${slug}/parent`)).cartes.badges.filter((b) => b.surprise).length);
+  assert.equal(fiches.length, 8 + (await (await fetch(`${hote}api/eleves/${slug}/parent`)).json()).cartes.badges.filter((b) => b.surprise).length);
   assert.deepEqual(fiches.find(([t]) => t.includes('Mémoire')), ['🧠 Mémoire', 'Palier argent · Version 1 active', 4]);
   assert.deepEqual(fiches.find(([t]) => t.includes('Cliché')), ['📸 Cliché !', 'Surprise pas encore trouvée · Version 1 active', 1], 'une surprise pas trouvée est visible du parent');
   assert.match(await cdp.evaluer(`document.querySelector('.badges-parent .carte-parent-note').textContent`), /Pas encore trouvée|Rien d’obtenu/);
@@ -90,7 +87,7 @@ test('Vue parent : les cartes de Badge listent Familles et surprises, la version
   assert.equal(await cdp.evaluer(`${memoire}.querySelectorAll(':scope > .paliers-badge #heros-agent').length`), 4, 'la version active rendue aux quatre Paliers');
 
   // Côté Élève : Mes badges montre le dessin choisi, le retournement n'a pas bougé.
-  const eleve = await api(`eleves/${slug}/badges`);
+  const eleve = await (await fetch(`${hote}api/eleves/${slug}/badges`)).json();
   assert.deepEqual(eleve.calquesBadge, { memoire: CALQUES });
   assert.ok(eleve.aRetourner.some((c) => c.type === 'palier' && c.id === 'memoire' && c.palier === 'argent'), 'le Palier argent attend toujours face cachée');
   await cdp.envoyer('Page.navigate', { url: `${base}?eleve=${Date.now()}#/badges` });

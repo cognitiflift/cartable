@@ -3,15 +3,17 @@
 // vers 127.0.0.1) : page HORS contexte sécurisé, comme sur le NAS en HTTP.
 //
 // Exports :
-//   trouverNavigateur({ env, plateforme, executable }) -> chemin | undefined. Ordre : env.CARTABLE_CHROME, noms dans
+//   trouverNavigateur({ env, plateforme, executable }) -> chemin | undefined. Ordre : env.CARTABLE_CHROME (s'il est exécutable), noms dans
 //     le PATH (chromium, chromium-browser, google-chrome-stable, google-chrome), puis sur darwin les .app de /Applications.
 //     `executable(chemin)` : « fichier exécutable ? » (par défaut : le vrai système de fichiers).
 //   raison({ env, plateforme, executable }) -> false si un navigateur existe ; sinon, en CI (CI défini) lève une
 //     erreur qui dit quoi installer, hors CI renvoie le message à passer en `{ skip: raison() }`.
-//   ouvrirEnvironnement({ dossier, env = {} }) -> { base, cdp, jusqua, attendre, fermer }
+//   ouvrirEnvironnement({ dossier, env = {} }) -> { base, hote, pids, cdp, jusqua, attendre, fermer }
 //     `dossier` : dossier temporaire du test, déjà préparé, avec `dossier/eleves` ; il est supprimé par `fermer()`.
 //     `env` s'ajoute à l'environnement du serveur (défauts : HOST 127.0.0.1, ELEVES_DIR dossier/eleves,
 //     CLAUDE_BIN dossier/pas-de-claude, CARTABLE_PREPARATION 0). `base` finit par « / ».
+//     `base` : adresse à charger DANS Chrome. `hote` : http://127.0.0.1:<port>/, l'adresse à utiliser côté Node
+//     (`fetch`), car Node ne résout pas cartable.test. `pids` : { chrome, serveur }, pour vérifier l'arrêt.
 //     `cdp` : { envoyer(méthode, params), evaluer(js) (attend les promesses, rend la valeur), erreursPage (tableau des
 //     exceptions non rattrapées de la page), fermer() }.
 //     `fermer()` : ferme le CDP, arrête Chrome puis le serveur (SIGTERM, 3 s, SIGKILL), supprime `dossier`.
@@ -38,7 +40,7 @@ const NOMS = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-ch
 const APPLICATIONS_MAC = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'];
 
 export function trouverNavigateur({ env = process.env, plateforme = process.platform, executable = fichierExecutable } = {}) {
-  if (env.CARTABLE_CHROME) return env.CARTABLE_CHROME;
+  if (env.CARTABLE_CHROME && executable(env.CARTABLE_CHROME)) return env.CARTABLE_CHROME;
   const dossiers = (env.PATH ?? '').split(path.delimiter).filter(Boolean);
   for (const nom of NOMS) {
     const trouve = dossiers.map((d) => path.join(d, nom)).find(executable);
@@ -51,7 +53,7 @@ export function trouverNavigateur({ env = process.env, plateforme = process.plat
 export function raison(options = {}) {
   if (trouverNavigateur(options)) return false;
   const env = options.env ?? process.env;
-  const cherche = `chromium, chromium-browser, google-chrome-stable, google-chrome dans le PATH${(options.plateforme ?? process.platform) === 'darwin' ? ', Google Chrome ou Chromium dans /Applications' : ''}`;
+  const cherche = `${env.CARTABLE_CHROME ? `CARTABLE_CHROME=${env.CARTABLE_CHROME} (pas un fichier exécutable), ` : ''}chromium, chromium-browser, google-chrome-stable, google-chrome dans le PATH${(options.plateforme ?? process.platform) === 'darwin' ? ', Google Chrome ou Chromium dans /Applications' : ''}`;
   if (env.CI !== undefined) throw new Error(`Aucun navigateur pour les tests navigateur en CI (cherché : ${cherche}). Installer Chrome ou Chromium, ou indiquer son chemin dans CARTABLE_CHROME.`);
   const message = `Chrome ou Chromium absent (cherché : ${cherche}) : tests navigateur ignorés ; CARTABLE_CHROME peut indiquer un chemin`;
   console.log(`# ${message}`);
@@ -112,7 +114,7 @@ export async function ouvrirEnvironnement({ dossier, env = {} }) {
     chrome.once('exit', () => navigateurs.delete(chrome));
     const portDebug = Number((await jusqua(() => fs.readFile(path.join(profil, 'DevToolsActivePort'), 'utf8'), 'navigateur démarré', 45_000)).split('\n')[0]);
     cdp = await ouvrirPage(portDebug);
-    return { base: `http://cartable.test:${serveur.port}/`, cdp, jusqua, attendre, fermer };
+    return { base: `http://cartable.test:${serveur.port}/`, hote: `http://127.0.0.1:${serveur.port}/`, pids: { chrome: chrome.pid, serveur: serveur.processus.pid }, cdp, jusqua, attendre, fermer };
   } catch (e) {
     await fermer();
     throw e;

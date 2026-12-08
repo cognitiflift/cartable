@@ -2427,13 +2427,17 @@ test('Date de contrôle : gardée et exposée par la Leçon de révision, sans c
   const le18 = { 'X-Cartable-Maintenant': new Date(2026, 10, 18, 23, 30).toISOString() };
   assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'GET', undefined, le18)).data.find((l) => l.id === lecon.id).joursAvantControle, 2);
   const prompt = await argsDe(lecon);
-  assert.match(prompt, /contrôle le 2026-11-20/);
+  assert.match(prompt, /Mission à écrire dans MISSION\.md : « réviser ce document pour ton contrôle du 2026-11-20 »/);
+  assert.match(prompt, /Qu'est-ce qui te semble le plus dur/);
   assert.doesNotMatch(prompt, /révision espacée/);
   // Sans date, ou illisible : null.
   const sans = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { fichiers: [{ nom: 'lecon.pdf', data: PDF }], dateControle: 'bientôt' })).data;
   assert.equal(sans.dateControle, null);
   assert.equal((await appel(`/api/eleves/${slug}/lecons/${sans.id}`)).data.dateControle, null);
   assert.equal((await appel(`/api/eleves/${slug}/lecons/${sans.id}`)).data.joursAvantControle, null);
+  const sansPrompt = await argsDe(sans);
+  assert.match(sansPrompt, /Mission à écrire dans MISSION\.md : « réviser ce document »/);
+  assert.doesNotMatch(sansPrompt, /pour ton contrôle/);
   // Une date impossible (mois 13, 30 février) n'est pas gardée non plus.
   for (const impossible of ['2026-13-45', '2027-02-30']) {
     const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { fichiers: [{ nom: 'lecon.pdf', data: PDF }], dateControle: impossible })).data;
@@ -5300,6 +5304,7 @@ test('Épreuve externe (#248) : CEB proposé en 6e primaire, Bilan par disciplin
   assert.ok(ceb.disciplines.every((d) => d.proposer));
   const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques', epreuve: 'ceb-2027' }, quand)).data;
   assert.equal(lecon.dateControle, '2027-06-21');
+  assert.match(await argsDe(lecon), /Mission à écrire dans MISSION\.md : « être prêt pour [^»]*CEB[^»]* »/);
   const apres = (await appel(`/api/eleves/${slug}/epreuves`, 'GET', undefined, quand)).data[0];
   assert.equal(apres.disciplines.find((d) => d.categorie === 'Mathématiques').proposer, false);
   assert.equal((await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, quand)).data.epreuves[0].id, 'ceb-2027');

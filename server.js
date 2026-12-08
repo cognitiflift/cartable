@@ -30,6 +30,7 @@ import { fusionnerSaisons } from './lib/saisons.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
+import { consigneMission, missionRevision, missionEpreuve } from './lib/mission-depart.js';
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
 import { intituleCourt, lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
@@ -839,7 +840,7 @@ async function demarrerLeconDuPoint(slug, id, maintenant) {
   if (lecon.pages.length || lecon.messages?.length) throw new HttpError(409, 'Cette Leçon est déjà commencée');
   const { categorie, notion } = lecon.point;
   const diagnostic = blocResultatsDuPoint({ notion, ...resultatsDeQuestionsDuPoint(lecon.questions) });
-  const prompt = consigneDepartPoint({ categorie, notion, attendu: lecon.attendu?.texte ?? null, diagnostic });
+  const prompt = consigneDepartPoint({ categorie, notion, niveau: (await store.lireEleve(slug)).niveau, attendu: lecon.attendu?.texte ?? null, diagnostic });
   return tourDeParole({ slug, id, prompt, affiche: `🚀 ${notion}`, premier: true, maintenant });
 }
 
@@ -903,7 +904,7 @@ async function nouveauBilanEpreuve(slug, categorie, idEpreuve, maintenant) {
   const sujet = `Bilan ${epreuve.nom} : ${discipline.nom}`;
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', dateControle, bilan: { categorie, niveau: profil.niveau, attendus, repli, epreuve: epreuve.id } });
   const prompt = [
-    consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere: null }),
+    consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere: null, mission: missionEpreuve(epreuve.nom) }),
     `[Ce Bilan prépare l'épreuve externe ${epreuve.nom} (${discipline.nom}), le ${dateControle}.${repli ? ` Il n'y a pas de bulletin : appuie-toi sur les attendus de fin de ${profil.niveau} du référentiel du tronc commun pour cette discipline.` : ''} Pose des questions dans l'esprit des épreuves des années précédentes.]`,
   ].join('\n');
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
@@ -1039,7 +1040,7 @@ async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut },
   }
   const prompt = [
     `Leçon de révision. L'élève a fourni sa leçon scolaire : ${noms.map((n) => `sources/${n}`).join(', ')} (scan ou photo, parfois manuscrite).`,
-    `La mission est déjà fixée, ne la demande pas : réviser cette leçon et être évalué sur son contenu${controle ? `, pour un contrôle le ${controle}` : ''}.`,
+    consigneMission(missionRevision(controle)),
     `Lis le document. Après le Pré-test viendra une révision fidèle au document (seul le Dépassement va au-delà, signalé comme hors document), avec un quiz d'évaluation. Si un passage est illisible, laisse-le de côté et signale-le dans la page.`,
     consignePremierTour('revision', cadrage),
   ].join('\n');

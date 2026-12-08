@@ -76,6 +76,7 @@ test('Leçon ouverte par le Point : sans page, sans Maîtrise même après des r
   assert.equal(r.data.pages.length, 1);
   const consigne = await prompt(id);
   assert.match(consigne, /Les fractions/);
+  assert.match(consigne, /Mission à écrire dans MISSION\.md : « maîtriser Les fractions comme attendu en classe de Secondaire 1 »/);
   assert.match(consigne, /Combien font 4 plus un/, 'la question ratée');
   assert.match(consigne, /bon4/, 'sa bonne réponse');
   assert.match(consigne, /Combien font 1 plus un/, 'une question réussie');

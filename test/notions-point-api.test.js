@@ -105,3 +105,23 @@ test('Leçon du Point sans page : la nouvelle notion est dans la consigne de dé
   await appel(`/api/eleves/${slug}/lecons/${id}/messages`, 'POST', { texte: 'Suite' }, LUNDI_SUIVANT);
   assert.doesNotMatch(await prompts(), /Le COD et le COI/, 'pas de double envoi');
 });
+
+test('Leçon du Point au bout de sa mission : une nouvelle notion en fait un tour normal, sans fin de mission ni « J\'ai fini » imposé', async () => {
+  const slug = await eleve('Notions-Quatre');
+  const id = await confirmer(slug, 'Le COD', LUNDI);
+  await ecrirePage(slug, id);
+  const url = `/api/eleves/${slug}/lecons/${id}`;
+  await fs.writeFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'lesson.json'), JSON.stringify({ titre: 'Le COD', categorie: 'Français', objectifs: ['Repérer le COD'] }));
+  const quiz = { score: 100, page: '0001-page.html', objectifs: [1], questions: [{ id: 'q1', enonce: 'COD ?', choisie: 'oui', bonne: 'oui', juste: true, bonus: false, objectifs: [1], sur: true }] };
+  assert.equal((await appel(`${url}/scores`, 'POST', quiz, J1)).status, 201);
+  await appel(`${url}/retours`, 'POST', quiz, J1);
+  await confirmer(slug, 'Le COD et le COI', LUNDI_SUIVANT);
+  await viderPrompts();
+  const r = await appel(`${url}/rebonds`, 'POST', { action: 'suivante' }, LUNDI_SUIVANT);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const recu = await prompts();
+  assert.match(recu, /et seulement ceux-là/);
+  assert.doesNotMatch(recu, /Ne crée ni page ni piste/, 'la mission n\'est plus au bout');
+  const choix = r.data.messages.at(-1).choix ?? r.data.messages.at(-1).details?.choix;
+  assert.notDeepEqual(choix, ["J'ai fini pour aujourd'hui"]);
+});

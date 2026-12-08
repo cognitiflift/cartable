@@ -372,7 +372,7 @@ async function conclureTour({ slug, id, lecon, premier, pagesAvant, affiche, eta
   const quizMalFormes = [...(premier ? lecon.quizMalFormes : []), ...malFormes];
   // Rebond qui a fait créer les pages de ce tour (#147) : « nouvelle » sauf Revoir, Défi et Réviser.
   const pages = await store.pagesEcritesDepuis(slug, id, pagesAvant).catch(() => []);
-  // Fin de Leçon libre (mission à élargir) : l'appli met en forme les pistes du prof, la suite prévue `ensuite` (#262)
+  // Fin de Leçon libre (mission à élargir) ou fin de mission d'une Leçon scolaire (#310) : l'appli met en forme les pistes du prof, la suite prévue `ensuite` (#262)
   // en tête sous son titre, et « J'ai fini pour aujourd'hui » en dernier (voir choixElargir).
   const choix = (choixImposes && !pages.length && choixImposes(extrait.choix)) || extrait.choix;
   await store.enregistrerTour(slug, id, { sessionId, question: affiche, reponse: texte, details: choix && { choix }, etatLecon: { ...etatLecon, imagesRetirees, questionsIgnorees, schemasAReprendre, longueursAReprendre, questionsRepetees, quizMalFormes }, cout, pagesRebond: { pages, rebond } });

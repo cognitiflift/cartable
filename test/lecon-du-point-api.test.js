@@ -31,9 +31,9 @@ case "$(basename "$PWD")" in
 esac
 printf '%s' "$2" > '${dossier}'/prompt-"$(basename "$PWD")"
 mkdir -p lessons
-echo '{"titre":"Les fractions","categorie":"Mathématiques"}' > lesson.json
-echo '<h1>Page</h1>' > lessons/0001-page.html
-echo '{"result":"Bonjour !","session_id":"s-1","is_error":false'"$COUT"'}'
+echo '{"titre":"Les fractions","categorie":"Mathématiques","objectifs":["Comparer des fractions"]}' > lesson.json
+[ -f lessons/0001-page.html ] || echo '<h1>Page</h1>' > lessons/0001-page.html
+printf '%s\\n' '{"result":"Bravo !\\nCHOIX: Une piste inventée","session_id":"s-1","is_error":false'"$COUT"'}'
 `, { mode: 0o755 });
   serveur = await lancerServeur({ env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier, ELEVES_DIR: path.join(dossier, 'eleves'), CARTABLE_HORLOGE_INJECTABLE: '1', CARTABLE_PREPARATION: '0' } });
   base = `http://localhost:${serveur.port}`;
@@ -92,4 +92,19 @@ test("Le démarrage est refusé pour une Leçon qui n'est pas ouverte par le Poi
   const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Depart-Deux', age: 12, niveau: 'Secondaire 1' })).data.slug;
   const libre = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { sujet: 'Les volcans', mode: 'libre' })).data;
   assert.equal((await appel(`/api/eleves/${slug}/lecons/${libre.id}/demarrage`, 'POST', {})).status, 400);
+});
+
+test("Fin de mission d'une Leçon du Point : consigne sans piste, Réponses « J'ai fini » seul, précédées de « Refaire un quiz » avec un contrôle à venir", async () => {
+  const { slug, id } = await eleveAvecPoint('Depart-Trois');
+  await appel(`/api/eleves/${slug}/lecons/${id}/demarrage`, 'POST', {}, J1);
+  const url = `/api/eleves/${slug}/lecons/${id}`;
+  await appel(`${url}/scores`, 'POST', { score: 90, page: '0001-page.html', objectifs: [1] }, J1);
+  await appel(`${url}/retours`, 'POST', { score: 90, page: '0001-page.html' }, J1);
+  const r = await appel(`${url}/rebonds`, 'POST', { action: 'suivante' }, J1);
+  assert.equal(r.status, 200);
+  const consigne = await prompt(id);
+  assert.match(consigne, /Révisions du jour/);
+  assert.match(consigne, /Ne crée ni page ni piste/);
+  assert.doesNotMatch(consigne, /pistes au plus/);
+  assert.deepEqual(r.data.messages.at(-1).choix ?? r.data.messages.at(-1).details?.choix, ["J'ai fini pour aujourd'hui"]);
 });

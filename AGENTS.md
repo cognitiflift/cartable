@@ -18,13 +18,11 @@ Lancer `check`, un seul test ou la suite entière : `docs/agents/verifications.m
 
 ### Hébergement sur le NAS
 
-Installer et publier Cartable sur le NAS Synology (Docker, jeton Claude, pare-feu, migration, liste de contrôle) : `docs/agents/nas-synology.md`.
+Installer, publier et diagnostiquer Cartable sur le NAS Synology (Docker, jeton Claude, pare-feu, migration, logs, transcriptions des agents, données d'un Élève, liste de contrôle) : `docs/agents/nas-synology.md`.
 
 ## Fondement scientifique
 
-Facultatif. Une spec, un ticket ou une ADR n'a pas besoin de citer un cadre scientifique pour avancer : l'absence de cadre ne bloque ni la rédaction, ni le développement, ni la relecture.
-
-`docs/cadres-scientifiques.md` recense les cadres déjà utilisés (auteurs, année, effet, solidité). Quand une décision d'apprentissage ou d'ergonomie s'appuie sur l'un d'eux, on peut y renvoyer, et y ajouter un nouveau cadre si on en invoque un. Seule règle ferme : une référence dont on doute ne s'écrit pas, plutôt qu'une justification inventée.
+Facultatif : citer un cadre n'est jamais requis (son absence ne bloque rien), ceux déjà utilisés sont dans `docs/cadres-scientifiques.md`, et une référence dont on doute ne s'écrit pas.
 
 ## Style de l'appli
 

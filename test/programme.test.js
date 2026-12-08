@@ -138,7 +138,7 @@ test('consignes d’une Leçon d’attendu : l’attendu tel qu’écrit, le niv
   assert.match(c, /page 42/);
   assert.match(c, /Énergie thermique/);
   assert.match(c, /https:\/\/example\.org\/ref\.pdf/);
-  assert.match(c, /Pas de Cadrage du prof : la mission est fixée/);
+  assert.match(c, /Pas de Cadrage du prof : ne pose pas de question de cadrage/);
   assert.match(c, /"titre" = l'attendu/);
   assert.match(c, /« Sciences »/);
   assert.match(c, /premier est l'attendu, tel quel/);

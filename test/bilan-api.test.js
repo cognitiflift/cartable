@@ -69,6 +69,7 @@ test('Bilan : créé par l’API, quiz des attendus, attendus ratés devenus Obj
   assert.equal(lecon.bilan.categorie, 'Mathématiques');
   const [premier] = lecon.bilan.attendus;
   assert.ok(premier?.texte, 'attendus lus dans attendus/');
+  assert.match(await fs.readFile(path.join(dossier, 'dernier-prompt'), 'utf8'), /Mission à écrire dans MISSION\.md : « combler les attendus ratés »/);
   assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).status, 400, 'un seul Bilan par matière');
 
   // Quiz : a1 raté, a2 juste.

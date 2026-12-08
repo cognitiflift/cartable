@@ -94,10 +94,14 @@ Matière scolaire servant à classer les Leçons d'un Élève (français, scienc
 Leçon issue d'un **Document source** : l'agent propose à l'Élève de réviser puis évalue ses connaissances.
 
 **Leçon libre**:
-Leçon issue du souhait de l'Élève d'apprendre un sujet de son choix, ou d'une proposition de l'agent.
+Leçon issue du souhait de l'Élève d'apprendre un sujet de son choix, ou d'une proposition de l'agent (Proposition « au programme » comprise). Sa mission peut toujours s'élargir, sauf si elle est aussi une Leçon scolaire (Leçon du Point, d'attendu, de Bilan).
 
 **Leçon d'attendu**:
 Leçon libre ouverte depuis un attendu du Programme ; sa mission et son premier Objectif sont l'attendu, sans Cadrage par le prof.
+
+**Leçon scolaire**:
+Leçon ouverte par l'école : un Document source (Leçon de révision), le Point de la semaine, un attendu du Programme, un Bilan de Matière à soutenir ou un Bilan d'épreuve. L'appli la reconnaît à son origine (mode révision, ou marque Point, attendu ou Bilan), sans nouveau mode ni champ ; les réponses au Cadrage n'y changent rien, et ni « Nouvelle leçon » ni une Proposition, « au programme » comprise, n'en font une. Sa mission est celle de l'école et ne s'élargit jamais : au bout de ses Objectifs (dernier quiz réussi), le prof félicite l'Élève en une phrase et lui dit que ses Questions reviendront dans les Révisions du jour, sans page ni piste ; l'appli propose « J'ai fini pour aujourd'hui », précédé de « Refaire un quiz » s'il y a un contrôle à venir. La suite annoncée en tête de page désigne toujours un Objectif pas encore atteint.
+_Avoid_: Leçon libre élargie, mission élargie (pour une Leçon scolaire)
 
 **Document source**:
 PDF ou image (JPEG…) d'une leçon scolaire fournie par l'Élève : scan ou photo de cahier manuscrit, ou de page imprimée.
@@ -107,7 +111,7 @@ Retourner dans une Leçon déjà commencée, même terminée. Pour une Leçon li
 _Avoid_: reprendre
 
 **Leçon terminée**:
-Leçon de révision dont l'Élève a réussi un Défi (quiz du Défi à 80 % ou plus). Une Leçon libre ne se termine jamais : sa mission peut toujours s'élargir. Reste ouvrable : l'Élève peut la Continuer. Une Leçon terminée le reste pour toujours, mais ce n'est pas un arrêt : ses Questions continuent de revenir dans les Révisions du jour.
+Leçon de révision dont l'Élève a réussi un Défi (quiz du Défi à 80 % ou plus). Une Leçon libre non scolaire ne se termine jamais : sa mission peut toujours s'élargir (une Leçon scolaire a, elle, une fin de mission, sans être « terminée »). Reste ouvrable : l'Élève peut la Continuer. Une Leçon terminée le reste pour toujours, mais ce n'est pas un arrêt : ses Questions continuent de revenir dans les Révisions du jour.
 
 **Leçon archivée**:
 Leçon que l'Élève a rangée depuis le menu ⋯ de sa carte : elle quitte l'accueil et les Révisions du jour (ses Questions n'y sont ni servies ni comptées), mais tout ce qu'elle a rapporté reste acquis (Étoiles, Fusées, Badges, Cartes de ligne, Série de jours). Elle se restaure telle qu'elle était et reste ouvrable par son adresse. Seule une Leçon archivée peut être supprimée pour toujours, après confirmation ; le total d'Étoiles et de Fusées baisse alors de celles de la Leçon, les Paliers de Badge et les Cartes de ligne restent à l'Élève.
@@ -122,7 +126,7 @@ Page HTML produite par une Séance, avec son contenu et son quiz. Une Leçon en 
 _Avoid_: leçon (réservé à la Leçon entière)
 
 **Objectif**:
-Chose concrète que l'Élève saura faire au bout d'une Leçon. Les Objectifs sont fixés dès la première Séance (tirés du Document source pour une Leçon de révision), puis les pages s'enchaînent librement pour les atteindre. Ceux d'une Leçon libre suivent sa mission : ils s'allongent quand l'Élève choisit une des pistes d'élargissement que le prof lui propose. Chaque piste ouvre un aspect du sujet qu'aucun Objectif ne couvre encore, jamais une reformulation d'un Objectif atteint. Un Objectif est atteint quand l'Élève réussit (80 % ou plus) un quiz qui le couvre ; il fait alors monter le Niveau de Leçon. Atteint ne veut pas encore dire **Retenu**. Une Leçon créée par le Point sans Page de leçon n'a pas d'Objectifs : ses Questions du Point n'y changent rien. Un Objectif couvert par une question réussie au Pré-test est **à confirmer** : il n'est pas atteint pour autant.
+Chose concrète que l'Élève saura faire au bout d'une Leçon. Les Objectifs sont fixés dès la première Séance (tirés du Document source pour une Leçon de révision), puis les pages s'enchaînent librement pour les atteindre. Ceux d'une Leçon libre suivent sa mission : ils s'allongent quand l'Élève choisit une des pistes d'élargissement que le prof lui propose. Chaque piste ouvre un aspect du sujet qu'aucun Objectif ne couvre encore, jamais une reformulation d'un Objectif atteint. Ceux d'une Leçon scolaire ne s'allongent qu'avec la classe, jamais avec une piste du prof : une nouvelle notion vue au Point dans une Leçon qui existe déjà, ou un nouveau Document source ; le prochain tour du prof reçoit la notion, une seule fois, et n'ajoute que les Objectifs qui lui correspondent. Un Objectif est atteint quand l'Élève réussit (80 % ou plus) un quiz qui le couvre ; il fait alors monter le Niveau de Leçon. Atteint ne veut pas encore dire **Retenu**. Une Leçon créée par le Point sans Page de leçon n'a pas d'Objectifs : ses Questions du Point n'y changent rien. Un Objectif couvert par une question réussie au Pré-test est **à confirmer** : il n'est pas atteint pour autant.
 
 **Retenu**:
 Objectif réussi au moins deux fois, dans des quiz réussis (80 % ou plus, hors Pré-test) passés à au moins 24 heures d'intervalle ; les quiz faits en Révisant comptent. Mesure ce qui tient dans le temps, alors qu'un Objectif atteint peut n'être qu'une réussite du moment, juste après avoir lu la page. Calculé par l'appli, acquis pour toujours, sans effet sur le Niveau de Leçon. Quand la Leçon a des Questions, il s'appuie sur leur mémoire : un Objectif atteint est Retenu quand toutes les Questions qui le couvrent ont une stabilité d'au moins 5 jours (en pratique, deux réponses justes à au moins un jour d'écart) ; il suit alors la mémoire et se perd si l'une d'elles est oubliée. Une **Question signalée** et une **Question du Point** ne sont pas comptées parmi ces Questions. Un Objectif qu'aucune Question ne couvre garde la règle des deux succès espacés. La carte de la Leçon affiche par exemple « 3 Objectifs · 1 Retenu ».
@@ -292,7 +296,7 @@ La consigne de composition donnée à l'agent pour une Carte de ligne : un tronc
 Une des quatre façons de dessiner une carte de ligne : `moment` (un instant tiré des Objectifs, en contre-jour), `papier` (papier découpé, au moins 4 calques, chaque plan posé sur son ombre décalée), `musee` (un objet dans sa vraie matière, sous un cône de lumière, sur un socle) et `libre` (une phrase d'idée, sinon le tronc commun seul). L'agent choisit, ou le parent impose un style à la Régénération ; le style de chaque Version se lit dans la Vue parent.
 
 **Niveau de Leçon**:
-Avancée de l'Élève dans une Leçon libre : nombre d'Objectifs atteints plus un (on commence au niveau 1). Sans maximum : quand tous les Objectifs actuels sont atteints et le dernier quiz réussi, l'agent propose à l'Élève jusqu'à trois pistes pour élargir la mission (la suite qu'il a annoncée en tête, « Continuer : <suite> »), plus « J'ai fini pour aujourd'hui » ; la piste choisie ajoute des Objectifs. Après un quiz raté, l'Étape suivante retravaille d'abord ce qui a été raté. Ne mesure pas ce que l'Élève sait (c'est la Maîtrise) mais jusqu'où il est allé.
+Avancée de l'Élève dans une Leçon libre : nombre d'Objectifs atteints plus un (on commence au niveau 1). Sans maximum pour une Leçon libre non scolaire : quand tous les Objectifs actuels sont atteints et le dernier quiz réussi, l'agent propose à l'Élève jusqu'à trois pistes pour élargir la mission (la suite qu'il a annoncée en tête, « Continuer : <suite> »), plus « J'ai fini pour aujourd'hui » ; la piste choisie ajoute des Objectifs. Une Leçon scolaire n'a pas de pistes : sa fin de mission ne s'élargit pas. Après un quiz raté, l'Étape suivante retravaille d'abord ce qui a été raté. Ne mesure pas ce que l'Élève sait (c'est la Maîtrise) mais jusqu'où il est allé.
 _Avoid_: niveau tout court (confusion avec Niveau de scolarité), étape
 
 **Étoiles**:

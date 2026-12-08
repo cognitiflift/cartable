@@ -69,6 +69,7 @@ test('toucher un attendu : Leçon d’attendu créée avec son Pré-test, puis r
   assert.deepEqual(etat.cadrage, { deja: 'un-peu' });
   const prompt = await fs.readFile(path.join(dossier, 'dernier-prompt'), 'utf8');
   assert.match(prompt, /« Distinguer un mélange d'un corps pur/);
+  assert.match(prompt, /Mission à écrire dans MISSION\.md : « savoir Distinguer un mélange d'un corps pur/);
   assert.match(prompt, /Pré-test/);
   assert.match(prompt, /Tu en sais déjà… Un peu/);
   assert.doesNotMatch(prompt, /Où as-tu croisé/, 'pas de question du prof');

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, questionsASignaler, consignePreparation, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -30,7 +30,9 @@ import { fusionnerSaisons } from './lib/saisons.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
+import { consigneMission, missionRevision, missionEpreuve } from './lib/mission-depart.js';
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
+import { REFAIRE_UN_QUIZ } from './public/libelle-continuer.js';
 import { intituleCourt, lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
 import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
@@ -40,7 +42,7 @@ import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere,
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
-import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
+import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
@@ -295,6 +297,13 @@ async function suggestionSuivie(slug, id, lecon) {
   return null;
 }
 
+// Nouvelles notions vues en classe (#312), à transmettre au prof : lues dans point.json, puis marquées envoyées une fois
+// le tour réussi (une seule transmission par notion).
+const notionsDeClasseDe = async (slug, id) => notionsDeClasseAEnvoyer(await store.modifierPoint(slug, (f) => [f, f]), id);
+const marquerNotionsEnvoyees = (slug, id, notions) => notions.length
+  ? store.modifierPoint(slug, (f) => [notionsDeClasseEnvoyees(f, notions.map((n) => n.cle)), null]).catch((e) => console.error(`Notions du Point de ${id} : ${e.message}`))
+  : null;
+
 async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLecon, tache, resultatsQuiz = true, maintenant, rebond, choixImposes }) {
   try {
     const profil = await store.lireEleve(slug);
@@ -304,6 +313,9 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     const pagesAvant = await store.instantanePages(slug, id);
     const pointRate = premier || !lecon.pages.length ? null : await suggestionSuivie(slug, id, lecon);
     if (pointRate) prompt = `${pointRate.lignes.join('\n')}\n\n${prompt}`;
+    // Hors premier tour d'une Leçon scolaire (le premier les reçoit dans sa consigne de départ).
+    const notionsDeClasse = premier || !lecon.pages.length || !estLeconScolaire(lecon) ? [] : await notionsDeClasseDe(slug, id);
+    if (notionsDeClasse.length) prompt = `${consigneNotionsDeClasse(notionsDeClasse).join('\n')}\n\n${prompt}`;
     const { reponse, sessionId, cout } = await lancerAgent({
       cwd: store.leconDir(slug, id),
       prompt: premier ? `/mattpocock-skills:teach ${prompt}` : neuve ? `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz })}\n\n${prompt}` : preambule(prompt, lecon, { resultatsQuiz }),
@@ -314,6 +326,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     });
     // Les Questions signalées que ce tour a données au prof (#146) ne lui seront plus données.
     if (pointRate) await store.modifierPoint(slug, (f) => [suggestionTransmise(f, pointRate.cle), null]).catch((e) => console.error(`Point de ${id} : ${e.message}`));
+    await marquerNotionsEnvoyees(slug, id, notionsDeClasse);
     if (!premier) await store.signalementsTransmis(slug, id, questionsASignaler(lecon.questions).map((q) => `${q.page}#${q.id}`)).catch((e) => console.error(`Signalements de ${id} : ${e.message}`));
     return await conclureTour({ slug, id, lecon, premier, pagesAvant, affiche, etatLecon, reponse, sessionId, cout: cout && { ...cout, relais: neuve }, maintenant, rebond, choixImposes });
   } catch (e) {
@@ -372,7 +385,7 @@ async function conclureTour({ slug, id, lecon, premier, pagesAvant, affiche, eta
   const quizMalFormes = [...(premier ? lecon.quizMalFormes : []), ...malFormes];
   // Rebond qui a fait créer les pages de ce tour (#147) : « nouvelle » sauf Revoir, Défi et Réviser.
   const pages = await store.pagesEcritesDepuis(slug, id, pagesAvant).catch(() => []);
-  // Fin de Leçon libre (mission à élargir) : l'appli met en forme les pistes du prof, la suite prévue `ensuite` (#262)
+  // Fin de Leçon libre (mission à élargir) ou fin de mission d'une Leçon scolaire (#310) : l'appli met en forme les pistes du prof, la suite prévue `ensuite` (#262)
   // en tête sous son titre, et « J'ai fini pour aujourd'hui » en dernier (voir choixElargir).
   const choix = (choixImposes && !pages.length && choixImposes(extrait.choix)) || extrait.choix;
   await store.enregistrerTour(slug, id, { sessionId, question: affiche, reponse: texte, details: choix && { choix }, etatLecon: { ...etatLecon, imagesRetirees, questionsIgnorees, schemasAReprendre, longueursAReprendre, questionsRepetees, quizMalFormes }, cout, pagesRebond: { pages, rebond } });
@@ -753,16 +766,20 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
     }
   }
   if (aChoisir.length) return { ...(await etatPoint(slug, maintenant)), aChoisir };
+  const crees = new Set();
   for (const m of choisies.filter((x) => x.lecon === null)) {
     // Notion reliée à un attendu : la Leçon nouvelle devient sa Leçon d'attendu, sauf s'il en a déjà une (pas de doublon).
     const a = m.attendu && !leconDAttendu(lecons, m.attendu) && attenduDeLId(listes, m.attendu);
     m.lecon = (await store.creerLeconDuPoint(slug, { categorie: m.categorie, notion: m.notion, ...(a && { attendu: attenduDeLaLecon(a) }) })).id;
+    crees.add(m.lecon);
   }
   const date = new Date(maintenant).toISOString();
   await store.modifierPoint(slug, (f) => {
     // Absences (#268) : celles du repérage de la semaine, sans geste de l'Élève ; aucune pour une semaine sans école.
     const absences = !conge && f?.reperage?.semaine === semaine ? f.reperage.absences ?? [] : [];
-    const { reperage: _fini, ...reste } = confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, retention, absences });
+    // Nouvelles notions (#312) : calculées avant que ce Point ne remplace celui de la semaine ; les Leçons créées ici sont neuves.
+    const rangees = choisies.filter((m) => m.etat === 'vu' && m.lecon && !crees.has(m.lecon) && estLeconScolaire(lecons.find((l) => l.id === m.lecon))).map((m) => ({ lecon: m.lecon, notion: m.notion }));
+    const { reperage: _fini, ...reste } = avecNotionsDeClasse(confirmerPoint(f, { semaine, date, matieres: choisies, soutenir, retention, absences }), { semaine, rangees, lecons });
     return [reste, null];
   });
   preparerQuestionsDuPoint(slug, semaine); // sans attendre : l'Élève n'a rien à cliquer (#292)
@@ -839,8 +856,12 @@ async function demarrerLeconDuPoint(slug, id, maintenant) {
   if (lecon.pages.length || lecon.messages?.length) throw new HttpError(409, 'Cette Leçon est déjà commencée');
   const { categorie, notion } = lecon.point;
   const diagnostic = blocResultatsDuPoint({ notion, ...resultatsDeQuestionsDuPoint(lecon.questions) });
-  const prompt = consigneDepartPoint({ categorie, notion, attendu: lecon.attendu?.texte ?? null, diagnostic });
-  return tourDeParole({ slug, id, prompt, affiche: `🚀 ${notion}`, premier: true, maintenant });
+  // Notions vues en classe depuis l'ouverture de la Leçon (#312) : dans la consigne de départ, sans double envoi.
+  const notionsDeClasse = await notionsDeClasseDe(slug, id);
+  const prompt = consigneDepartPoint({ categorie, notion, niveau: (await store.lireEleve(slug)).niveau, attendu: lecon.attendu?.texte ?? null, diagnostic, notionsDeClasse });
+  const retour = await tourDeParole({ slug, id, prompt, affiche: `🚀 ${notion}`, premier: true, maintenant });
+  await marquerNotionsEnvoyees(slug, id, notionsDeClasse);
+  return retour;
 }
 
 // Repérage du journal de classe : un tour de l'agent en arrière-plan (tâche `point`), qui écrit reperage.json dans le
@@ -903,7 +924,7 @@ async function nouveauBilanEpreuve(slug, categorie, idEpreuve, maintenant) {
   const sujet = `Bilan ${epreuve.nom} : ${discipline.nom}`;
   const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', dateControle, bilan: { categorie, niveau: profil.niveau, attendus, repli, epreuve: epreuve.id } });
   const prompt = [
-    consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere: null }),
+    consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere: null, mission: missionEpreuve(epreuve.nom) }),
     `[Ce Bilan prépare l'épreuve externe ${epreuve.nom} (${discipline.nom}), le ${dateControle}.${repli ? ` Il n'y a pas de bulletin : appuie-toi sur les attendus de fin de ${profil.niveau} du référentiel du tronc commun pour cette discipline.` : ''} Pose des questions dans l'esprit des épreuves des années précédentes.]`,
   ].join('\n');
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
@@ -1039,7 +1060,7 @@ async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut },
   }
   const prompt = [
     `Leçon de révision. L'élève a fourni sa leçon scolaire : ${noms.map((n) => `sources/${n}`).join(', ')} (scan ou photo, parfois manuscrite).`,
-    `La mission est déjà fixée, ne la demande pas : réviser cette leçon et être évalué sur son contenu${controle ? `, pour un contrôle le ${controle}` : ''}.`,
+    consigneMission(missionRevision(controle)),
     `Lis le document. Après le Pré-test viendra une révision fidèle au document (seul le Dépassement va au-delà, signalé comme hors document), avec un quiz d'évaluation. Si un passage est illisible, laisse-le de côté et signale-le dans la page.`,
     consignePremierTour('revision', cadrage),
   ].join('\n');
@@ -1218,7 +1239,10 @@ async function rebond(slug, id, { action }, maintenant) {
     const preparation = await prendrePreparation(slug, id);
     if (preparation && preparationUtilisable(preparation.prevision, action, lecon)) return adopterPreparation(slug, id, preparation, action, maintenant);
     await ecarterPreparation(slug, id, preparation);
-    return tourDuProf({ slug, id, prompt: consigneRebond(action, lecon), affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action], choixImposes: action === 'suivante' ? (choixDuProf) => choixElargir(lecon, choixDuProf) : null });
+    // Une notion vue en classe à transmettre rouvre la mission : tour normal qui ajoute ses Objectifs, pas de fin de mission (#312).
+    const leconDuTour = action === 'suivante' && estLeconScolaire(lecon) && (await notionsDeClasseDe(slug, id)).length
+      ? { ...lecon, objectifs: lecon.objectifs.map((o) => ({ ...o, atteint: false })) } : lecon;
+    return tourDuProf({ slug, id, prompt: consigneRebond(action, leconDuTour), affiche: REBONDS[action].phrase, premier: false, tache: 'rebond', resultatsQuiz: false, etatLecon: ETAT_APRES_REBOND[action], maintenant, rebond: REBOND_DE_PAGE[action], choixImposes: action === 'suivante' ? (choixDuProf) => choixElargir(leconDuTour, choixDuProf) : null });
   }));
   preparerPageSuivante(slug, id);
   return apres;
@@ -1722,6 +1746,13 @@ async function api(req, res, segments) {
     } else if (r3 === 'messages' && m === 'POST') {
       const { texte } = await lireCorps(req);
       if (typeof texte !== 'string' || !texte.trim()) throw new HttpError(400, 'Message vide');
+      if (texte.trim() === REFAIRE_UN_QUIZ) {
+        // Réponse imposée en fin de mission d'une Leçon scolaire avec un contrôle à venir (choixElargir) : un quiz, pas un message.
+        const lecon = await store.lireLecon(slug, id, { maintenant });
+        if (estAuBoutDeSaMission(lecon) && aUnControleAVenir(lecon)) {
+          return json(res, 200, await occuper(slug, id, () => chronometrer(slug, id, maintenant, () => tourDuProf({ slug, id, prompt: CONSIGNE_REFAIRE_UN_QUIZ, affiche: REFAIRE_UN_QUIZ, premier: false, tache: 'rebond', resultatsQuiz: false, maintenant, rebond: 'reviser' }))));
+        }
+      }
       return json(res, 200, await tourDeParole({ slug, id, prompt: texte.trim(), premier: false, maintenant }));
     }
   }

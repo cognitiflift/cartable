@@ -86,6 +86,22 @@ Dans le dossier du dépôt, en SSH :
 - Logs : DSM > Docker > Conteneur > cartable > Détails > Journal ; en SSH, `docker compose logs -f cartable`. Au démarrage, la première ligne donne l'adresse à utiliser depuis un autre appareil (`ADRESSE_PUBLIQUE`).
 - Les menus exacts de DSM 7.1 sont à confirmer sur place.
 
+## Diagnostiquer en production
+
+Enquête en lecture seule depuis le PC, par `ssh nas` (hôte `nas`, utilisateur `admin`). Écrire sur le NAS est possible, mais se demande d'abord au parent. Chaque commande ci-dessous a été lancée une fois sur le NAS, en lecture seule.
+
+- **`docker` hors du `PATH`.** Une session SSH non interactive a pour `PATH` `/usr/bin:/bin:/usr/sbin:/sbin` ; `docker` est dans `/usr/local/bin` (même raison que `scripts/publier.sh`, section 7). Donner le chemin complet ou ajouter le dossier : `ssh nas 'PATH=$PATH:/usr/local/bin; docker ps'` (le conteneur `cartable` doit afficher `(healthy)`).
+- **Logs sur une période**, filtrés par `grep` (le serveur écrit sur la sortie standard et sur la sortie d'erreur, d'où `2>&1`) :
+  `ssh nas 'PATH=$PATH:/usr/local/bin; docker logs --since 24h cartable 2>&1 | grep -i erreur | tail -20'`. `--since` prend une durée (`2h`, `7d`) ou une date. Une sortie vide veut dire qu'il n'y a rien d'écrit sur la période, pas que la commande a échoué.
+- **Transcriptions des tours d'agent.** La CLI Claude de l'image a pour `HOME` `/opt/claude` ; ses sessions sont dans `/opt/claude/.claude/projects/`, un dossier par répertoire de travail de l'agent, nommé d'après son chemin avec les `/` remplacés par des `-`, et dedans un fichier `<identifiant de session>.jsonl` par tour. Exemples : `-app-eleves-<slug>-lecons-<date>-<titre>` (une Leçon), `-app-eleves-<slug>-propositions` (tour de préparation), `-app-eleves-<slug>-bulletins-releve`. Lecture par `docker exec` :
+  - lister : `ssh nas 'PATH=$PATH:/usr/local/bin; docker exec cartable ls /opt/claude/.claude/projects'` ;
+  - dernier tour d'un dossier : `ssh nas 'PATH=$PATH:/usr/local/bin; docker exec cartable sh -c "ls -t /opt/claude/.claude/projects/<dossier>/*.jsonl | head -1"'`, puis `docker exec cartable cat <fichier>` ;
+  - chercher un mot dans tous les tours : `ssh nas 'PATH=$PATH:/usr/local/bin; docker exec cartable sh -c "grep -l <mot> /opt/claude/.claude/projects/*/*.jsonl"'`.
+- **Données d'un Élève** (dossier `/volume1/docker/cartable/eleves/<slug>/` sur le NAS), en lecture seule :
+  - un fichier : `ssh nas 'cat /volume1/docker/cartable/eleves/<slug>/badges.json'` ;
+  - tout le dossier, par une archive `tar` sur la sortie standard, vers un dossier temporaire du PC : `ssh nas 'tar -C /volume1/docker/cartable/eleves -cf - <slug>' | tar -xf - -C <dossier temporaire>`. Ne pas utiliser `scp` : il échoue sur ce NAS. Ne jamais ranger la copie dans le dépôt.
+- **Hors contexte sécurisé.** L'appli est servie en HTTP sur l'adresse IP (`http://<IP>:3000`), donc hors contexte sécurisé : des API du navigateur y manquent (par exemple `DeviceOrientationEvent`, voir #308 et `public/app.js`). Un bug qui ne se reproduit pas en local se cherche d'abord de ce côté ; les tests navigateur l'émulent avec l'hôte `cartable.test` (#315).
+
 ## 7. Publier une nouvelle version
 
 Depuis le dossier du dépôt sur le NAS (SSH) : `bash scripts/publier.sh` (`npm run publier` fait la même chose, mais seulement là où npm est installé : pas sur ce NAS). Depuis le PC, en une ligne : `ssh admin@<IP> 'cd /volume1/docker/cartable && bash scripts/publier.sh'`. Il enchaîne :

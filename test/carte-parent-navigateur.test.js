@@ -1,59 +1,19 @@
 // Rubrique « Cartes » de la Vue parent (spec #235, ticket #236) : galerie des versions et « Utiliser celle-ci », dans un vrai
-// Chromium sans interface piloté par CDP (WebSocket natif de Node). Ignoré avec un message si Chromium est absent. Serveur sur
-// un port libre, Élèves dans un dossier temporaire ; tout est arrêté et supprimé en fin de test.
+// Chrome/Chromium sans interface piloté par CDP via test/aide-navigateur.js. Ignoré avec un message si le navigateur est
+// absent (échec en CI).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../lib/store.js';
 import { sceneGenerique } from '../lib/carte-generique.js';
 import { ajouterVersion } from '../lib/cartes.js';
+import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-navigateur.js';
 
-const RACINE = path.join(import.meta.dirname, '..');
-const dansLePath = (nom) => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, nom)).find((f) => { try { accessSync(f, constants.X_OK); return statSync(f).isFile(); } catch { return false; } });
-const CHROMIUM = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome'].map(dansLePath).find(Boolean);
-const raison = CHROMIUM ? false : 'Chromium absent : test de la galerie des cartes en navigateur ignoré';
-if (raison) console.log(`# ${raison}`);
+const raison = raisonNavigateur();
 
-let dossier, serveur, chrome, base, cdp, slug, geyser;
-const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
-const portLibre = () => new Promise((resolve, reject) => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  s.on('error', reject);
-});
-async function jusqua(fn, message, delai = 10_000) {
-  const fin = Date.now() + delai;
-  for (;;) {
-    try { const v = await fn(); if (v) return v; } catch { /* pas encore */ }
-    if (Date.now() > fin) throw new Error(`Délai dépassé : ${message}`);
-    await attendre(50);
-  }
-}
-
-async function ouvrirPage(portDebug) {
-  const cibles = await (await fetch(`http://127.0.0.1:${portDebug}/json/list`)).json();
-  const ws = new WebSocket(cibles.find((c) => c.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('CDP injoignable')); });
-  let id = 0;
-  const attentes = new Map();
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id && attentes.has(m.id)) { const { resolve, reject } = attentes.get(m.id); attentes.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); }
-  };
-  const envoyer = (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; attentes.set(i, { resolve, reject }); ws.send(JSON.stringify({ id: i, method, params })); });
-  const evaluer = async (expression) => {
-    const { result, exceptionDetails } = await envoyer('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
-  await envoyer('Runtime.enable');
-  await envoyer('Page.enable');
-  return { envoyer, evaluer, fermer: () => ws.close() };
-}
+let dossier, environnement, base, hote, cdp, slug, geyser;
 
 // Deux cartes : « Les volcans » retournée avec deux versions (la Leçon n'existe plus), « Les dunes » face cachée, une version.
 before(async () => {
@@ -69,31 +29,11 @@ before(async () => {
       [geyser]: carte(geyser, 'Les geysers', '2026-10-20', null) } };
   const deux = ajouterVersion(f, 'volcans', sceneGenerique({ lecon: 'autre-volcans', categorie: 'maths' }), Date.parse('2026-11-05T10:00:00.000Z'));
   await fs.writeFile(path.join(eleves, slug, 'cartes.json'), JSON.stringify(deux));
-  const port = await portLibre();
-  base = `http://127.0.0.1:${port}/`;
-  serveur = spawn(process.execPath, ['server.js'], {
-    cwd: RACINE, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', ELEVES_DIR: eleves, CLAUDE_BIN: path.join(dossier, 'pas-de-claude'), CARTABLE_PREPARATION: '0' },
-  });
-  await jusqua(async () => (await fetch(`${base}api/eleves`)).ok, 'serveur démarré');
-  chrome = spawn(CHROMIUM, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--disable-extensions', '--mute-audio',
-    `--user-data-dir=${path.join(dossier, 'profil-chrome')}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
-  const portDebug = Number((await jusqua(() => fs.readFile(path.join(dossier, 'profil-chrome', 'DevToolsActivePort'), 'utf8'), 'Chromium démarré', 45_000)).split('\n')[0]);
-  cdp = await ouvrirPage(portDebug);
+  environnement = await ouvrirEnvironnement({ dossier });
+  ({ base, hote, cdp } = environnement);
 });
 
-after(async () => {
-  cdp?.fermer();
-  for (const p of [chrome, serveur]) {
-    if (p && p.exitCode === null) {
-      const fini = new Promise((r) => p.once('exit', r));
-      p.kill('SIGTERM');
-      await Promise.race([fini, attendre(3000)]);
-      if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
-    }
-  }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
-});
+after(async () => { await environnement?.fermer(); });
 
 test('Vue parent : la rubrique Cartes liste les cartes, la galerie change la version active sans toucher au retournement', { skip: raison, timeout: 30_000 }, async () => {
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 1024, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -120,7 +60,7 @@ test('Vue parent : la rubrique Cartes liste les cartes, la galerie change la ver
   assert.equal(await cdp.evaluer(`document.querySelector(${JSON.stringify(versionsVolcans + ' .versions-carte li.active > strong')}).textContent`), 'Version 2');
 
   // Côté Élève : le dessin a changé, la carte reste retournée.
-  const carte = (await (await fetch(`${base}api/eleves/${slug}/cartes/ligne/volcans`)).json()).carte;
+  const carte = (await (await fetch(`${hote}api/eleves/${slug}/cartes/ligne/volcans`)).json()).carte;
   assert.equal(carte.retourne, '2026-11-03T10:00:00.000Z');
   assert.match(carte.calques.at(-1), /./);
   assert.notEqual(carte.calques.heros, avant);

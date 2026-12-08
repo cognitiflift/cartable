@@ -1,58 +1,18 @@
 // Point de la semaine (#246), parcours complet de l'Élève : photo de journal fictive repérée par un faux claude, confirmation
 // matière par matière (une écriture illisible demandée, pas devinée), puis les questions de la Matière à soutenir,
-// dans un vrai Chromium sans interface piloté par CDP (WebSocket natif de Node). Ignoré avec un message si Chromium est
+// dans un vrai Chrome ou Chromium sans interface piloté par CDP (WebSocket natif de Node). Ignoré avec un message si Chromium est
 // absent. Serveur sur un port libre, Élèves dans un dossier temporaire ; tout est arrêté et supprimé en fin de test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../lib/store.js';
+import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua, attendre } from './aide-navigateur.js';
 
-const RACINE = path.join(import.meta.dirname, '..');
-const dansLePath = (nom) => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, nom)).find((f) => { try { accessSync(f, constants.X_OK); return statSync(f).isFile(); } catch { return false; } });
-const CHROMIUM = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome'].map(dansLePath).find(Boolean);
-const raison = CHROMIUM ? false : 'Chromium absent : test du Point de la semaine en navigateur ignoré';
-if (raison) console.log(`# ${raison}`);
+const raison = raisonNavigateur();
 
-let dossier, serveur, chrome, base, cdp, slug;
-const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
-const portLibre = () => new Promise((resolve, reject) => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  s.on('error', reject);
-});
-async function jusqua(fn, message, delai = 10_000) {
-  const fin = Date.now() + delai;
-  for (;;) {
-    try { const v = await fn(); if (v) return v; } catch { /* pas encore */ }
-    if (Date.now() > fin) throw new Error(`Délai dépassé : ${message}`);
-    await attendre(50);
-  }
-}
-
-async function ouvrirPage(portDebug) {
-  const cibles = await (await fetch(`http://127.0.0.1:${portDebug}/json/list`)).json();
-  const ws = new WebSocket(cibles.find((c) => c.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('CDP injoignable')); });
-  let id = 0;
-  const attentes = new Map();
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id && attentes.has(m.id)) { const { resolve, reject } = attentes.get(m.id); attentes.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); }
-  };
-  const envoyer = (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; attentes.set(i, { resolve, reject }); ws.send(JSON.stringify({ id: i, method, params })); });
-  const evaluer = async (expression) => {
-    const { result, exceptionDetails } = await envoyer('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
-  await envoyer('Runtime.enable');
-  await envoyer('Page.enable');
-  return { envoyer, evaluer, fermer: () => ws.close() };
-}
+let dossier, environnement, hote, base, cdp, slug;
 
 // Faux claude : dans le dossier d'une semaine du journal, un repérage (Maths lues, Langue moderne illisible, Français) ;
 // dans une Leçon, lesson.json et une page.
@@ -101,31 +61,11 @@ before(async () => {
   await fs.writeFile(path.join(eleves, slug, 'bulletins.json'), JSON.stringify({ bulletins: [], matieresASoutenir: ['Mathématiques'] }));
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, FAUX, { mode: 0o755 });
-  const port = await portLibre();
-  base = `http://127.0.0.1:${port}/`;
-  serveur = spawn(process.execPath, ['server.js'], {
-    cwd: RACINE, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', ELEVES_DIR: eleves, CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier, CARTABLE_PREPARATION: '0' },
-  });
-  await jusqua(async () => (await fetch(`${base}api/eleves`)).ok, 'serveur démarré');
-  chrome = spawn(CHROMIUM, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--disable-extensions', '--mute-audio',
-    `--user-data-dir=${path.join(dossier, 'profil-chrome')}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
-  const portDebug = Number((await jusqua(() => fs.readFile(path.join(dossier, 'profil-chrome', 'DevToolsActivePort'), 'utf8'), 'Chromium démarré', 45_000)).split('\n')[0]);
-  cdp = await ouvrirPage(portDebug);
+  environnement = await ouvrirEnvironnement({ dossier, env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier } });
+  ({ base, hote, cdp } = environnement);
 });
 
-after(async () => {
-  cdp?.fermer();
-  for (const p of [chrome, serveur]) {
-    if (p && p.exitCode === null) {
-      const fini = new Promise((r) => p.once('exit', r));
-      p.kill('SIGTERM');
-      await Promise.race([fini, attendre(3000)]);
-      if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
-    }
-  }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
-});
+after(async () => { await environnement?.fermer(); });
 
 const cliquer = (selecteur, texte) => cdp.evaluer(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(selecteur)})].find((x) => x.textContent.trim() === ${JSON.stringify(texte)}); if (!b) return false; b.click(); return true; })()`);
 const gesteSur = (i, texte) => cdp.evaluer(`(() => { const b = [...document.querySelectorAll('.point-matiere')[${i}].querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(texte)}); b.click(); return true; })()`);
@@ -166,14 +106,14 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   await gesteSur(2, '✖️ Rien vu');
   assert.ok(await cliquer('.point-actions button', 'C’est bon'));
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'Point enregistré');
-  const enregistre = await (await fetch(`${base}api/eleves/${slug}/point`)).json();
+  const enregistre = await (await fetch(`${hote}api/eleves/${slug}/point`)).json();
   assert.deepEqual(enregistre.cetteSemaine.matieres.map((m) => [m.categorie, m.notion]),
     [['Mathématiques', 'Les fractions'], ['Langue moderne', null], ['Français', null]]);
   assert.equal(enregistre.cetteSemaine.matieres[2].creneaux.length, 4, 'les créneaux d’origine sont enregistrés avec le Point');
   assert.deepEqual(enregistre.cetteSemaine.absences, [{ jour: 'vendredi', periodes: [1, 2] }]);
 
   // Les questions se préparent en arrière-plan ; l'Élève ne clique rien pour cela.
-  await jusqua(async () => (await (await fetch(`${base}api/eleves/${slug}/point`)).json()).questionsRestantes === 4, 'questions préparées', 20_000);
+  await jusqua(async () => (await (await fetch(`${hote}api/eleves/${slug}/point`)).json()).questionsRestantes === 4, 'questions préparées', 20_000);
   await cdp.envoyer('Page.navigate', { url: `${base}?serie=${Date.now()}#/` });
   await jusqua(() => cdp.evaluer(`!!document.querySelector('a.encart-point')`), 'encart du Point');
   assert.match(await cdp.evaluer(`document.querySelector('a.encart-point').textContent`), /Il te reste 4 questions cette semaine\./);
@@ -204,7 +144,7 @@ test('Point de la semaine : photo du journal, confirmation matière par matière
   assert.ok(await cliquer('.revisions a', 'Plus tard'));
   await jusqua(() => cdp.evaluer(`location.hash === '#/' && !!document.querySelector('a.encart-point')`), 'accueil');
   assert.match(await cdp.evaluer(`document.querySelector('a.encart-point').textContent`), /Il te reste 3 questions cette semaine\./);
-  assert.equal((await (await fetch(`${base}api/eleves/${slug}/point`)).json()).questionsRestantes, 3);
+  assert.equal((await (await fetch(`${hote}api/eleves/${slug}/point`)).json()).questionsRestantes, 3);
 });
 
 // Doute sur la matière (#269) : une ligne à part par créneau incertain ; l'Élève tranche (Catégorie en jeu, autre
@@ -238,7 +178,7 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   assert.match(await cdp.evaluer(`document.querySelector('.erreur[role=alert]').textContent`), /Mardi 1-2/);
   assert.equal(await cdp.evaluer(`document.querySelectorAll('.point-doute .erreur').length`), 3, 'chaque doute ouvert le redit sur place');
   assert.equal(await cdp.evaluer(`document.activeElement.closest('.point-doute')?.id`), 'point-doute-0', 'le focus va au premier doute ouvert');
-  assert.equal((await (await fetch(`${base}api/eleves/${doute}/point`)).json()).aProposer, true);
+  assert.equal((await (await fetch(`${hote}api/eleves/${doute}/point`)).json()).aProposer, true);
 
   // Catégorie déjà présente : le créneau rejoint sa ligne, qui garde sa notion.
   assert.ok(await gesteDoute(0, 'Sciences'));
@@ -267,7 +207,7 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   await cdp.evaluer(`(() => { const i = document.querySelectorAll('.point-matiere')[1].querySelector('input'); i.value = 'Madame Doubtfire'; i.dispatchEvent(new Event('change')); return true; })()`);
   assert.ok(await cliquer('.point-actions button', 'C’est bon'));
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.point-recap')`), 'Point enregistré');
-  const enregistre = await (await fetch(`${base}api/eleves/${doute}/point`)).json();
+  const enregistre = await (await fetch(`${hote}api/eleves/${doute}/point`)).json();
   assert.deepEqual(enregistre.cetteSemaine.matieres.map((m) => [m.categorie, m.notion, m.creneaux]), [
     ['Sciences', 'Les circuits', [{ jour: 'lundi', periodes: [3, 4] }]],
     ['Cours philosophiques', 'Madame Doubtfire', [{ jour: 'mardi', periodes: [1, 2] }]],
@@ -281,11 +221,11 @@ test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers l
   const eleves = path.join(dossier, 'eleves');
   const lac = (await createStore(eleves).creerEleve({ pseudo: 'Cdp-Lacune', age: 12, niveau: 'Secondaire 1' })).slug;
   // Point confirmé par l'API, questions préparées par le faux prof, 4 réponses fausses : lacune.
-  await fetch(`${base}api/eleves/${lac}/point`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ matieres: [{ categorie: 'Français', notion: 'Les structures de textes', etat: 'vu' }] }) });
-  const prete = await jusqua(async () => { const e = await (await fetch(`${base}api/eleves/${lac}/point`)).json(); return e.cetteSemaine?.matieres.every((m) => m.preparation === 'prete') && e; }, 'questions préparées', 20_000);
+  await fetch(`${hote}api/eleves/${lac}/point`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ matieres: [{ categorie: 'Français', notion: 'Les structures de textes', etat: 'vu' }] }) });
+  const prete = await jusqua(async () => { const e = await (await fetch(`${hote}api/eleves/${lac}/point`)).json(); return e.cetteSemaine?.matieres.every((m) => m.preparation === 'prete') && e; }, 'questions préparées', 20_000);
   const lecon = { id: prete.cetteSemaine.matieres[0].lecon };
-  for (const q of (await (await fetch(`${base}api/eleves/${lac}/lecons/${lecon.id}`)).json()).questions) {
-    await fetch(`${base}api/eleves/${lac}/revisions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lecon: lecon.id, page: q.page, id: q.id, choisie: 1 }) });
+  for (const q of (await (await fetch(`${hote}api/eleves/${lac}/lecons/${lecon.id}`)).json()).questions) {
+    await fetch(`${hote}api/eleves/${lac}/revisions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lecon: lecon.id, page: q.page, id: q.id, choisie: 1 }) });
   }
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await cdp.envoyer('Page.navigate', { url: base });
@@ -306,9 +246,9 @@ test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers l
 test('Leçon ouverte par le Point : carte « Commencer » sans mot de Maîtrise ; Leçon avec page : « Continuer »', { skip: raison, timeout: 60_000 }, async () => {
   const eleves = path.join(dossier, 'eleves');
   const eleve = (await createStore(eleves).creerEleve({ pseudo: 'Cdp-Depart', age: 12, niveau: 'Secondaire 1' })).slug;
-  const json = (url, method, corps) => fetch(`${base}api/eleves/${eleve}/${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+  const json = (url, method, corps) => fetch(`${hote}api/eleves/${eleve}/${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
   await json('point', 'PUT', { matieres: [{ categorie: 'Mathématiques', notion: 'Les fractions', etat: 'vu' }, { categorie: 'Français', notion: 'Le COD', etat: 'vu' }] });
-  const prete = await jusqua(async () => { const e = await (await fetch(`${base}api/eleves/${eleve}/point`)).json(); return e.cetteSemaine?.matieres.every((m) => m.preparation === 'prete') && e; }, 'questions préparées', 20_000);
+  const prete = await jusqua(async () => { const e = await (await fetch(`${hote}api/eleves/${eleve}/point`)).json(); return e.cetteSemaine?.matieres.every((m) => m.preparation === 'prete') && e; }, 'questions préparées', 20_000);
   // Le COD a une page : un tour du prof (faux) en écrit une.
   await json(`lecons/${prete.cetteSemaine.matieres.find((m) => m.categorie === 'Français').lecon}/messages`, 'POST', { texte: 'Montre-moi' });
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });

@@ -1,57 +1,17 @@
 // Bulletin de la Vue parent (#244) : dépôt d'une photo, relevé par un faux claude, relecture corrigée puis enregistrement,
-// dans un vrai Chromium sans interface piloté par CDP (WebSocket natif de Node). Ignoré avec un message si Chromium est
-// absent. Serveur sur un port libre, Élèves dans un dossier temporaire ; tout est arrêté et supprimé en fin de test.
+// dans un vrai Chrome/Chromium sans interface piloté par CDP via test/aide-navigateur.js. Ignoré avec un message si le
+// navigateur est absent (échec en CI).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../lib/store.js';
+import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-navigateur.js';
 
-const RACINE = path.join(import.meta.dirname, '..');
-const dansLePath = (nom) => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, nom)).find((f) => { try { accessSync(f, constants.X_OK); return statSync(f).isFile(); } catch { return false; } });
-const CHROMIUM = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome'].map(dansLePath).find(Boolean);
-const raison = CHROMIUM ? false : 'Chromium absent : test du bulletin en navigateur ignoré';
-if (raison) console.log(`# ${raison}`);
+const raison = raisonNavigateur();
 
-let dossier, serveur, chrome, base, cdp, slug;
-const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
-const portLibre = () => new Promise((resolve, reject) => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  s.on('error', reject);
-});
-async function jusqua(fn, message, delai = 10_000) {
-  const fin = Date.now() + delai;
-  for (;;) {
-    try { const v = await fn(); if (v) return v; } catch { /* pas encore */ }
-    if (Date.now() > fin) throw new Error(`Délai dépassé : ${message}`);
-    await attendre(50);
-  }
-}
-
-async function ouvrirPage(portDebug) {
-  const cibles = await (await fetch(`http://127.0.0.1:${portDebug}/json/list`)).json();
-  const ws = new WebSocket(cibles.find((c) => c.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error('CDP injoignable')); });
-  let id = 0;
-  const attentes = new Map();
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id && attentes.has(m.id)) { const { resolve, reject } = attentes.get(m.id); attentes.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); }
-  };
-  const envoyer = (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; attentes.set(i, { resolve, reject }); ws.send(JSON.stringify({ id: i, method, params })); });
-  const evaluer = async (expression) => {
-    const { result, exceptionDetails } = await envoyer('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
-  await envoyer('Runtime.enable');
-  await envoyer('Page.enable');
-  return { envoyer, evaluer, fermer: () => ws.close() };
-}
+let dossier, environnement, base, hote, cdp, slug;
 
 // Faux claude : écrit un relevé de S1 en appréciations (FHGES « Non acquis », Sciences « Non évalué »).
 const FAUX = `#!/bin/sh
@@ -71,31 +31,11 @@ before(async () => {
   slug = (await createStore(eleves).creerEleve({ pseudo: 'Cdp-Bulletin', age: 12, niveau: 'Secondaire 1' })).slug;
   const faux = path.join(dossier, 'faux-claude.sh');
   await fs.writeFile(faux, FAUX, { mode: 0o755 });
-  const port = await portLibre();
-  base = `http://127.0.0.1:${port}/`;
-  serveur = spawn(process.execPath, ['server.js'], {
-    cwd: RACINE, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', ELEVES_DIR: eleves, CLAUDE_BIN: faux, CARTABLE_PREPARATION: '0' },
-  });
-  await jusqua(async () => (await fetch(`${base}api/eleves`)).ok, 'serveur démarré');
-  chrome = spawn(CHROMIUM, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--disable-extensions', '--mute-audio',
-    `--user-data-dir=${path.join(dossier, 'profil-chrome')}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
-  const portDebug = Number((await jusqua(() => fs.readFile(path.join(dossier, 'profil-chrome', 'DevToolsActivePort'), 'utf8'), 'Chromium démarré', 45_000)).split('\n')[0]);
-  cdp = await ouvrirPage(portDebug);
+  environnement = await ouvrirEnvironnement({ dossier, env: { CLAUDE_BIN: faux } });
+  ({ base, hote, cdp } = environnement);
 });
 
-after(async () => {
-  cdp?.fermer();
-  for (const p of [chrome, serveur]) {
-    if (p && p.exitCode === null) {
-      const fini = new Promise((r) => p.once('exit', r));
-      p.kill('SIGTERM');
-      await Promise.race([fini, attendre(3000)]);
-      if (p.exitCode === null) { p.kill('SIGKILL'); await fini; }
-    }
-  }
-  if (dossier) await fs.rm(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // Chromium écrit encore son profil juste après sa fin
-});
+after(async () => { await environnement?.fermer(); });
 
 test('Vue parent : déposer un bulletin, relire et corriger le relevé, l’enregistrer', { skip: raison, timeout: 40_000 }, async () => {
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 1024, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -120,7 +60,7 @@ test('Vue parent : déposer un bulletin, relire et corriger le relevé, l’enre
   assert.match(await cdp.evaluer(`document.querySelector('.bulletins-precedents').textContent`), /Absent au contrôle\./);
   const soutenues = await cdp.evaluer(`[...document.querySelectorAll('.matieres-soutenir input:checked')].map((i) => i.parentElement.textContent.trim())`);
   assert.deepEqual(soutenues, ['FHGES']);
-  const enregistre = await (await fetch(`${base}api/eleves/${slug}/parent/bulletins`)).json();
+  const enregistre = await (await fetch(`${hote}api/eleves/${slug}/parent/bulletins`)).json();
   assert.deepEqual(enregistre.matieresASoutenir, ['FHGES']);
   assert.equal(enregistre.bulletins.length, 1);
 });
@@ -133,7 +73,7 @@ test('Vue parent : Prérequis acquis décochés par défaut, cochés puis toujou
   assert.equal(await cdp.evaluer(`document.querySelector('.prerequis-acquis input').checked`), false);
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
   await cdp.evaluer(`document.querySelector('.prerequis-acquis input').click(); true`);
-  await jusqua(async () => (await (await fetch(`${base}api/eleves/${slug}`)).json()).prerequisAcquis === true, 'Prérequis acquis enregistrés');
+  await jusqua(async () => (await (await fetch(`${hote}api/eleves/${slug}`)).json()).prerequisAcquis === true, 'Prérequis acquis enregistrés');
   await cdp.envoyer('Page.navigate', { url: `${base}?parent=${Date.now()}#/parent` });
   await jusqua(() => cdp.evaluer(`document.querySelector('.prerequis-acquis input')?.checked === true`), 'toujours cochés après rechargement');
 });

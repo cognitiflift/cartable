@@ -68,7 +68,8 @@ echo "4/5 Publication sur le NAS..."
 # Le pull est fait ici d'abord : scripts/publier.sh peut lui-même changer avec ce pull, et bash lit
 # un script au fil de l'eau. Réglages passés explicitement : ils valent aussi pour l'ancienne version.
 nas_dep 'git pull --ff-only'
-nas_dep "VERIFS_CMD=\"docker exec -e ELEVES_DIR=/tmp/verifs-eleves cartable sh -c 'npm run check && npm test'\" RESTART_CMD='true' bash scripts/publier.sh" || {
+# Vérifications capturées par scripts/verifs-capturees.sh : seul le bilan des tests s'affiche (détail en cas d'échec).
+nas_dep "VERIFS_CMD='bash scripts/verifs-capturees.sh' RESTART_CMD='true' bash scripts/publier.sh" || {
   echo "ÉCHEC : les vérifications ou le pull ont échoué. Le conteneur n'a pas été redémarré." >&2; exit 1; }
 if [[ -n "$RECONSTRUIRE" ]]; then
   echo "   Reconstruction de l'image (plusieurs minutes)..."
@@ -90,4 +91,6 @@ if [[ "$ETAT" != healthy || "$CODE" != 200 ]]; then
   nas_dep 'docker logs --tail 20 cartable' >&2 || true
   exit 1
 fi
-echo "Publié : $(nas_dep 'git log --oneline -1')"
+NB=$(git -C "$REPO_PC" rev-list --count "$ACTUEL..$SORTIE")
+[[ -n "$RECONSTRUIRE" ]] && IMAGE=oui || IMAGE=non
+echo "NAS : ${ACTUEL:0:7} → ${SORTIE:0:7} ($NB commits) · image reconstruite : $IMAGE · conteneur : $ETAT · accueil : $CODE"

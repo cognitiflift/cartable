@@ -375,7 +375,7 @@ Une palette froide et neutre où chaque teinte saturée porte un seul sens.
 
 **La règle de la seule couleur du nouveau.** Ce qui est nouveau porte le jaune `nouveau`, et rien d'autre ne le porte en pastille.
 
-**La règle de la palette d'illustration.** Les jetons `il-*` ne servent qu'à peindre le dessin d'une carte (calques de l'agent, scène générique) : jamais pour du texte, un bouton, un fond d'écran ni un élément d'interface. Exception écrite : les ornements de Saison posés sur la carte (poussière, gravure, liseré, astre ; `cl-poussiere`, `cl-grave`, `cl-lisere`, `cl-astre`) font partie du dessin de la carte ; le test de style (`DECORS_IL`) tient la liste de ceux qui emploient `il-*`. Le cadre, le titre, la pastille et les stations restent en jetons d'interface : une marque de Saison dans la pastille qui emploierait `il-*` repasse en jeton d'interface (aujourd'hui, les losanges de Saison gagnée sont en `nouveau`).
+**La règle de la palette d'illustration.** Les jetons `il-*` ne servent qu'à peindre le dessin d'une carte (calques de l'agent, scène générique) : jamais pour du texte, un bouton, un fond d'écran ni un élément d'interface. Exception écrite : les ornements de Saison posés sur la carte qui emploient `il-*` (poussière, gravure, astre ; `cl-poussiere`, `cl-grave`, `cl-astre`) font partie du dessin de la carte ; le test de style (`DECORS_IL`) en tient la liste. Le liseré de la Saison 4 (`cl-lisere`) n'en fait pas partie : il est en `nouveau`, jeton d'interface, comme le cadre. Le cadre, le titre, la pastille et les stations restent en jetons d'interface : une marque de Saison dans la pastille qui emploierait `il-*` repasse en jeton d'interface (aujourd'hui, les losanges de Saison gagnée sont en `nouveau`).
 
 ## Typography
 

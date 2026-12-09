@@ -26,7 +26,7 @@ import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
 import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine, reponsesDeRevision } from './lib/rythme.js';
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal, jourDe } from './lib/jour.js';
-import { pagePrevue, preparationUtilisable, bilanPreparations } from './lib/preparation.js';
+import { pagePrevue, preparationUtilisable, bilanPreparations, historiqueRevision } from './lib/preparation.js';
 import { fusionnerSaisons } from './lib/saisons.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
@@ -412,7 +412,9 @@ function preparerPageSuivante(slug, id) {
     const { active, suspendue } = await etatPreparations(slug, profil);
     if (!active || suspendue) return;
     const lecon = await store.lireLecon(slug, id);
-    const prevision = pagePrevue(lecon, await store.quizDeLaPage(slug, id, lecon.pages.at(-1)));
+    // Historique de révision de l'Élève, lu seulement quand la prévision en dépend (révision, ou Leçon qu'il Révise).
+    const historique = lecon.mode === 'revision' || lecon.reviserEnCours ? historiqueRevision(await store.leconsLues(slug)) : [];
+    const prevision = pagePrevue(lecon, await store.quizDeLaPage(slug, id, lecon.pages.at(-1)), historique);
     if (!prevision || enCours.has(cle) || preparations.has(cle)) return;
     const fin = (async () => {
       const cwd = await store.preparerDossierPreparation(slug, id);

@@ -128,6 +128,19 @@ test('Rebond qui correspond : la page préparée pendant le quiz s\'affiche sans
   assert.deepEqual((await lignes(cle)).slice(avant.length).filter((l) => l.includes(' lecon ')), []);
 });
 
+test('Leçon libre : rien n\'est préparé quand le quiz affiché couvre tous les Objectifs non atteints', async () => {
+  const slug = await nouvelEleve();
+  const { cle, url } = await leconCommencee(slug);
+  await preparationFinie(cle);
+  // Le quiz de 0002 atteint l'Objectif 2 ; celui de 0003 (préparée) couvre l'Objectif 1, le seul qui reste.
+  await appel(`${url}/scores`, 'POST', { score: 90, page: '0002-page.html', objectifs: [2] });
+  assert.deepEqual((await appel(`${url}/retours`, 'POST', { score: 90 })).data.rebondsProposes, ['suivante']);
+  const suite = await appel(`${url}/rebonds`, 'POST', { action: 'suivante' });
+  assert.deepEqual(suite.data.pages.at(-1), '0003-page.html');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await lignes(cle)).filter((l) => l.startsWith('debut preparation')).length, 1);
+});
+
 test('Rebond qui ne correspond pas au résultat du quiz : tour normal, la page préparée est écartée', async () => {
   const slug = await nouvelEleve();
   const { id, cle, url } = await leconCommencee(slug);

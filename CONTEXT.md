@@ -22,7 +22,7 @@ Modèle de langage avec lequel l'agent travaille, réglé appel par appel par le
 _Avoid_: IA (trop vague : désigne aussi bien l'agent)
 
 **Réglages**:
-Modèle et effort de chacun des appels du prof (un par Type de tâche), choisis par le parent pour tous les Élèves dans l'écran Réglages, ouvert depuis « Qui es-tu ? » sans mot de passe. Seuls les appels changés sont gardés (`reglages.json`, à côté des Espaces personnels) ; les autres suivent les réglages conseillés de `lib/modele.js`. Un changement vaut dès l'appel suivant.
+Modèle et effort de chacun des appels du prof (un par Type de tâche), choisis par le parent pour tous les Élèves dans l'écran Réglages, ouvert depuis « Qui es-tu ? » sans mot de passe. Seuls les appels changés sont gardés (`reglages.json`, à côté des Espaces personnels) ; les autres suivent les réglages conseillés de `lib/modele.js`. Un changement vaut dès l'appel suivant. Chaque appel affiche sa durée médiane et son Coût moyen sur ses 20 derniers tours, tous Élèves confondus (« pas encore de tour » sans tour).
 _Avoid_: préférences, configuration (la Vue parent a aussi un bloc « Réglages et coûts », propre à un Élève)
 
 **Niveau de scolarité**:
@@ -175,7 +175,7 @@ Ce qui, dans la figure d'une Page de leçon, porte une information du contenu (p
 _Avoid_: illustration (suggère le décor), image tout court (désigne aussi l'image propre à une question du quiz, hors figure)
 
 **Coût d'un tour**:
-Ce que consomme un appel à l'agent (tokens et coût indicatif), avec le type de tâche qui l'a demandé ; cumulé par Leçon et par Élève. Indicateur relatif : avec l'abonnement Pro, il se mesure en quota partagé, pas en argent dépensé.
+Ce que consomme un appel à l'agent (tokens et coût indicatif), avec le type de tâche qui l'a demandé et sa durée (un tour sans durée ne compte pas dans la durée médiane des Réglages) ; cumulé par Leçon et par Élève. Indicateur relatif : avec l'abonnement Pro, il se mesure en quota partagé, pas en argent dépensé.
 _Avoid_: prix, facture
 
 **Rebond**:

@@ -28,7 +28,7 @@ mkdir -p lessons
 N=$(( $(ls lessons | grep -c '\\.html$') + 1 ))
 echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["Nommer les parties d’un volcan"]}' > lesson.json
 echo "<p>Page $N</p>" > lessons/000$N-page.html
-echo '{"result":"Page '$N'","session_id":"s-'$N'","is_error":false}'
+echo '{"result":"Page '$N'","session_id":"s-'$N'","is_error":false,"duration_ms":48000,"total_cost_usd":0.21}'
 `, { mode: 0o755 });
   serveur = await lancerServeur({ env: { CLAUDE_BIN: faux, TEACH_SKILL_DIR: dossier, ELEVES_DIR: eleves, CARTABLE_PREPARATION: '0' } });
   base = `http://localhost:${serveur.port}`;
@@ -112,4 +112,31 @@ test('Une entrée invalide écrite à la main dans le fichier est ignorée', asy
   assert.equal(page.change, false);
   assert.deepEqual(data.taches.find((t) => t.cle === 'rebond').effectif, { modele: 'sonnet', effort: 'high' });
   await appel('/api/reglages', 'DELETE');
+});
+
+test('Mesures (#329) : sans tour → null ; un tour du faux claude → durée médiane et Coût moyen de la tâche', async () => {
+  const cree = await appel('/api/eleves', 'POST', { pseudo: 'Mesu-1', age: 10, niveau: 'Primaire 5' });
+  assert.equal(cree.status, 201);
+  const avant = (await appel('/api/reglages')).data.taches;
+  assert.equal(avant.find((t) => t.cle === 'point').mesures, null);
+  const lecon = await appel('/api/eleves/mesu-1/lecons', 'POST', { sujet: 'Les volcans' });
+  assert.equal(lecon.status, 201);
+  await attendreQue(async () => (await appel('/api/reglages')).data.taches.find((t) => t.cle === 'premiereSeance').mesures);
+  const { mesures } = (await appel('/api/reglages')).data.taches.find((t) => t.cle === 'premiereSeance');
+  assert.ok(mesures.tours >= 1);
+  assert.equal(mesures.dureeMedianeS, 48);
+  assert.equal(mesures.coutMoyenUsd, 0.21);
+});
+
+test('Mesures (#329) : seuls les 20 derniers tours comptent, tous Élèves confondus, un tour sans durée hors de la médiane', async () => {
+  const tour = (jour, coutUsd, dureeMs) => ({ tache: 'bulletin', coutUsd, entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0, dureeMs, modeles: [], date: `2026-01-${String(jour).padStart(2, '0')}T10:00:00.000Z` });
+  assert.equal((await appel('/api/eleves', 'POST', { pseudo: 'Mesu-2', age: 10, niveau: 'Primaire 5' })).status, 201);
+  // 21 tours répartis entre deux Élèves : le plus ancien (jour 1, 100 $, 999 s) est écarté.
+  const lot = [tour(1, 100, 999_000), ...Array.from({ length: 20 }, (_, i) => tour(i + 2, 0.1, i === 0 ? 0 : i % 2 ? 10_000 : 30_000))];
+  await fs.writeFile(path.join(eleves, 'mesu-1', 'couts-bulletins.json'), JSON.stringify(lot.filter((_, i) => i % 2)));
+  await fs.writeFile(path.join(eleves, 'mesu-2', 'couts-bulletins.json'), JSON.stringify(lot.filter((_, i) => !(i % 2))));
+  const { mesures } = (await appel('/api/reglages')).data.taches.find((t) => t.cle === 'bulletin');
+  assert.equal(mesures.tours, 20);
+  assert.equal(mesures.coutMoyenUsd, 0.1);
+  assert.equal(mesures.dureeMedianeS, 10); // 19 durées (le tour sans durée écarté) : 10 de 10 s, 9 de 30 s
 });

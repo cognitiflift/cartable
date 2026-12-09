@@ -57,3 +57,15 @@ test('Réglages : bouton sur « Qui es-tu ? », deux groupes, « (conseillé) »
   await jusqua(async () => (await reglagesDuServeur()).every((t) => !t.change), 'réglages conseillés rétablis');
   await jusqua(() => cdp.evaluer(`document.getElementById('reglage-page-modele').value === 'opus' && !document.querySelector('.reglage-change')`), 'écran revenu au conseil');
 });
+
+test('Réglages (#329) : « pas encore de tour » à vide, puis durée habituelle et Coût moyen une fois des tours enregistrés', { skip: raison, timeout: 60_000 }, async () => {
+  const texte = (cle) => cdp.evaluer(`document.getElementById('reglage-${cle}-modele').closest('.reglage').querySelector('.reglage-mesures').textContent`);
+  await cdp.evaluer(`location.hash = '#/reglages'; location.reload(); true`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.reglage-mesures')`), 'mesures affichées');
+  assert.equal(await texte('page'), 'pas encore de tour');
+  const tour = { tache: 'propositions', coutUsd: 0.21, entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0, dureeMs: 48_000, modeles: [], date: '2026-03-01T10:00:00.000Z' };
+  await fs.writeFile(path.join(dossier, 'eleves', 'regl-nav', 'couts-propositions.json'), JSON.stringify([tour]));
+  await cdp.evaluer(`location.reload(); true`);
+  await jusqua(async () => (await texte('propositions')) === '48 s d\'habitude · 0,21 $ en moyenne', 'mesure des Propositions');
+  assert.equal(await texte('page'), 'pas encore de tour');
+});

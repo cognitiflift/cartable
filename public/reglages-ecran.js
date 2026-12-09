@@ -3,7 +3,7 @@
 // /api/reglages/<tâche>). « Revenir aux réglages conseillés » vide les Réglages (DELETE /api/reglages).
 // `outils` : { h, api, montrer } de public/app.js (pas d'import circulaire).
 
-import { TEXTES_REGLAGES, GROUPES_REGLAGES, LIBELLES_EFFORT, libelleOption } from './reglages-texte.js';
+import { TEXTES_REGLAGES, GROUPES_REGLAGES, LIBELLES_EFFORT, libelleOption, libelleMesures } from './reglages-texte.js';
 
 export async function ecranReglages(outils) {
   dessiner(await outils.api('reglages'), outils);
@@ -36,6 +36,7 @@ function dessiner(etat, outils, annonce = '') {
       h('strong', {}, tache.libelle),
       tache.change && h('span', { className: 'reglage-change' }, TEXTES_REGLAGES.change)),
     h('p', { className: 'doux reglage-role' }, tache.role),
+    h('p', { className: 'doux reglage-mesures' }, libelleMesures(tache.mesures)),
     h('div', { className: 'reglage-listes' },
       liste(tache, 'modele', etat.modeles.map((m) => ({ valeur: m.id, libelle: m.libelle }))),
       liste(tache, 'effort', etat.efforts.map((e) => ({ valeur: e, libelle: LIBELLES_EFFORT[e] ?? e })))));

@@ -10,7 +10,7 @@ import { lancerAgent, definirLecteurReglages, consignesLecon, consignesPropositi
 import { creerEtapesDuTour } from './lib/etapes-tour.js';
 import { MODELES, EFFORTS, etatDesReglages } from './lib/modele.js';
 import { messageDemarrage } from './lib/demarrage.js';
-import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
+import { texteRetourQuiz, texteRetourPretest } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
 import { compterJustes } from './public/kit/v1/quiz-logique.js';
 import { avecAdressesDImages, adresseDImageServie } from './public/kit/v1/figure-logique.js';
@@ -19,17 +19,15 @@ import { rapatrierImages, imagesASignaler } from './lib/images.js';
 import { maintenantDe } from './lib/horloge.js';
 import { serieDuPoint } from './lib/serie-point.js';
 import { revisionsDuJour, revisionDeLaLecon, controlesProches } from './lib/revisions.js';
-import { joursDeRevisionTerminee, etoileDuJour } from './lib/revision-du-jour.js';
 import { vueParent } from './lib/parent.js';
 import { tendanceMatieres } from './lib/tendance.js';
 import { choisirVersionBadge, calquesBadgesActifs } from './lib/cartes-badge.js';
 import { indicateurs, periodeDesIndicateurs, joursDesEvenements } from './lib/indicateurs.js';
 import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
-import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine, reponsesDeRevision } from './lib/rythme.js';
+import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine } from './lib/rythme.js';
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
-import { jourValide, minuitDu, jourLocal, jourDe } from './lib/jour.js';
+import { jourValide, minuitDu, jourLocal } from './lib/jour.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations, historiqueRevision } from './lib/preparation.js';
-import { fusionnerSaisons } from './lib/saisons.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
 import { STATUT_DEMANDEE } from './lib/regeneration.js';
@@ -37,10 +35,10 @@ import { consigneMission, missionRevision, missionEpreuve } from './lib/mission-
 import { consignesCarte, promptCarte, consignesBadge, promptBadge } from './lib/carte-agent.js';
 import { REFAIRE_UN_QUIZ } from './public/libelle-continuer.js';
 import { intituleCourt, lireCalques, lireCarte, STYLES as STYLES_CARTE } from './lib/carte-svg.js';
-import { FAMILLES, SURPRISES, calculerBadges, fusionnerBadges, vueMesBadges, marquerVu, paliersObtenus, niveauxFranchis } from './lib/badges.js';
+import { FAMILLES, SURPRISES, vueMesBadges, marquerVu, paliersObtenus } from './lib/badges.js';
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
-import { totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, validerAjustementEtoiles } from './lib/recompenses.js';
+import { totauxRecompenses, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
@@ -49,6 +47,7 @@ import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, co
 import { alertesVeille, matieresRetention } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
+import { creerAttribution } from './lib/attribution.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +58,7 @@ const ELEVES = process.env.ELEVES_DIR || path.join(ROOT, 'eleves');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const store = createStore(ELEVES);
+const attribution = creerAttribution({ store, composerCartes: (slug) => composerCartes(slug) });
 definirLecteurReglages(() => store.lireReglages()); // Réglages du parent, relus à chaque appel (ADR 0007)
 const SUJET_MAX = 80; // sujet libre, après trim
 
@@ -1114,17 +1114,15 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
   // Lecture puis écriture de l'état : la Leçon est occupée le temps du Retour, comme pendant un tour du prof.
   return occuper(slug, id, async () => {
     const { mode, defiEnCours, reviserEnCours, terminee, scores, scoresCommentes, cadrage, bilan } = await store.lireLecon(slug, id);
-    const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // annoncé dans ce Retour seulement (#243)
-    const { nouveauxBadges, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
     // `nouvellesCartesLigne` (#197) : de quoi proposer la carte de ligne gagnée, face cachée, sur l'écran du Retour.
-    const badgesRetour = { ...(nouveauxBadges.length && { nouveauxBadges }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }), ...(objectifAtteint && { objectifDuJour: true }) };
+    const badgesRetour = await attribution.apresQuiz(slug, maintenant);
     if (pretest === true) {
       // Pré-test refait en cours de Leçon (après un vrai score) : toujours hors score, mais sans « Commencer », et le
       // Défi en cours continue.
       const debut = horsPretest(scores).length === 0;
       await store.enregistrerTour(slug, id, {
         question: '🔮 Pré-test terminé',
-        reponse: texteRetourPretest(ecartPretest({ deja: cadrage?.deja, ...compterJustes(resultats) }), nouveauxBadges, { objectifDuJour: objectifAtteint }),
+        reponse: texteRetourPretest(ecartPretest({ deja: cadrage?.deja, ...compterJustes(resultats) }), badgesRetour.nouveauxBadges ?? [], { objectifDuJour: badgesRetour.objectifDuJour === true }),
         details: { retourQuiz: { score: arrondi, ...(debut && { action: 'commencer' }), pretest: true, ...badgesRetour } },
         etatLecon: { ...(debut && { defiEnCours: false }), scoresCommentes: scores.length },
       });
@@ -1168,45 +1166,8 @@ async function avecIntitulesDeRepli(slug, vue) {
   return { ...vue, cartesLigne };
 }
 
-// Badges (#95) : recalculés depuis tout l'historique de l'Élève à `maintenant`, puis fusionnés avec son fichier de Badges
-// (lib/badges.js), sans jamais en retirer. Renvoie { nouveaux, fichier, calcul, totaux, lecons, evenements } ;
-// `nouveaux` : Paliers gagnés par ce recalcul, [{ id, palier, jour }] (aucun au premier calcul, qui attribue d'office
-// l'historique) ; `nouvellesLignes` : Leçons dont la carte de ligne vient d'être enregistrée (#197) ; `totaux` : total d'Étoiles et de Fusées de l'Élève (#96) ; `lecons`, `evenements` : l'historique lu.
-async function recalculerBadges(slug, maintenant) {
-  const [lecons, evenements, cartesAvant, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), store.lireCartes(slug), objectifDe(slug)]);
-  const calcul = calculerBadges({ lecons, evenements, maintenant, cartes: cartesAvant, objectif }); // cartes : pour 🚉 Terminus (#220)
-  const { fichier, nouveaux } = await store.modifierBadges(slug, (avant) => {
-    const fusion = fusionnerBadges(avant, calcul, maintenant);
-    return [fusion.fichier, fusion];
-  });
-  // Cartes de ligne (#183) : au même endroit, une Leçon devenue Acquise enregistre sa carte « à composer ».
-  let nouvellesLignes = [];
-  let nouvellesSaisons = [];
-  const cartes = await store.modifierCartes(slug, (avant) => {
-    const fusion = fusionnerCartes(avant, { lecons, badges: fichier, maintenant });
-    nouvellesLignes = fusion.nouvelles;
-    // Saisons de carte (#306) : au même endroit, une Leçon qui tient dans le temps fait grandir sa carte.
-    const saisons = fusionnerSaisons(fusion.fichier, { lecons, maintenant });
-    nouvellesSaisons = saisons.nouvelles;
-    return [saisons.fichier, saisons.fichier];
-  });
-  if (prochaineAComposer(cartes)) composerCartes(slug); // en arrière-plan : la réponse n'attend pas la composition
-  return { nouveaux, nouvellesLignes, nouvellesSaisons, fichier, calcul, cartes, totaux: totauxRecompenses({ lecons, evenements, maintenant }), lecons, evenements, objectif };
-}
-
 // Règle de l'Objectif du jour du Profil (#243) : en activité, ou en minutes de temps actif.
 const objectifDe = async (slug) => regleObjectif(await store.lireEleve(slug));
-
-// Fin d'une Page de leçon (Retour de quiz) ou d'une Révision du jour (#243) : si l'Objectif du jour est atteint et que
-// son Étoile n'est pas encore notée aujourd'hui, note l'événement `objectif-atteint` (l'Étoile, une par jour) et renvoie
-// true pour l'annoncer. Appelée avant le recalcul des Badges, pour que l'Étoile compte dans ⭐ Collection d'Étoiles.
-async function noterObjectifDuJour(slug, maintenant) {
-  const [lecons, evenements, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), objectifDe(slug)]);
-  if (!etoileObjectifARecevoir(evenements, maintenant)) return false;
-  if (!objectifDuJour(activiteParJour(lecons, { evenements, objectif }), maintenant, objectif).atteint) return false;
-  await noterEvenement(slug, { type: 'objectif-atteint', date: new Date(maintenant).toISOString() });
-  return true;
-}
 
 // Temps actif envoyé par l'écran (#243) : les instants (ms) des gestes de l'Élève sur une Page de leçon, un quiz ou une
 // Révision du jour. Seuls ceux des dernières 24 heures, pas dans le futur, comptent ; le temps est partagé par jour local
@@ -1220,37 +1181,6 @@ async function enregistrerTempsActif(slug, instants, maintenant) {
   const date = new Date(maintenant).toISOString();
   for (const [jour, secondes] of Object.entries(parJour)) await noterEvenement(slug, { type: 'temps-actif', date, jour, secondes });
   return { parJour };
-}
-
-// Niveaux 5 et 10 (#220) : une Leçon libre qui franchit l'un d'eux note un événement `niveau-atteint` (Leçon, niveau),
-// une seule fois par Leçon et par niveau, pour les badges surprise 🏔️ Haut niveau et 🌋 Sommet. Les Objectifs ne sont
-// pas datés : sans cet événement, rien ne dirait quand le niveau a été atteint. Appelé après chaque score.
-async function noterNiveauxFranchis(slug, lecon, niveauAvant, maintenant) {
-  if (lecon.mode !== 'libre') return;
-  const franchis = niveauxFranchis(niveauAvant, lecon.niveauLecon, await store.lireEvenements(slug), lecon.id);
-  for (const niveau of franchis) await noterEvenement(slug, { type: 'niveau-atteint', date: new Date(maintenant).toISOString(), lecon: lecon.id, niveau });
-}
-
-// Livraison des cartes (#183) : le premier calcul écarte les Leçons déjà Acquises, il doit donc précéder l'événement qui
-// peut en faire une (le score d'un quiz) : sans cela, la Leçon qui devient Acquise au tout premier quiz serait écartée
-// avec les anciennes. Appelée avant d'enregistrer un score ; sans effet une fois la livraison fixée. Les Badges ne sont
-// ni écrits ni annoncés ici : leurs Paliers déjà justifiés servent seulement à les rendre visibles d'emblée.
-async function fixerLivraison(slug, maintenant) {
-  if ((await store.lireCartes(slug))?.livraison) return;
-  const [lecons, evenements, avantBadges, objectif] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug), store.lireBadges(slug), objectifDe(slug)]);
-  const { fichier: badges } = fusionnerBadges(avantBadges, calculerBadges({ lecons, evenements, maintenant, objectif }), maintenant);
-  await store.modifierCartes(slug, (avant) => [avant?.livraison ? avant : fusionnerCartes(avant, { lecons, badges, maintenant }).fichier, null]);
-}
-
-// Après chaque quiz et chaque fin de Révision du jour : les nouveaux Paliers, nommés pour leur annonce (lib/retour.js),
-// `nouveauxBadges` [{ id, nom, palier, jour }], et les Leçons dont la carte de ligne vient d'être gagnée (#197).
-async function annoncerBadges(slug, maintenant) {
-  const { nouveaux, nouvellesLignes, nouvellesSaisons, calcul } = await recalculerBadges(slug, maintenant);
-  return {
-    nouveauxBadges: nouveaux.map(({ id, palier, jour }) => ({ id, nom: calcul.find((b) => b.id === id).nom, palier, jour })),
-    nouvellesCartesLigne: nouvellesLignes,
-    nouvellesSaisons,
-  };
 }
 
 // Choix d'un Rebond : une action fermée, parmi les Rebonds proposés par la Leçon lue, dont le serveur tire la
@@ -1287,49 +1217,6 @@ async function nouvelleDepuisProposition(slug, titre, brut, maintenant) {
   const lecon = await store.creerLecon(slug, { sujet: proposition.titre, mode: 'libre', cadrage });
   const prompt = `${promptCadrage(proposition.titre, cadrage)}\n${consignePremierTour('libre', cadrage)}`;
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: proposition.titre, premier: true, maintenant });
-}
-
-// Récompenses d'une réponse en révision, Révision du jour ou Révision de Leçon : une Étoile toutes les 5 bonnes réponses
-// (événement `cinq-bonnes`), et l'Étoile de l'Objectif du jour s'il vient d'être atteint (une par jour, comme à la fin
-// d'une page ou d'une série). Renvoie null sans nouveauté : { etoileBonnes?, objectifDuJour?, paliers?, annonce?,
-// nouvellesCartesLigne?, nouvellesSaisons? }.
-async function recompensesDeReponseDeRevision(slug, maintenant, juste) {
-  let etoileBonnes = false;
-  if (juste === true) {
-    const [lecons, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug)]);
-    const total = totalCinqBonnesARecevoir(lecons, evenements);
-    if (total !== null) {
-      await noterEvenement(slug, { type: 'cinq-bonnes', date: new Date(maintenant).toISOString(), total });
-      etoileBonnes = true;
-    }
-  }
-  const objectifDuJour = await noterObjectifDuJour(slug, maintenant);
-  if (!etoileBonnes && !objectifDuJour) return null;
-  const { nouveauxBadges, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
-  const paliers = nouveauxBadges.map(({ id, palier, jour }) => ({ id, palier, jour }));
-  const annonce = phraseBadges(nouveauxBadges);
-  return { ...(etoileBonnes && { etoileBonnes }), ...(objectifDuJour && { objectifDuJour }), ...(paliers.length && { paliers }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }) };
-}
-
-// Révision du jour menée jusqu'au bout (#94) : enregistre l'événement daté et renvoie les récompenses nouvelles
-// (`etoile` : la première de la journée rapporte une Étoile ; `paliers` : Paliers de Badge nouveaux) et le nombre
-// d'Étoiles de Révision du jour de l'Élève. Le serveur ne sait pas quelle série a été servie : il faut au moins une
-// réponse de Révision du jour dans la journée. Jamais de tour du prof.
-async function terminerRevisionDuJour(slug, maintenant, nbQuestions) {
-  const [lecons, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.lireEvenements(slug)]);
-  const aujourdhui = jourLocal(maintenant);
-  const repondueAujourdhui = lecons.some((l) => reponsesDeRevision(l).some((r) => jourDe(r.date) === aujourdhui));
-  if (!repondueAujourdhui) throw new HttpError(400, "Aucune Révision du jour répondue aujourd'hui");
-  const etoile = etoileDuJour(evenements, maintenant);
-  // `nbQuestions` : nombre de Questions de la série servie, que seul l'écran connaît (badge surprise « Série pleine », #221).
-  const evenement = { type: 'revision-terminee', date: new Date(maintenant).toISOString(), ...(Number.isInteger(nbQuestions) && nbQuestions > 0 && { questions: nbQuestions }) };
-  await store.enregistrerEvenement(slug, evenement);
-  const objectifAtteint = await noterObjectifDuJour(slug, maintenant); // son Étoile s'ajoute à celle de la Révision (#243)
-  const { nouveauxBadges: nouveaux, nouvellesCartesLigne, nouvellesSaisons } = await annoncerBadges(slug, maintenant);
-  const paliers = nouveaux.map(({ id, palier, jour }) => ({ id, palier, jour }));
-  // Annonce des nouveaux Paliers sur l'écran de fin (#98), par la même phrase préparée que le Retour de quiz.
-  const annonce = phraseBadges(nouveaux);
-  return { recompenses: { etoile, paliers, ...(objectifAtteint && { objectifDuJour: true }), ...(annonce && { annonce }), ...(nouvellesCartesLigne.length && { nouvellesCartesLigne }), ...(nouvellesSaisons.length && { nouvellesSaisons }) }, etoilesRevisionDuJour: joursDeRevisionTerminee(lecons, [...evenements, evenement], maintenant).length };
 }
 
 // Réglages du parent (#327, ADR 0007) : GET l'état de chaque tâche et les listes permises, PUT /:tache le réglage
@@ -1390,7 +1277,7 @@ async function api(req, res, segments) {
       await noterEvenement(slug, { type: 'revision', date: new Date(maintenant).toISOString(), lecon: corps.lecon, juste: reponse.juste });
       varierQuestions(slug, corps.lecon);
       await noterSuggestions(slug, maintenant).catch((e) => console.error(`Suggestions de ${slug} : ${e.message}`));
-      const recompenses = await recompensesDeReponseDeRevision(slug, maintenant, reponse.juste);
+      const recompenses = await attribution.apresReponseDeRevision(slug, reponse.juste, maintenant);
       return json(res, 200, { ...reponse, ...(recompenses && { recompenses }) });
     }
   } else if (r2 === 'signalements' && !id) {
@@ -1426,7 +1313,7 @@ async function api(req, res, segments) {
     }
   } else if (r2 === 'revisions' && id === 'terminee' && !r3) {
     // Révision du jour menée jusqu'au bout (#94) : l'écran le signale après la dernière réponse d'une série.
-    if (m === 'POST') return json(res, 200, await terminerRevisionDuJour(slug, maintenant, (await lireCorps(req)).questions));
+    if (m === 'POST') return json(res, 200, await attribution.revisionTerminee(slug, (await lireCorps(req)).questions, maintenant));
   } else if (r2 === 'parent' && id === 'signalements' && !r3) {
     // Le parent signale lui-même une Question (#148) : même liste fermée de raisons, auteur parent, jamais de tour du prof.
     if (m === 'POST') {
@@ -1665,7 +1552,7 @@ async function api(req, res, segments) {
     // le calendrier des Jours travaillés (#99), sans aucun score. Ouverture de l'écran (?ouverture=1) : la réponse
     // montre encore « Nouveau » et le mot d'accueil, effacés pour la suite.
     if (m === 'GET') {
-      const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await recalculerBadges(slug, maintenant);
+      const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await attribution.etat(slug, maintenant);
       if (new URL(req.url, 'http://x').searchParams.get('ouverture') === '1') await store.modifierBadges(slug, (f) => [marquerVu(f, maintenant), null]);
       const jours = calendrier({ lecons, evenements, paliers: paliersObtenus(fichier, calcul), maintenant, objectif });
       return json(res, 200, { ...vueMesBadges(fichier, calcul), ...await avecIntitulesDeRepli(slug, vueCartes(cartes)), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });
@@ -1774,10 +1661,7 @@ async function api(req, res, segments) {
       return json(res, 200, await occuper(slug, id, () => store.restaurerLecon(slug, id)));
     } else if (r3 === 'scores' && m === 'POST') {
       const corps = await lireCorps(req);
-      await fixerLivraison(slug, maintenant); // avant le score : une Acquisition de ce quiz donne sa carte
-      const niveauAvant = (await store.lireLecon(slug, id, { maintenant })).niveauLecon;
-      const lecon = await store.enregistrerScore(slug, id, corps, { maintenant });
-      await noterNiveauxFranchis(slug, lecon, niveauAvant, maintenant);
+      const lecon = await attribution.enregistrerScore(slug, id, corps, maintenant);
       varierQuestions(slug, id);
       return json(res, 201, lecon);
     } else if (r3 === 'retours' && m === 'POST') {

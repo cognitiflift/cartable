@@ -966,3 +966,19 @@ a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix
 .programme-parent .programme-theme h5 { margin:0; }
 .programme-parent .programme-attendu-texte .actions-parent button { min-height:2.75rem; }
 .programme-parent .programme-attendu { padding:.5rem .6rem; gap:.4rem .6rem; }
+
+/* Réglages (#327) : Modèle et effort de chaque appel du prof, communs à tous les Élèves. */
+.bouton-reglages { margin-top:1.4rem; min-height:2.75rem; }
+.reglages-groupe { max-width:46rem; margin:1rem 0; padding:1rem; background:var(--carte); border:1px solid var(--bord); border-radius:14px; }
+.reglages-groupe h3 { margin:0 0 .4rem; font-family:var(--police-titre); font-weight:800; }
+.reglages-liste { list-style:none; margin:0; padding:0; }
+.reglage { padding:.8rem 0; border-top:1px dashed var(--bord); }
+.reglage:first-child { border-top:0; }
+.reglage-tete { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .6rem; }
+.reglage-change { color:var(--accent); font-size:.92rem; font-weight:700; }
+.reglage-role { margin:.15rem 0 .5rem; }
+.reglage-listes { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
+.reglage-champ { display:flex; flex-direction:column; gap:.2rem; flex:1 1 10rem; font-weight:600; }
+.reglage-champ select { min-height:2.75rem; width:100%; }
+.reglages-reinitialiser { min-height:2.75rem; }
+.reglages-statut { min-height:1.5em; }

@@ -33,6 +33,8 @@ import { ecranPoint, encartPoint, encartsLacune, TITRE_SERIE_POINT, TEXTE_RETOUR
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
+import { ecranReglages } from '/reglages-ecran.js';
+import { TEXTES_REGLAGES } from '/reglages-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
 import { nomDuJour } from '/jours.js';
@@ -118,6 +120,7 @@ async function ecranChoix() {
     h('div', { className: 'grille' },
       eleves.map((e) => h('button', { className: 'carte', onclick: () => { localStorage.setItem('pseudo', e.slug); location.hash = '#/'; route(); } }, e.pseudo, h('small', {}, e.niveau))),
       h('button', { className: 'carte secondaire', onclick: () => (location.hash = '#/nouvel-eleve') }, '➕ Nouvel élève')),
+    h('button', { type: 'button', className: 'secondaire bouton-reglages', onclick: () => (location.hash = '#/reglages') }, TEXTES_REGLAGES.bouton), // Réglages du parent (#327)
   );
 }
 
@@ -2700,6 +2703,7 @@ async function afficherEcran() {
   config ??= await api('config');
   const [, page, id, sousPage] = location.hash.split('/');
   if (page === 'nouvel-eleve') return await ecranNouvelEleve();
+  if (page === 'reglages') { barreNav(null); return await ecranReglages({ h, api, montrer }); } // communs à tous les Élèves, sans Profil
   // 404 : Profil introuvable, on choisit l'Élève. Toute autre erreur (500, réseau) remonte au message d'erreur du
   // routeur, qui garde le pseudo choisi pour que « Réessayer » reprenne au même endroit.
   const { profil } = await chargerProfil((slug) => api(`eleves/${slug}`), pseudoCourant());

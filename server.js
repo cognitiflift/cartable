@@ -8,6 +8,7 @@ import { additionnerCouts } from './lib/cout.js';
 import { consigneDifficulte } from './lib/difficulte.js';
 import { lancerAgent, definirLecteurReglages, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneCorrectionQuiz, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { EFFORTS, etatDesReglages } from './lib/modele.js';
+import { mesuresParTache } from './lib/cout.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -1336,7 +1337,9 @@ async function apiReglages(req, res, m, tache) {
   if (m === 'PUT' && tache) await store.ecrireReglage(tache, await lireCorps(req));
   else if (m === 'DELETE' && !tache) await store.reinitialiserReglages();
   else if (m !== 'GET' || tache) throw new HttpError(405, 'Non supporté');
-  return json(res, 200, { taches: etatDesReglages(await store.lireReglages()), modeles: MODELES, efforts: EFFORTS });
+  const mesures = mesuresParTache(await store.lireToursDuProf());
+  const taches = etatDesReglages(await store.lireReglages()).map((t) => ({ ...t, mesures: mesures[t.cle] }));
+  return json(res, 200, { taches, modeles: MODELES, efforts: EFFORTS });
 }
 
 async function api(req, res, segments) {

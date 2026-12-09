@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coutDuTour, cumulerCouts, additionnerCouts } from '../lib/cout.js';
+import { coutDuTour, cumulerCouts, additionnerCouts, mesuresParTache } from '../lib/cout.js';
 import { TACHES, validerTache } from '../lib/tache.js';
 
 test('Types de tâche : un ensemble fermé (première Séance, page, Rebond, Propositions, Variantes, carte), tout autre refusé', () => {
@@ -76,4 +76,28 @@ test('Cumul : un tour d\'un type inconnu ou mal formé compte dans le total sans
   assert.equal(total.tours, 1);
   assert.equal(total.entree, 0);
   assert.deepEqual(Object.keys(parTache), ['premiereSeance', 'page', 'rebond', 'propositions', 'variantes', 'carte', 'carteBadge', 'bulletin', 'emploiDuTemps', 'point', 'questionsPoint']);
+});
+
+const t = (jour, dureeMs, coutUsd, tache = 'page') => ({ tache, coutUsd, dureeMs, date: `2026-02-${String(jour).padStart(2, '0')}T08:00:00.000Z` });
+
+test('Mesures par tâche : médiane (impaire, paire) et Coût moyen ; une tâche sans tour vaut null', () => {
+  const impair = mesuresParTache([t(1, 10_000, 0.1), t(2, 50_000, 0.2), t(3, 30_000, 0.3)]);
+  assert.deepEqual(impair.page, { tours: 3, dureeMedianeS: 30, coutMoyenUsd: 0.2 });
+  assert.equal(impair.rebond, null);
+  assert.equal(mesuresParTache([t(1, 10_000, 0.1), t(2, 20_000, 0.1)]).page.dureeMedianeS, 15);
+  assert.deepEqual(Object.keys(mesuresParTache([])), TACHES);
+});
+
+test('Mesures par tâche : un tour sans durée compte dans le Coût moyen, pas dans la médiane ; sans aucune durée, médiane null', () => {
+  const m = mesuresParTache([t(1, 0, 0.3), t(2, 40_000, 0.1), t(3, undefined, 0.2)]).page;
+  assert.equal(m.dureeMedianeS, 40);
+  assert.equal(m.coutMoyenUsd, 0.2);
+  assert.equal(mesuresParTache([t(1, 0, 0.4)]).page.dureeMedianeS, null);
+});
+
+test('Mesures par tâche : les 20 plus récents seulement (par date), les tours mal formés ignorés', () => {
+  const tours = Array.from({ length: 21 }, (_, i) => t(21 - i, 1000, i === 20 ? 100 : 0.1)); // le plus ancien (jour 1) coûte 100
+  const m = mesuresParTache([...tours, null, 'x'], { derniers: 20 }).page;
+  assert.equal(m.tours, 20);
+  assert.equal(m.coutMoyenUsd, 0.1);
 });

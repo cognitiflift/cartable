@@ -23,3 +23,13 @@ export const LIBELLES_EFFORT = { low: 'faible', medium: 'moyen', high: 'élevé'
 
 // « Opus (conseillé) » pour l'option conseillée, « Opus » sinon.
 export const libelleOption = (libelle, conseille) => (conseille ? `${libelle} (conseillé)` : libelle);
+
+const virgule = (n, decimales) => n.toFixed(decimales).replace('.', ',');
+
+// Ce que le parent lit sur la ligne d'un appel (#329) : « 48 s d'habitude · 0,21 $ en moyenne ». Sans durée connue,
+// seulement le coût ; sans tour, « pas encore de tour ».
+export function libelleMesures(mesures) {
+  if (!mesures) return 'pas encore de tour';
+  const cout = `${virgule(mesures.coutMoyenUsd, 2)} $ en moyenne`;
+  return mesures.dureeMedianeS == null ? cout : `${Math.round(mesures.dureeMedianeS)} s d'habitude · ${cout}`;
+}

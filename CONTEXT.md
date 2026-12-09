@@ -12,13 +12,13 @@ _Avoid_: utilisateur, compte (sauf pour parler de la création d'un Élève)
 Nom choisi par l'Élève pour se reconnaître au démarrage.
 
 **Profil**:
-Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut), **Modèle** et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent. Le parent y choisit aussi comment se mesure l'**Objectif du jour** : en activité (par défaut, et pour tout Profil existant) ou en minutes de **Temps actif** (10, 15, 20 ou 30 ; 15 par défaut dans ce mode).
+Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut) et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent. Le parent y choisit aussi comment se mesure l'**Objectif du jour** : en activité (par défaut, et pour tout Profil existant) ou en minutes de **Temps actif** (10, 15, 20 ou 30 ; 15 par défaut dans ce mode).
 
 **Lecture à voix haute**:
 Réglage du Profil, coupé par défaut : un bouton « 🔊 » lit le texte d'une Page de leçon et chaque question (du quiz ou des Révisions du jour) avec une voix de l'appareil, française si elle existe ; le même bouton arrête la lecture. Aucun texte ne sort de l'appareil.
 
 **Modèle**:
-Modèle de langage avec lequel l'agent écrit les Pages de leçon d'un Élève, choisi dans une liste fermée ; Sonnet par défaut pour un nouveau Profil (un Profil existant garde le sien). Les Propositions utilisent toujours Haiku, et un **Modèle de secours** le remplace quand il est surchargé ou indisponible (pas quand le quota est épuisé). Un changement vaut dès l'appel suivant, y compris dans une Leçon commencée.
+Modèle de langage avec lequel l'agent travaille, réglé appel par appel par le parent dans les Réglages, pour tous les Élèves (plus dans le Profil : un `modele` resté dans un ancien fichier est sans effet). Sans réglage, la table des réglages conseillés de `lib/modele.js` s'applique : Opus avec l'effort low, sauf les Propositions en Haiku low. Un **Modèle de secours** (`SECOURS`, dérivé du Modèle principal) le remplace quand il est surchargé ou indisponible (pas quand le quota est épuisé).
 _Avoid_: IA (trop vague : désigne aussi bien l'agent)
 
 **Niveau de scolarité**:

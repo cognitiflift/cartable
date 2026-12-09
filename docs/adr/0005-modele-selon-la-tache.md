@@ -1,5 +1,7 @@
 # Le Modèle et l'effort dépendent du type de tâche, avec un Modèle de secours à chaque appel
 
+> Remplacé en partie par l'[ADR 0007](0007-modele-et-effort-regles-par-le-parent.md) : le Modèle n'est plus dans le Profil, la table devient celle des réglages conseillés (Opus low sauf les Propositions).
+
 Jusqu'ici un seul Modèle, celui du Profil (Haiku par défaut), servait à tout. Les tâches sont pourtant très différentes : Haiku écrit des quiz trop faciles (100 % partout, un 100 % ne veut plus rien dire), tandis qu'un Modèle plus cher serait gaspillé pour une liste de Propositions. Avec l'abonnement Pro (ADR 0001), chaque appel consomme le quota partagé avec le parent : le Modèle doit être choisi là où la qualité compte, et l'appli ne doit pas bloquer l'Élève au milieu d'une Leçon quand le Modèle choisi n'est pas disponible.
 
 Une table fermée, tenue par l'appli, associe donc à chaque type de tâche un Modèle et un niveau d'effort (`--effort` de `claude -p`) :

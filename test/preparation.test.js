@@ -57,6 +57,12 @@ test('Leçon libre : rien à préparer quand le quiz affiché couvre tous les Ob
   assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { ...quiz, objectifs: [1] }).action, 'suivante');
   assert.equal(pagePrevue(lecon({ objectifs }), { ...quiz, objectifs: [2] }).action, 'suivante');
   assert.equal(pagePrevue(lecon({ objectifs }), { questions: [] }).action, 'suivante');
+  // Objectifs propres aux questions (sans `objectifs` global) : on compte l'union des deux.
+  const q = (...nums) => nums.map((n, i) => ({ id: `q${i}`, objectifs: [n] }));
+  assert.equal(pagePrevue(lecon({ objectifs }), { questions: q(1) }), null);
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { questions: q(1, 2) }), null);
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { objectifs: [1], questions: q(2) }), null);
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { questions: q(1) }).action, 'suivante');
   // Sans Objectifs : pas de mission à élargir.
   assert.equal(pagePrevue(lecon({ objectifs: [] }), quiz).action, 'suivante');
   // Leçon scolaire : sa règle reste « au bout de sa mission », jugée au Retour du quiz.

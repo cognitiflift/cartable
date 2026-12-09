@@ -58,3 +58,7 @@ Le tour `carte` (carte de ligne) passe à **Opus, effort medium**, secours Sonne
 
 - Le choix du Modèle dans le Profil ne règle plus que les Pages de leçon ; les Propositions et les Variantes l'ignorent.
 - La table se révise au vu du coût d'un tour mesuré, pas à l'intuition.
+
+## Mise à jour : effort `low` partout
+
+Tous les types de tâche passent à l'effort **`low`** (ils étaient en `medium`, sauf Propositions et Variantes déjà en `low`). Les Modèles et les secours ne changent pas. Les efforts `medium` cités plus haut sont historiques ; la table de `lib/modele.js` fait foi.

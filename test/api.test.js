@@ -1394,7 +1394,7 @@ test('Propositions : régénérées après chaque tour de séance, d\'après le 
   assert.match(consignes, /Primaire 6/);
 });
 
-test('Modèle selon la tâche : les Pages de leçon passent le Modèle de l\'Élève (effort medium) ; les Propositions passent toujours Haiku (effort low) ; un Modèle de secours à chaque appel', async () => {
+test('Modèle selon la tâche : les Pages de leçon passent le Modèle de l\'Élève (effort low) ; les Propositions passent toujours Haiku (effort low) ; un Modèle de secours à chaque appel', async () => {
   const { data: config } = await appel('/api/config');
   assert.equal(config.modeleDefaut, 'sonnet');
   assert.deepEqual(config.modeles.map((m) => m.id), ['haiku', 'sonnet', 'opus']);
@@ -1413,7 +1413,7 @@ test('Modèle selon la tâche : les Pages de leçon passent le Modèle de l\'Él
   const lecon = (await appel('/api/eleves/mod-test/lecons', 'POST', { sujet: 'les comètes' })).data;
   const args = () => fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
   assert.match(await args(), /--model\nopus\n/);
-  assert.match(await args(), /--effort\nmedium\n/);
+  assert.match(await args(), /--effort\nlow\n/);
   assert.match(await args(), /--fallback-model\nsonnet\n/);
 
   // Changer de Modèle vaut dès l'appel suivant (une session neuve depuis la première page).
@@ -3871,7 +3871,7 @@ test('Carte de ligne : composée en arrière-plan par Opus, dessin filtré gard�
   assert.equal(carte.versions, undefined);
   const args = await fs.readFile(path.join(dossier, 'args-carte'), 'utf8');
   assert.match(args, /--model\nopus\n/);
-  assert.match(args, /--effort\nmedium\n/);
+  assert.match(args, /--effort\nlow\n/);
   assert.match(args, /--fallback-model\nsonnet\n/);
   assert.ok(args.includes(`--add-dir\n${path.join(eleves, slug, 'lecons', lecon.id)}\n`), 'dossier de la Leçon en lecture');
   assert.match(args, /--disallowedTools\nBash,PowerShell,Write,Edit/);

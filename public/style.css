@@ -384,6 +384,33 @@ button.supprimer-lecon:hover { background:none; color:var(--rouge); }
 .attente-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1.2rem; margin-top:.3rem; }
 .attente-actions button { min-height:2.75rem; padding-inline:1.2rem; border-radius:12px; }
 .carte-attente.echec h2 { color:var(--rouge); }
+
+/* Le prof au travail en pixel art, un hibou en toque (public/prof-pixel.js) : pendant qu'il prépare une Leçon. Jetons d'interface seulement.
+   L'aile écrit, les traits apparaissent sur la feuille, il cligne des yeux ; sous prefers-reduced-motion, l'image est fixe
+   (aile posée, feuille écrite). */
+.prof-pixel { display:block; width:min(9rem, 50%); height:auto; margin:0 auto; image-rendering:pixelated; }
+.prof-pixel.petit { display:inline-block; width:2.6rem; margin:0; vertical-align:middle; }
+.prof-pixel .pp-T { fill:var(--accent); }
+.prof-pixel .pp-E { fill:var(--nuit); }
+.prof-pixel .pp-N, .prof-pixel .pp-Y { fill:var(--nouveau); }
+.prof-pixel .pp-O { fill:var(--palier-bronze); }
+.prof-pixel .pp-W, .prof-pixel .pp-L { fill:var(--sur-nuit); }
+.prof-pixel .pp-P { fill:var(--sur-nuit-doux); }
+.prof-pixel .pp-K { fill:var(--nuit); }
+.prof-pixel .pp-C { fill:var(--orange); }
+.prof-pixel .pp-D { fill:var(--station-vide); }
+.prof-pixel .pp-bras-1 { animation:pp-pose 0.6s steps(1) infinite; }
+.prof-pixel .pp-bras-2 { opacity:0; animation:pp-pose-2 0.6s steps(1) infinite; }
+.prof-pixel .pp-yeux { animation:pp-cligne 4s steps(1) infinite; }
+.prof-pixel .pp-trait { animation:pp-ecrit 3.6s steps(1) infinite; }
+.prof-pixel .pp-trait-2 { animation-name:pp-ecrit-2; }
+.prof-pixel .pp-trait-3 { animation-name:pp-ecrit-3; }
+@keyframes pp-pose { 0% { opacity:1; } 50% { opacity:0; } }
+@keyframes pp-pose-2 { 0% { opacity:0; } 50% { opacity:1; } }
+@keyframes pp-cligne { 0% { opacity:1; } 94% { opacity:0; } 97% { opacity:1; } }
+@keyframes pp-ecrit { 0% { opacity:0; } 15% { opacity:1; } 92% { opacity:0; } }
+@keyframes pp-ecrit-2 { 0% { opacity:0; } 40% { opacity:1; } 92% { opacity:0; } }
+@keyframes pp-ecrit-3 { 0% { opacity:0; } 65% { opacity:1; } 92% { opacity:0; } }
 .revisions { max-width:46rem; margin:1rem 0; }
 .revision-origine { margin:0; } .revision-origine a { display:inline-flex; align-items:center; min-height:2.75rem; }
 .vue-parent { max-width:46rem; margin:1rem 0; }

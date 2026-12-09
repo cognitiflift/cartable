@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission, consigneQuestionsFragiles, EXEMPLE_COMPOSANT } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission, consigneQuestionsFragiles, EXEMPLE_COMPOSANT, EXEMPLES_RAPPEL_ACTIF, consigneCorrectionQuiz } from '../lib/agent.js';
+import { questionsIgnorees } from '../public/kit/v1/quiz-logique.js';
+import { extraireFigure, textesDeTrous } from '../public/kit/v1/figure-logique.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -543,4 +545,57 @@ test('consigne Nombres (#260) : Mathématiques ou Sciences, ou une Question avec
   const sans = (enonce) => consigneNombres({ categorie: 'Histoire', questions: [{ contenu: { enonce } }] });
   for (const e of ['De 3-6 ans', 'À 10:30', 'Le 12/11, que fête-t-on ?', 'Le 12/11/1918', 'Entre 1914-1918']) assert.deepEqual(sans(e), [], e);
   for (const e of ['12 : 4 = ?', '7 - 2 ?', '2+2', 'Simplifie 3/15']) assert.equal(sans(e).length, 1, e);
+});
+
+// Relecture et formats exacts (spec #323, #324).
+test('consignes : la consigne de relecture clôt les Visuels, partie « Composant sur mesure » comprise', () => {
+  const lignes = consignesLecon(profil).split('\n');
+  const i = lignes.findIndex((l) => l.startsWith('Avant de finir, relis'));
+  assert.ok(i > lignes.findIndex((l) => l.startsWith('Visuels')), 'relecture avant les Visuels');
+  const relecture = lignes.slice(i, i + 5).join('\n');
+  for (const puce of ['- Schémas :', '- Quiz :', '- Question à deviner :', '- Composant sur mesure :']) assert.ok(relecture.includes(puce), puce);
+  assert.match(relecture, /un angle droit fait vraiment 90°/);
+  assert.match(relecture, /le composant n'utilise que les couleurs du Kit/);
+});
+
+test('consignes : plus de « banque de mots », chaque format de rappel actif a son mini-exemple JSON exact', () => {
+  const consignes = consignesLecon(profil);
+  assert.doesNotMatch(consignes.replaceAll('Banque de Questions', ''), /banque/i); // le terme du domaine reste, la « banque de mots » non
+  assert.equal(FORMATS_RAPPEL_ACTIF.length, Object.keys(EXEMPLES_RAPPEL_ACTIF).length);
+  for (const [type, exemple] of Object.entries(EXEMPLES_RAPPEL_ACTIF)) {
+    assert.ok(consignes.includes(JSON.stringify(exemple)), type);
+    assert.ok(FORMATS_RAPPEL_ACTIF.some((f) => f.includes(JSON.stringify(exemple))), type);
+  }
+  assert.ok(consignes.includes('{"type":"trous","texte":"La [photosynthèse] produit de l\'[oxygène].","intrus":["azote"]}'));
+});
+
+test('consignes : chaque mini-exemple passe le validateur du Kit sans question ignorée', () => {
+  const page = '<figure class="kit-figure" id="schema-volcan"><svg viewBox="0 0 100 50"><text class="kit-place-cratere" x="5" y="5">cratère</text><text class="kit-place-cheminee" x="5" y="25">cheminée</text></svg><figcaption>Schéma</figcaption></figure>';
+  const textesDeFigure = (id) => textesDeTrous(extraireFigure(page, id));
+  for (const [type, exemple] of Object.entries(EXEMPLES_RAPPEL_ACTIF)) {
+    // Un quiz par exemple (certains types sont uniques) : une question comptée « qcm » pour qu'il y ait un score.
+    const qcm = (id) => ({ id, type: 'qcm', enonce: 'Question ?', reponses: ['a', 'b'], bonne: 0, explication: 'Parce que.' });
+    const q = { id: 'q1', enonce: 'Énoncé ?', explication: 'Parce que.', ...exemple };
+    assert.deepEqual(questionsIgnorees({ objectifs: [1], questions: [qcm('q0'), qcm('q2'), q] }, { textesDeFigure }), [], type);
+  }
+});
+
+test('Quiz à corriger avant l\'Élève (#328) : la relance cite les questions ignorées par le Kit et les erreurs de forme, sans doublon pour un quiz illisible', () => {
+  const ignorees = [
+    { page: '0002-page.html', id: 't1', raison: 'question « trous » mal formée (voir son format dans LISEZMOI.md)' },
+    { page: '0003-page.html', raison: 'quiz illisible (JSON mal formé) : il ne s’affiche pas' },
+  ];
+  const malFormes = [{ page: '0002-page.html', id: 'q2', raison: 'bonne-hors-reponses' }, { page: '0003-page.html', raison: 'illisible' }];
+  const message = consigneCorrectionQuiz(ignorees, malFormes);
+  assert.match(message, /^Quiz à corriger dans les pages que tu viens d'écrire, avant que l'élève les voie :/);
+  assert.ok(message.includes('- 0002-page.html, t1 : question « trous » mal formée (voir son format dans LISEZMOI.md)'), message);
+  assert.ok(message.includes('- 0002-page.html, q2 : « bonne » ne désigne aucune des réponses'), message);
+  assert.equal(message.match(/0003-page\.html/g).length, 1, message);
+  assert.match(message, /quiz illisible/);
+  // Les formats exacts de la consigne servent de modèle ; le reste de la page ne bouge pas, et l'élève ne lit pas la réponse.
+  assert.match(message, /Exemple exact/);
+  assert.match(message, /rien d'autre/);
+  assert.match(message, /l'élève ne lit pas ta réponse/);
+  // Rien à corriger : pas de message.
+  assert.equal(consigneCorrectionQuiz([], []), '');
 });

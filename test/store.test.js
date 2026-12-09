@@ -123,23 +123,14 @@ test('Nombre de Propositions : un Élève existant sans ce champ en a 4', async 
   assert.equal((await store.lireEleve('zoe')).nombrePropositions, 4);
 });
 
-test('Modèle : Sonnet par défaut pour un nouveau Profil, réglable à la création comme à la modification, sans toucher au reste du Profil', async () => {
-  assert.equal((await store.lireEleve('zoe')).modele, 'sonnet');
-  assert.equal((await store.creerEleve({ pseudo: 'Léo', age: 9, niveau: 'Primaire 4', modele: 'opus' })).modele, 'opus');
-  const profil = await store.modifierProfil('zoe', { modele: 'sonnet' });
-  assert.deepEqual([profil.modele, profil.age, profil.niveau, profil.nombrePropositions], ['sonnet', 10, 'Primaire 5', 4]);
-  assert.equal((await store.modifierProfil('zoe', { age: 11 })).modele, 'sonnet');
-  for (const invalide of ['fable', 'gpt', '', 42]) {
-    await assert.rejects(store.modifierProfil('zoe', { modele: invalide }), { status: 400, message: /Modèle/ });
-    await assert.rejects(store.creerEleve({ pseudo: 'Max', age: 9, niveau: 'Primaire 4', modele: invalide }), { status: 400 });
-  }
-});
-
-test('Modèle : un Élève existant sans ce champ garde Haiku, le Modèle par défaut d\'alors', async () => {
+test('Modèle : plus dans le Profil (ADR 0007) : créer et modifier sans Modèle fonctionne, un ancien Modèle du fichier reste tel quel', async () => {
+  assert.equal((await store.creerEleve({ pseudo: 'Léo', age: 9, niveau: 'Primaire 4' })).modele, undefined);
+  assert.equal((await store.lireEleve('zoe')).modele, undefined);
   const fichier = path.join(dossier, 'zoe', 'profil.json');
-  const { modele, ...ancien } = JSON.parse(await fs.readFile(fichier, 'utf8'));
-  await fs.writeFile(fichier, JSON.stringify(ancien));
-  assert.equal((await store.lireEleve('zoe')).modele, 'haiku');
+  await fs.writeFile(fichier, JSON.stringify({ ...JSON.parse(await fs.readFile(fichier, 'utf8')), modele: 'haiku' }));
+  const profil = await store.modifierProfil('zoe', { age: 11, modele: 'opus' });
+  assert.deepEqual([profil.modele, profil.age], ['haiku', 11]);
+  assert.equal(JSON.parse(await fs.readFile(fichier, 'utf8')).modele, 'haiku');
 });
 
 test('Objectif du jour (#243) : en activité par défaut, en minutes (10, 15, 20 ou 30) au choix, sans toucher au reste du Profil', async () => {
@@ -469,4 +460,32 @@ test('Emploi du temps (revue #265) : lu sans passer par une modification ; null 
   await store.modifierEmploiDuTemps('zoe', () => [{ grilles: [{ id: 'g1', date: 'd', grille: { periodes: [] } }] }, null]);
   assert.deepEqual(await store.lireEmploiDuTemps('zoe'), { grilles: [{ id: 'g1', date: 'd', grille: { periodes: [] } }] });
   await assert.rejects(store.lireEmploiDuTemps('personne'), { status: 404 });
+});
+
+test('Élèves : un fichier à côté des dossiers d\'Élèves ne casse pas la liste', async () => {
+  await fs.writeFile(path.join(dossier, 'reglages.json'), '{}');
+  assert.deepEqual((await store.listerEleves()).map((e) => e.pseudo), ['Zoé']);
+});
+
+test('Réglages : fichier absent → aucun réglage ; écriture, valeur égale au conseil retirée, réinitialisation', async () => {
+  const fichier = path.join(dossier, 'reglages.json');
+  assert.deepEqual(await store.lireReglages(), {});
+  await store.ecrireReglage('page', { modele: 'sonnet', effort: 'medium' });
+  await store.ecrireReglage('carte', { modele: 'haiku', effort: 'high' });
+  assert.deepEqual(JSON.parse(await fs.readFile(fichier, 'utf8')), { page: { modele: 'sonnet', effort: 'medium' }, carte: { modele: 'haiku', effort: 'high' } });
+  await store.ecrireReglage('page', { modele: 'opus', effort: 'low' }); // égal au conseil
+  assert.deepEqual(await store.lireReglages(), { carte: { modele: 'haiku', effort: 'high' } });
+  await store.reinitialiserReglages();
+  assert.deepEqual(JSON.parse(await fs.readFile(fichier, 'utf8')), {});
+});
+
+test('Réglages : valeur invalide refusée (400), fichier illisible ou entrée invalide ignorés', async () => {
+  for (const [tache, corps] of [['page', { modele: 'gpt', effort: 'low' }], ['page', { modele: 'opus', effort: 'max' }], ['inconnue', { modele: 'opus', effort: 'low' }], ['page', null]]) {
+    await assert.rejects(store.ecrireReglage(tache, corps), { status: 400 }, tache);
+  }
+  const fichier = path.join(dossier, 'reglages.json');
+  await fs.writeFile(fichier, '{ pas du json');
+  assert.deepEqual(await store.lireReglages(), {});
+  await fs.writeFile(fichier, JSON.stringify({ page: { modele: 'gpt', effort: 'low' }, rebond: { modele: 'sonnet', effort: 'low' } }));
+  assert.deepEqual(await store.lireReglages(), { rebond: { modele: 'sonnet', effort: 'low' } });
 });

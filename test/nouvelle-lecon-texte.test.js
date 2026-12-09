@@ -184,3 +184,11 @@ test('Cadrage : un sujet tapé avec « $ » est nommé tel quel', () => {
   assert.equal(questionCadrage({ question: 'Pourquoi ?', avecSujet: 'Pourquoi veux-tu apprendre « {sujet} » ?', sujet: 'les $& et les $1' }),
     'Pourquoi veux-tu apprendre « les $& et les $1 » ?');
 });
+
+test('Titre d\'attente (#330) : « Ton prof relit sa copie… » à l\'étape relit, le titre de l\'écran sinon', async () => {
+  const { titreAttente, TITRE_RELECTURE } = await import('../public/nouvelle-lecon-texte.js');
+  assert.equal(TITRE_RELECTURE, 'Ton prof relit sa copie…');
+  assert.equal(titreAttente('relit', 'Ton prof prépare ta leçon…'), 'Ton prof relit sa copie…');
+  assert.equal(titreAttente('ecrit', 'Ton prof prépare ta leçon…'), 'Ton prof prépare ta leçon…');
+  assert.equal(titreAttente(undefined, 'Ton prof prépare ta leçon…'), 'Ton prof prépare ta leçon…');
+});

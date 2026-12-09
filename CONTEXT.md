@@ -12,14 +12,18 @@ _Avoid_: utilisateur, compte (sauf pour parler de la création d'un Élève)
 Nom choisi par l'Élève pour se reconnaître au démarrage.
 
 **Profil**:
-Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut), **Modèle** et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent. Le parent y choisit aussi comment se mesure l'**Objectif du jour** : en activité (par défaut, et pour tout Profil existant) ou en minutes de **Temps actif** (10, 15, 20 ou 30 ; 15 par défaut dans ce mode).
+Âge (libre), **Niveau de scolarité**, nombre de Propositions (2 à 10, 4 par défaut) et **Lecture à voix haute** de l'Élève, définis à sa création et modifiables ensuite, utilisés pour adapter les Propositions de l'agent. Le parent y choisit aussi comment se mesure l'**Objectif du jour** : en activité (par défaut, et pour tout Profil existant) ou en minutes de **Temps actif** (10, 15, 20 ou 30 ; 15 par défaut dans ce mode).
 
 **Lecture à voix haute**:
 Réglage du Profil, coupé par défaut : un bouton « 🔊 » lit le texte d'une Page de leçon et chaque question (du quiz ou des Révisions du jour) avec une voix de l'appareil, française si elle existe ; le même bouton arrête la lecture. Aucun texte ne sort de l'appareil.
 
 **Modèle**:
-Modèle de langage avec lequel l'agent écrit les Pages de leçon d'un Élève, choisi dans une liste fermée ; Sonnet par défaut pour un nouveau Profil (un Profil existant garde le sien). Les Propositions utilisent toujours Haiku, et un **Modèle de secours** le remplace quand il est surchargé ou indisponible (pas quand le quota est épuisé). Un changement vaut dès l'appel suivant, y compris dans une Leçon commencée.
+Modèle de langage avec lequel l'agent travaille, réglé appel par appel par le parent dans les Réglages, pour tous les Élèves (plus dans le Profil : un `modele` resté dans un ancien fichier est sans effet). Sans réglage, la table des réglages conseillés de `lib/modele.js` s'applique : Opus avec l'effort low, sauf les Propositions en Haiku low. Un **Modèle de secours** (`SECOURS`, dérivé du Modèle principal) le remplace quand il est surchargé ou indisponible (pas quand le quota est épuisé).
 _Avoid_: IA (trop vague : désigne aussi bien l'agent)
+
+**Réglages**:
+Modèle et effort de chacun des appels du prof (un par Type de tâche), choisis par le parent pour tous les Élèves dans l'écran Réglages, ouvert depuis « Qui es-tu ? » sans mot de passe. Seuls les appels changés sont gardés (`reglages.json`, à côté des Espaces personnels) ; les autres suivent les réglages conseillés de `lib/modele.js`. Un changement vaut dès l'appel suivant. Chaque appel affiche sa durée médiane et son Coût moyen sur ses 20 derniers tours, tous Élèves confondus (« pas encore de tour » sans tour).
+_Avoid_: préférences, configuration (la Vue parent a aussi un bloc « Réglages et coûts », propre à un Élève)
 
 **Niveau de scolarité**:
 Classe de l'Élève dans le système scolaire belge francophone, choisie dans une liste fermée (sauf précision contraire de l'Élève).
@@ -171,7 +175,7 @@ Ce qui, dans la figure d'une Page de leçon, porte une information du contenu (p
 _Avoid_: illustration (suggère le décor), image tout court (désigne aussi l'image propre à une question du quiz, hors figure)
 
 **Coût d'un tour**:
-Ce que consomme un appel à l'agent (tokens et coût indicatif), avec le type de tâche qui l'a demandé ; cumulé par Leçon et par Élève. Indicateur relatif : avec l'abonnement Pro, il se mesure en quota partagé, pas en argent dépensé.
+Ce que consomme un appel à l'agent (tokens et coût indicatif), avec le type de tâche qui l'a demandé et sa durée (un tour sans durée ne compte pas dans la durée médiane des Réglages) ; cumulé par Leçon et par Élève. La relance qui corrige un quiz mal formé avant l'Élève compte avec le tour qu'elle corrige. Indicateur relatif : avec l'abonnement Pro, il se mesure en quota partagé, pas en argent dépensé.
 _Avoid_: prix, facture
 
 **Rebond**:
@@ -179,7 +183,7 @@ Ce que l'appli propose à l'Élève après un quiz, d'après le score de ce quiz
 _Avoid_: suite (réservé aux Propositions), leçon suivante
 
 **Page préparée**:
-Page du Rebond le plus probable, que le prof prépare en arrière-plan pendant que l'Élève fait le quiz de la Page de leçon affichée : Étape suivante en Leçon libre, supposée réussie ; en révision, Défi si le dernier quiz est réussi, sinon Revoir. Si aucune ne s'est préparée pendant le quiz, elle se prépare après son Retour de quiz, pour le Rebond proposé, avec les résultats du quiz. Une seule à la fois, dans un dossier à part, jamais en même temps qu'un autre tour de la Leçon. Elle ne devient une Page de leçon, sans attendre, que si l'Élève choisit ce Rebond et que son quiz est réussi ou raté comme prévu ; sinon elle est écartée et le prof crée la page comme d'habitude. Son coût compte avec la Leçon, même écartée ; le taux de pages préparées inutilisées est suivi, et la préparation se suspend quand plus de la moitié des pages préparées des 14 derniers jours (6 au moins) sont restées inutilisées ; elle reprend quand elles sortent de ces 14 jours. Elle se coupe dans le Profil.
+Page du Rebond le plus probable, que le prof prépare en arrière-plan pendant que l'Élève fait le quiz de la Page de leçon affichée : Étape suivante en Leçon libre, supposée réussie ; en révision, Défi si au moins la moitié des 10 derniers quiz de révision de l'Élève sont réussis (toutes Leçons confondues, hors Pré-test ; sans quiz de révision, aussi), sinon Revoir. Rien ne se prépare en Leçon libre quand tous ses Objectifs sont atteints ou que le quiz affiché couvre chaque Objectif encore non atteint : sa réussite mènera à élargir la mission. Une Leçon scolaire garde sa règle « au bout de sa mission », jugée au Retour du quiz. Si aucune ne s'est préparée pendant le quiz, elle se prépare après son Retour de quiz, pour le Rebond proposé, avec les résultats du quiz. Une seule à la fois, dans un dossier à part, jamais en même temps qu'un autre tour de la Leçon. Elle ne devient une Page de leçon, sans attendre, que si l'Élève choisit ce Rebond et que son quiz est réussi ou raté comme prévu ; sinon elle est écartée et le prof crée la page comme d'habitude. Son quiz est corrigé comme celui de toute Page de leçon, par une relance unique du prof quand il est mal formé. Son coût compte avec la Leçon, même écartée ; le taux de pages préparées inutilisées est suivi, et la préparation se suspend quand plus de la moitié des pages préparées des 14 derniers jours (6 au moins) sont restées inutilisées ; elle reprend quand elles sortent de ces 14 jours. Elle se coupe dans le Profil.
 
 **Proposition**:
 Sujet de nouvelle Leçon suggéré par l'agent, affiché dès l'écran « Nouvelle leçon ». Soit une **suite** de ce que l'Élève a déjà étudié, soit un sujet **original** adapté à son âge et son Niveau de scolarité. Indépendamment de ce type, une Proposition peut être **au programme** : rattachée au programme scolaire officiel du Niveau de scolarité de l'Élève (2 par lot). Le nombre de Propositions d'un lot (2 à 10, 4 par défaut) se règle dans le profil de l'Élève. « D'autres idées » demande un lot qui s'écarte, par la matière et par l'angle, des 10 derniers titres proposés.

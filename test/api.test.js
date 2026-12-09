@@ -1394,33 +1394,28 @@ test('Propositions : régénérées après chaque tour de séance, d\'après le 
   assert.match(consignes, /Primaire 6/);
 });
 
-test('Modèle selon la tâche : les Pages de leçon passent le Modèle de l\'Élève (effort low) ; les Propositions passent toujours Haiku (effort low) ; un Modèle de secours à chaque appel', async () => {
+test('Modèle selon la tâche : les Pages de leçon partent en Opus low, même pour un Profil avec un ancien Modèle ; les Propositions en Haiku low ; un Modèle de secours à chaque appel', async () => {
   const { data: config } = await appel('/api/config');
-  assert.equal(config.modeleDefaut, 'sonnet');
-  assert.deepEqual(config.modeles.map((m) => m.id), ['haiku', 'sonnet', 'opus']);
-  assert.ok(config.modeles.every((m) => m.libelle && m.description));
+  assert.equal(config.modeleDefaut, undefined);
 
-  assert.equal((await appel('/api/eleves', 'POST', { pseudo: 'Mod-Defaut', age: 9, niveau: 'Primaire 4' })).data.modele, 'sonnet');
-  await attendrePropositions('mod-defaut');
-  assert.equal((await appel('/api/eleves', 'POST', { pseudo: 'Mod-Invalide', age: 9, niveau: 'Primaire 4', modele: 'fable' })).status, 400);
-  const cree = await appel('/api/eleves', 'POST', { pseudo: 'Mod-Test', age: 9, niveau: 'Primaire 4', modele: 'opus' });
-  assert.equal(cree.data.modele, 'opus');
+  const cree = await appel('/api/eleves', 'POST', { pseudo: 'Mod-Test', age: 9, niveau: 'Primaire 4', modele: 'haiku' });
+  assert.equal(cree.status, 201);
   await attendrePropositions('mod-test');
   assert.match(await argsPropositions(), /--model\nhaiku\n/);
   assert.match(await argsPropositions(), /--effort\nlow\n/);
   assert.match(await argsPropositions(), /--fallback-model\nsonnet\n/);
 
-  const lecon = (await appel('/api/eleves/mod-test/lecons', 'POST', { sujet: 'les comètes' })).data;
-  const args = () => fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
-  assert.match(await args(), /--model\nopus\n/);
-  assert.match(await args(), /--effort\nlow\n/);
-  assert.match(await args(), /--fallback-model\nsonnet\n/);
+  // Un Profil existant dont le fichier porte encore un Modèle : sans effet, ni migration.
+  const fichier = path.join(eleves, 'mod-test', 'profil.json');
+  await fs.writeFile(fichier, JSON.stringify({ ...JSON.parse(await fs.readFile(fichier, 'utf8')), modele: 'haiku' }));
+  assert.equal((await appel('/api/eleves/mod-test', 'PUT', { age: 10 })).status, 200);
+  assert.equal(JSON.parse(await fs.readFile(fichier, 'utf8')).modele, 'haiku');
 
-  // Changer de Modèle vaut dès l'appel suivant (une session neuve depuis la première page).
-  assert.equal((await appel('/api/eleves/mod-test', 'PUT', { modele: 'sonnet' })).data.modele, 'sonnet');
-  assert.equal((await appel(`/api/eleves/mod-test/lecons/${lecon.id}/messages`, 'POST', { texte: 'ok' })).status, 200);
-  assert.match(await args(), /--model\nsonnet\n/);
-  assert.match(await args(), /--fallback-model\nhaiku\n/);
+  const lecon = (await appel('/api/eleves/mod-test/lecons', 'POST', { sujet: 'les comètes' })).data;
+  const args = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(args, /--model\nopus\n/);
+  assert.match(args, /--effort\nlow\n/);
+  assert.match(args, /--fallback-model\nsonnet\n/);
   await attendrePropositions('mod-test');
 });
 
@@ -2672,7 +2667,7 @@ test('Variantes : demandées en arrière-plan quand une Question atteint deux r�
   });
   const questions = await avecVariantes(lecon);
   const args = await fs.readFile(path.join(dossier, 'args-variantes'), 'utf8');
-  assert.match(args, /--model\nhaiku\n/);
+  assert.match(args, /--model\nopus\n/);
   assert.match(args, /--effort\nlow\n/);
   assert.doesNotMatch(args, /--add-dir/);
   // Deux variantes valides par Question, les mal formées écartées ; Objectifs de la Question d'origine.
@@ -3055,11 +3050,16 @@ test('Exemple à étapes : la consigne de page le demande en mathématiques, et 
   for (const fichier of ['types/etapes.js', 'rendus/etapes.js']) assert.equal((await fetch(`${base}/kit/v1/${fichier}`)).status, 200, fichier);
 });
 
-test('Formats de rappel actif : une question mal formée ou d\'un type inconnu est signalée au prof au tour suivant seulement', async () => {
+test('Formats de rappel actif : une question mal formée ou d\'un type inconnu est rendue au prof par une relance du tour (#328), puis signalée au tour suivant si elle le reste', async () => {
   const quiz = { objectifs: [1], questions: [quizRappel.questions[0], { id: 'x1', type: 'mystere', enonce: '?' }, { ...quizRappel.questions[1], intrus: [] }] };
   const lecon = await avecPageImages({ page: `<script type="application/json" id="cartable-quiz">${JSON.stringify(quiz)}</script>`, manifeste: [] },
     async () => (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'quiz bancal' })).data);
-  assert.doesNotMatch(await argsDe(lecon), /Questions ignorées/);
+  // Dernier appel du tour : la relance de la même session (le faux `claude` réécrit la même page, toujours mal formée).
+  const relance = await argsDe(lecon);
+  assert.match(relance, /^-p\nQuiz à corriger dans les pages que tu viens d'écrire/);
+  assert.ok(relance.includes('- 0002-images.html, x1 : type inconnu « mystere »'), relance);
+  assert.match(relance, /\n--resume\ns-123\n/);
+  assert.doesNotMatch(relance, /Questions ignorées/);
   await message(lecon, 'ok');
   const signale = await argsDe(lecon);
   assert.match(signale, /Questions ignorées/);
@@ -3114,10 +3114,14 @@ for (const [nom, html, ligne] of [
   ['plusieurs bonnes réponses', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ bonne: [0, 1] })] }))}`, '- 0002-images.html, q1 : plusieurs bonnes réponses, une seule est attendue'],
   ['figure absente', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`, '- 0002-images.html, q1 : figure « insecte » absente de la page'],
 ]) {
-  test(`Contrôle du quiz à la réception (#259) : ${nom} est signalé au prof au tour suivant seulement, sans toucher à la page`, async () => {
+  test(`Contrôle du quiz à la réception (#259) : ${nom} est rendu au prof par une relance du tour (#328), puis signalé au tour suivant s'il reste, sans que l'appli touche à la page`, async () => {
     const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
     await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
-    assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+    const relance = await argsDe(lecon);
+    assert.match(relance, /^-p\nQuiz à corriger dans les pages que tu viens d'écrire/);
+    assert.ok(relance.includes(ligne), relance);
+    assert.match(relance, /\n--resume\ns-123\n/);
+    assert.doesNotMatch(relance, /Erreurs de forme dans les quiz/);
     await message(lecon, 'ok');
     const signale = await argsDe(lecon);
     assert.match(signale, /Erreurs de forme dans les quiz/);
@@ -3133,6 +3137,7 @@ test('Contrôle du quiz à la réception (#259) : une page correcte ne produit a
   const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
   const html = `<figure class="kit-figure" id="insecte"><figcaption>Un insecte</figcaption></figure>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`;
   await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  assert.doesNotMatch(await argsDe(lecon), /Quiz à corriger|--resume/); // aucune relance
   await message(lecon, 'ok');
   assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
 });
@@ -5259,7 +5264,7 @@ test('Emploi du temps : sans grille, rien d’actif ; un dépôt donne une grill
   assert.deepEqual(d.releve.grille.periodes[4].cases.mardi.matieres.map((m) => m.intitule), ['FMTT', 'Maths G2']);
   assert.equal(d.active, null, 'rien n’est actif tant que le parent n’a pas relu');
   const args = await fs.readFile(path.join(dossier, 'args-horaire'), 'utf8');
-  assert.match(args, /--model\nsonnet/);
+  assert.match(args, /--model\nopus/);
   assert.match(args, /FRges/);
   assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.emploiDuTemps.tours, 1);
   assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.bulletin.tours, 0);

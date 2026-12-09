@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pagePrevue, preparationUtilisable, bilanPreparations } from '../lib/preparation.js';
+import { pagePrevue, preparationUtilisable, bilanPreparations, historiqueRevision } from '../lib/preparation.js';
 import { consignePreparation } from '../lib/agent.js';
 
 const quiz = { objectifs: [1], questions: [] };
 // Leçon lue dont la page 0002 est affichée, son quiz pas encore fait.
 const lecon = (champs = {}) => ({
   mode: 'libre', pages: ['0001-devine.html', '0002-page.html'], scores: [], quizEnAttente: true, rebondsProposes: [],
-  objectifs: [{ texte: 'Nommer', atteint: false }], defiEnCours: false, reviserEnCours: false, ...champs,
+  objectifs: [{ texte: 'Nommer', atteint: false }, { texte: 'Classer', atteint: false }], defiEnCours: false, reviserEnCours: false, ...champs,
 });
 const score = (valeur, page = '0001-page.html', autres = {}) => ({ score: valeur, page, date: '2026-10-01T10:00:00Z', ...autres });
 
@@ -16,13 +16,57 @@ test('Prévision : Étape suivante en Leçon libre, supposée réussie', () => {
   assert.deepEqual(pagePrevue(lecon({ scores: [score(20)] }), quiz), { action: 'suivante', reussi: true, page: '0002-page.html', resultatsConnus: false });
 });
 
-test('Prévision en révision : Défi si le dernier vrai quiz est réussi, sinon Revoir (sans vrai quiz, Revoir)', () => {
-  const revision = (scores) => pagePrevue(lecon({ mode: 'revision', scores }), quiz);
-  assert.deepEqual(revision([score(90)]), { action: 'defi', reussi: true, page: '0002-page.html', resultatsConnus: false });
-  assert.deepEqual(revision([score(90), score(60)]), { action: 'revoir', reussi: false, page: '0002-page.html', resultatsConnus: false });
-  assert.deepEqual(revision([score(100, '0001-devine.html', { pretest: true })]), { action: 'revoir', reussi: false, page: '0002-page.html', resultatsConnus: false });
+test('Prévision en révision : Défi à 50 % ou plus de réussite sur les 10 derniers quiz de révision, sinon Revoir (sans historique, Défi)', () => {
+  const revision = (historique, scores = []) => pagePrevue(lecon({ mode: 'revision', scores }), quiz, historique);
+  const defi = { action: 'defi', reussi: true, page: '0002-page.html', resultatsConnus: false };
+  const revoir = { action: 'revoir', reussi: false, page: '0002-page.html', resultatsConnus: false };
+  const serie = (reussis, rates) => [...Array(reussis).fill(80), ...Array(rates).fill(60)].map((v) => score(v));
+  // Sans historique de révision : réussite prévue, même si le dernier quiz de la Leçon est raté.
+  assert.deepEqual(revision([]), defi);
+  assert.deepEqual(revision(undefined, [score(40)]), defi);
+  assert.deepEqual(revision(serie(5, 5)), defi);
+  assert.deepEqual(revision(serie(1, 1)), defi);
+  assert.deepEqual(revision(serie(4, 6)), revoir);
+  // Seuls les 10 derniers comptent : 3 réussis anciens, puis 4 réussis et 6 ratés.
+  assert.deepEqual(revision([...serie(3, 0), ...serie(4, 6)]), revoir);
+  // Un Défi suit sa règle sans trou : 90 % avec une question sans point est raté.
+  assert.deepEqual(revision([score(90, '0001-page.html', { defi: true, questions: [{ juste: false }] }), score(60)]), revoir);
   // Leçon libre qu'on Révise : comme une révision.
-  assert.equal(pagePrevue(lecon({ reviserEnCours: true, scores: [score(50)] }), quiz).action, 'revoir');
+  assert.equal(pagePrevue(lecon({ reviserEnCours: true }), quiz, [score(50)]).action, 'revoir');
+  assert.equal(pagePrevue(lecon({ reviserEnCours: true }), quiz, [score(90)]).action, 'defi');
+});
+
+test('Historique de révision : quiz de révision et faits en Révisant, toutes Leçons, hors Pré-test et Point, par date, 10 derniers', () => {
+  const s = (jour, autres = {}) => score(80, '0001-page.html', { date: `2026-10-${String(jour).padStart(2, '0')}T10:00:00Z`, ...autres });
+  const lecons = [
+    { mode: 'revision', scores: [s(3), s(1, { pretest: true }), s(5, { point: true })] },
+    { mode: 'libre', scores: [s(2), s(4, { reviser: true })] },
+    { mode: 'revision', scores: Array.from({ length: 10 }, (_, i) => s(19 - i)) },
+  ];
+  assert.deepEqual(historiqueRevision(lecons).map((x) => x.date.slice(8, 10)), ['10', '11', '12', '13', '14', '15', '16', '17', '18', '19']);
+  assert.deepEqual(historiqueRevision(lecons.slice(0, 2)).map((x) => x.date.slice(8, 10)), ['03', '04']);
+  assert.deepEqual(historiqueRevision([]), []);
+});
+
+test('Leçon libre : rien à préparer quand le quiz affiché couvre tous les Objectifs non atteints (mission à élargir)', () => {
+  const objectifs = [{ texte: 'Nommer', atteint: false }, { texte: 'Classer', atteint: true }];
+  assert.equal(pagePrevue(lecon({ objectifs }), { ...quiz, objectifs: [1] }), null);
+  assert.equal(pagePrevue(lecon({ objectifs }), { ...quiz, objectifs: [1, 2] }), null);
+  // Il en manque un : la page se prépare.
+  const deuxRestants = [{ texte: 'Nommer', atteint: false }, { texte: 'Classer', atteint: false }];
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { ...quiz, objectifs: [1] }).action, 'suivante');
+  assert.equal(pagePrevue(lecon({ objectifs }), { ...quiz, objectifs: [2] }).action, 'suivante');
+  assert.equal(pagePrevue(lecon({ objectifs }), { questions: [] }).action, 'suivante');
+  // Objectifs propres aux questions (sans `objectifs` global) : on compte l'union des deux.
+  const q = (...nums) => nums.map((n, i) => ({ id: `q${i}`, objectifs: [n] }));
+  assert.equal(pagePrevue(lecon({ objectifs }), { questions: q(1) }), null);
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { questions: q(1, 2) }), null);
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { objectifs: [1], questions: q(2) }), null);
+  assert.equal(pagePrevue(lecon({ objectifs: deuxRestants }), { questions: q(1) }).action, 'suivante');
+  // Sans Objectifs : pas de mission à élargir.
+  assert.equal(pagePrevue(lecon({ objectifs: [] }), quiz).action, 'suivante');
+  // Leçon scolaire : sa règle reste « au bout de sa mission », jugée au Retour du quiz.
+  assert.equal(pagePrevue(lecon({ objectifs, attendu: { matiere: 'Maths' } }), { ...quiz, objectifs: [1] }).action, 'suivante');
 });
 
 test('Rien à préparer : Pré-test, page sans quiz du Kit, quiz déjà fait, Défi qui terminerait la révision, mission à élargir', () => {

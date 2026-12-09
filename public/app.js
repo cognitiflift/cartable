@@ -19,10 +19,10 @@ import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
-  confirmationFichiers, messageSujet, FICHIERS_MANQUANTS,
+  confirmationFichiers, messageSujet, FICHIERS_MANQUANTS, TITRE_RELECTURE, titreAttente,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
-import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
+import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
 import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
 import { J_AI_FINI } from '/libelle-continuer.js';
@@ -33,6 +33,8 @@ import { ecranPoint, encartPoint, encartsLacune, TITRE_SERIE_POINT, TEXTE_RETOUR
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
+import { ecranReglages } from '/reglages-ecran.js';
+import { TEXTES_REGLAGES } from '/reglages-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
 import { nomDuJour } from '/jours.js';
@@ -118,6 +120,7 @@ async function ecranChoix() {
     h('div', { className: 'grille' },
       eleves.map((e) => h('button', { className: 'carte', onclick: () => { localStorage.setItem('pseudo', e.slug); location.hash = '#/'; route(); } }, e.pseudo, h('small', {}, e.niveau))),
       h('button', { className: 'carte secondaire', onclick: () => (location.hash = '#/nouvel-eleve') }, '➕ Nouvel élève')),
+    h('button', { type: 'button', className: 'secondaire bouton-reglages', onclick: () => (location.hash = '#/reglages') }, TEXTES_REGLAGES.bouton), // Réglages du parent (#327)
   );
 }
 
@@ -129,7 +132,6 @@ function formulaireProfil({ profil, titre, envoyer }) {
   const nombrePropositions = h('input', { name: 'nombrePropositions', type: 'number', min: 2, max: 10, required: true, value: profil?.nombrePropositions ?? config.nombrePropositionsDefaut });
   // Page suivante préparée pendant le quiz (#74) : active par défaut, à couper si elle coûte trop.
   const preparerPages = h('input', { name: 'preparerPages', type: 'checkbox', checked: profil?.preparerPages ?? true });
-  const modele = h('select', { name: 'modele' }, config.modeles.map((m) => h('option', { value: m.id, selected: m.id === (profil?.modele ?? config.modeleDefaut) }, `${m.libelle} — ${m.description}`)));
   const lectureVoixHaute = h('input', { name: 'lectureVoixHaute', type: 'checkbox', checked: profil?.lectureVoixHaute ?? false });
   const espacementLettres = h('input', { name: 'espacementLettres', type: 'checkbox', checked: profil?.espacementLettres ?? false });
   // Objectif du jour (#243) : en activité (défaut, et Profils existants) ou en minutes de temps actif.
@@ -143,13 +145,12 @@ function formulaireProfil({ profil, titre, envoyer }) {
   modeMinutes.addEventListener('change', suivreMode);
   const form = h('form', { className: 'colonne', onsubmit: async (ev) => {
     ev.preventDefault();
-    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, modele: modele.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked, objectifMode: modeMinutes.checked ? 'minutes' : 'activite', objectifMinutes: Number(objectifMinutes.value) }); } catch (e) { erreur.textContent = e.message; }
+    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked, objectifMode: modeMinutes.checked ? 'minutes' : 'activite', objectifMinutes: Number(objectifMinutes.value) }); } catch (e) { erreur.textContent = e.message; }
   } },
     !profil && h('label', {}, 'Pseudo', h('br'), pseudo),
     h('label', {}, 'Âge', h('br'), age),
     h('label', {}, 'Classe', h('br'), niveau),
     h('label', {}, "Nombre d'idées de leçons proposées (2 à 10)", h('br'), nombrePropositions),
-    h('label', {}, 'Modèle', h('br'), modele),
     h('fieldset', { className: 'reglage-objectif' },
       h('legend', {}, REGLAGE_OBJECTIF.titre),
       h('label', {}, modeActivite, ` ${REGLAGE_OBJECTIF.activite}`),
@@ -2169,19 +2170,26 @@ function voileAttente() {
     element.hidden = false;
   };
   const lever = () => {
+    arreterSuivi();
     element.hidden = true;
     element.replaceChildren();
     for (const el of dessous()) el.inert = false;
   };
   // L'attente est un état (jamais rouge) : la carte, région d'état, est remplie après sa pose pour être annoncée.
   // La nouvelle ligne y est « en travaux », dessinée par `ligneLecon`, à la couleur de sa Catégorie quand elle est connue.
-  const attendre = ({ sujet, categorie, mode }) => {
+  // Le titre suit l'étape du tour (#330), sondée tant que la carte d'attente est posée : `lever` arrête le sondage.
+  let suiviEtape = null;
+  const arreterSuivi = () => { suiviEtape?.arreter(); suiviEtape = null; };
+  const attendre = ({ sujet, categorie, mode, slug }) => {
     const { titre, duree, ensuite } = carteAttente({ sujet, mode });
     const carte = h('section', { className: 'carte carte-attente', role: 'status', tabIndex: -1, style: categorie ? styleLigne(categorie) : '--ligne: var(--ligne-autre)' });
+    const titreCarte = h('h2', {}, titre);
     poser(carte);
+    arreterSuivi();
+    suiviEtape = slug ? suivreEtape(() => api(`eleves/${slug}/tour`), (etape) => { titreCarte.textContent = titreAttente(etape, titre); }) : null;
     requestAnimationFrame(() => {
       carte.replaceChildren(
-        h('h2', {}, titre),
+        titreCarte,
         ligneLecon({ objectifs: [] }),
         h('p', { className: 'doux' }, duree),
         h('p', { className: 'attente-ensuite' }, ensuite),
@@ -2192,6 +2200,7 @@ function voileAttente() {
   // L'erreur est une alerte, à la place de la carte d'attente : le message du serveur, puis de quoi repartir.
   // `reessayer` et `revenir` sont appelés une fois la carte levée.
   const echouer = ({ message, reessayer, revenir, libelleRetour = 'Retour aux idées' }) => {
+    arreterSuivi();
     const { titre, message: texte } = carteErreur({ message });
     const bouton = h('button', { onclick: () => { lever(); reessayer(); } }, 'Réessayer');
     poser(h('section', { className: 'carte carte-attente echec', role: 'alert' },
@@ -2219,7 +2228,7 @@ async function ouvrirAttendu(profil, a) {
   quitterEcran = () => { actif = false; voile.lever(); precedent(); };
   await new Promise((fini) => {
     const envoyer = async () => {
-      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre' });
+      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre', slug: profil.slug });
       try {
         const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { attendu: a.id, cadrage } });
         if (actif) location.hash = `#/lecon/${lecon.id}`;
@@ -2277,7 +2286,7 @@ function ecranNouvelleLecon(profil) {
 
   const voile = voileAttente();
   const preparer = async (demarrage, revenir) => {
-    voile.attendre(demarrage);
+    voile.attendre({ ...demarrage, slug: profil.slug });
     try {
       const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { ...(await demarrage.envoi()), cadrage: cadrages.get(demarrage.cle) } });
       // L'Élève a pu revenir à « Mes leçons » : la Leçon y est déjà et finit de se préparer, on ne l'y ramène pas de force.
@@ -2595,14 +2604,24 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   };
 
   // Un tour de parole : on montre que le prof travaille, puis l'écran suit son nouveau message.
+  // L'attente centrée d'un tour de page (#330) suit l'étape du tour : le prof qui corrige son quiz « relit sa copie ».
+  let suiviEtape = null;
+  const arreterSuivi = () => { suiviEtape?.arreter(); suiviEtape = null; };
   const tour = async (nouvelleAttente, requete) => {
     attente = nouvelleAttente;
     erreur.textContent = '';
     afficher();
+    arreterSuivi();
+    suiviEtape = !nouvelleAttente.centre ? null : suivreEtape(() => api(`eleves/${profil.slug}/tour`), (etape) => {
+      if (etape !== 'relit' || attente?.texte !== nouvelleAttente.texte) return;
+      attente = { ...nouvelleAttente, texte: `⏳ ${TITRE_RELECTURE}` };
+      afficher();
+    });
     try {
       lecon = await requete();
       retourFerme = false;
     } catch (e) { erreur.textContent = e.message; }
+    arreterSuivi();
     attente = null;
     afficherEntete();
     afficher();
@@ -2653,7 +2672,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   window.addEventListener('message', recevoirSignalement);
   window.addEventListener('message', recevoirPrediction);
   window.addEventListener('message', recevoirScore);
-  quitterEcran = () => { suivi?.arreter(); window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
+  quitterEcran = () => { suivi?.arreter(); suiviEtape?.arreter(); window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
 
   afficherEntete();
   afficher();
@@ -2702,6 +2721,7 @@ async function afficherEcran() {
   config ??= await api('config');
   const [, page, id, sousPage] = location.hash.split('/');
   if (page === 'nouvel-eleve') return await ecranNouvelEleve();
+  if (page === 'reglages') { barreNav(null); return await ecranReglages({ h, api, montrer }); } // communs à tous les Élèves, sans Profil
   // 404 : Profil introuvable, on choisit l'Élève. Toute autre erreur (500, réseau) remonte au message d'erreur du
   // routeur, qui garde le pseudo choisi pour que « Réessayer » reprenne au même endroit.
   const { profil } = await chargerProfil((slug) => api(`eleves/${slug}`), pseudoCourant());

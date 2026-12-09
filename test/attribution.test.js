@@ -73,3 +73,10 @@ test('Mes badges : les totaux comptent l’Étoile de l’Objectif du jour', asy
   await attribution.apresQuiz('zoe', MAINTENANT);
   assert.equal((await attribution.etat('zoe', MAINTENANT)).totaux.etoiles, avant + 1);
 });
+
+test("Deux Retours simultanés : une seule Étoile de l'Objectif du jour, annoncée une fois", async () => {
+  await pageTerminee();
+  const retours = await Promise.all([attribution.apresQuiz('zoe', MAINTENANT), attribution.apresReponseDeRevision('zoe', false, MAINTENANT)]);
+  assert.equal((await evenements('objectif-atteint')).length, 1);
+  assert.equal(retours.filter((r) => r?.objectifDuJour).length, 1);
+});

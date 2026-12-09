@@ -4,8 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
+import { additionnerCouts } from './lib/cout.js';
 import { consigneDifficulte } from './lib/difficulte.js';
-import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
+import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneCorrectionQuiz, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -316,13 +317,16 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     // Hors premier tour d'une Leçon scolaire (le premier les reçoit dans sa consigne de départ).
     const notionsDeClasse = premier || !lecon.pages.length || !estLeconScolaire(lecon) ? [] : await notionsDeClasseDe(slug, id);
     if (notionsDeClasse.length) prompt = `${consigneNotionsDeClasse(notionsDeClasse).join('\n')}\n\n${prompt}`;
-    const { reponse, sessionId, cout } = await lancerAgent({
-      cwd: store.leconDir(slug, id),
+    const tacheDuTour = tache ?? (lecon.pages.length ? 'page' : 'premiereSeance');
+    const cwd = store.leconDir(slug, id);
+    const tour = await lancerAgent({
+      cwd,
       prompt: premier ? `/mattpocock-skills:teach ${prompt}` : neuve ? `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz })}\n\n${prompt}` : preambule(prompt, lecon, { resultatsQuiz }),
       sessionId: neuve ? null : lecon.sessionId,
       consignes: consignesLecon(profil),
-      tache: tache ?? (lecon.pages.length ? 'page' : 'premiereSeance'),
+      tache: tacheDuTour,
     });
+    const { reponse, sessionId, cout } = await corrigerQuiz(tour, { slug, id, cwd, profil, tache: tacheDuTour, avant: pagesAvant });
     // Les Questions signalées que ce tour a données au prof (#146) ne lui seront plus données.
     if (pointRate) await store.modifierPoint(slug, (f) => [suggestionTransmise(f, pointRate.cle), null]).catch((e) => console.error(`Point de ${id} : ${e.message}`));
     await marquerNotionsEnvoyees(slug, id, notionsDeClasse);
@@ -332,6 +336,27 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     if (e instanceof HttpError) throw e;
     console.error(`Prof de ${slug}/${id} : ${e.message}`);
     throw new HttpError(502, /limit/i.test(e.message) ? "Claude est fatigué pour l'instant, réessaie plus tard." : e.message);
+  }
+}
+
+// Quiz mal formé corrigé avant l'Élève (#328) : le quiz des pages que le tour `tour` ({ reponse, sessionId, cout } de
+// lancerAgent) vient d'écrire passe au validateur du Kit et au contrôle de forme (store.quizACorriger, `avant` ou
+// `preparee`). S'il en sort une question à corriger, la même session est relancée une seule fois (`--resume`), même
+// tâche, donc même Modèle et même effort ; son coût et sa durée s'ajoutent au tour, dont la réponse reste celle de
+// l'Élève. Encore mal formé, ou relance ratée : la page part telle quelle, et conclureTour la signale au tour suivant.
+async function corrigerQuiz(tour, { slug, id, cwd, profil, tache, avant, preparee = false }) {
+  const { ignorees, malFormes } = await store.quizACorriger(slug, id, { avant, preparee }).catch((e) => {
+    console.error(`Quiz à corriger de ${id} : ${e.message}`);
+    return { ignorees: [], malFormes: [] };
+  });
+  const prompt = consigneCorrectionQuiz(ignorees, malFormes);
+  if (!prompt || !tour.sessionId) return tour;
+  try {
+    const relance = await lancerAgent({ cwd, prompt, sessionId: tour.sessionId, consignes: consignesLecon(profil), tache });
+    return { ...tour, sessionId: relance.sessionId ?? tour.sessionId, cout: additionnerCouts(tour.cout, relance.cout) };
+  } catch (e) {
+    console.error(`Correction du quiz de ${id} : ${e.message}`);
+    return { ...tour, cout: additionnerCouts(tour.cout, e.cout) };
   }
 }
 
@@ -416,12 +441,13 @@ function preparerPageSuivante(slug, id) {
     if (!prevision || enCours.has(cle) || preparations.has(cle)) return;
     const fin = (async () => {
       const cwd = await store.preparerDossierPreparation(slug, id);
-      const { reponse, sessionId, cout } = await lancerAgent({
+      const tour = await lancerAgent({
         cwd,
         prompt: `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz: false, signalements: false })}\n\n${consignePreparation(prevision, lecon)}`,
         consignes: consignesLecon(profil),
         tache: 'rebond',
       });
+      const { reponse, sessionId, cout } = await corrigerQuiz(tour, { slug, id, cwd, profil, tache: 'rebond', preparee: true });
       return { reponse, sessionId, cout: cout && { ...cout, relais: true, preparee: true } };
     })().catch(async (e) => {
       // Préparation ratée : écartée, mais son coût, s'il est connu, compte avec la Leçon.

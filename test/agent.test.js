@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission, consigneQuestionsFragiles, EXEMPLE_COMPOSANT, EXEMPLES_RAPPEL_ACTIF } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission, consigneQuestionsFragiles, EXEMPLE_COMPOSANT, EXEMPLES_RAPPEL_ACTIF, consigneCorrectionQuiz } from '../lib/agent.js';
 import { questionsIgnorees } from '../public/kit/v1/quiz-logique.js';
 import { extraireFigure, textesDeTrous } from '../public/kit/v1/figure-logique.js';
 import fs from 'node:fs';
@@ -578,4 +578,24 @@ test('consignes : chaque mini-exemple passe le validateur du Kit sans question i
     const q = { id: 'q1', enonce: 'Énoncé ?', explication: 'Parce que.', ...exemple };
     assert.deepEqual(questionsIgnorees({ objectifs: [1], questions: [qcm('q0'), qcm('q2'), q] }, { textesDeFigure }), [], type);
   }
+});
+
+test('Quiz à corriger avant l\'Élève (#328) : la relance cite les questions ignorées par le Kit et les erreurs de forme, sans doublon pour un quiz illisible', () => {
+  const ignorees = [
+    { page: '0002-page.html', id: 't1', raison: 'question « trous » mal formée (voir son format dans LISEZMOI.md)' },
+    { page: '0003-page.html', raison: 'quiz illisible (JSON mal formé) : il ne s’affiche pas' },
+  ];
+  const malFormes = [{ page: '0002-page.html', id: 'q2', raison: 'bonne-hors-reponses' }, { page: '0003-page.html', raison: 'illisible' }];
+  const message = consigneCorrectionQuiz(ignorees, malFormes);
+  assert.match(message, /^Quiz à corriger dans les pages que tu viens d'écrire, avant que l'élève les voie :/);
+  assert.ok(message.includes('- 0002-page.html, t1 : question « trous » mal formée (voir son format dans LISEZMOI.md)'), message);
+  assert.ok(message.includes('- 0002-page.html, q2 : « bonne » ne désigne aucune des réponses'), message);
+  assert.equal(message.match(/0003-page\.html/g).length, 1, message);
+  assert.match(message, /quiz illisible/);
+  // Les formats exacts de la consigne servent de modèle ; le reste de la page ne bouge pas, et l'élève ne lit pas la réponse.
+  assert.match(message, /Exemple exact/);
+  assert.match(message, /rien d'autre/);
+  assert.match(message, /l'élève ne lit pas ta réponse/);
+  // Rien à corriger : pas de message.
+  assert.equal(consigneCorrectionQuiz([], []), '');
 });

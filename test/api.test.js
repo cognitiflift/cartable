@@ -3050,11 +3050,16 @@ test('Exemple à étapes : la consigne de page le demande en mathématiques, et 
   for (const fichier of ['types/etapes.js', 'rendus/etapes.js']) assert.equal((await fetch(`${base}/kit/v1/${fichier}`)).status, 200, fichier);
 });
 
-test('Formats de rappel actif : une question mal formée ou d\'un type inconnu est signalée au prof au tour suivant seulement', async () => {
+test('Formats de rappel actif : une question mal formée ou d\'un type inconnu est rendue au prof par une relance du tour (#328), puis signalée au tour suivant si elle le reste', async () => {
   const quiz = { objectifs: [1], questions: [quizRappel.questions[0], { id: 'x1', type: 'mystere', enonce: '?' }, { ...quizRappel.questions[1], intrus: [] }] };
   const lecon = await avecPageImages({ page: `<script type="application/json" id="cartable-quiz">${JSON.stringify(quiz)}</script>`, manifeste: [] },
     async () => (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'quiz bancal' })).data);
-  assert.doesNotMatch(await argsDe(lecon), /Questions ignorées/);
+  // Dernier appel du tour : la relance de la même session (le faux `claude` réécrit la même page, toujours mal formée).
+  const relance = await argsDe(lecon);
+  assert.match(relance, /^-p\nQuiz à corriger dans les pages que tu viens d'écrire/);
+  assert.ok(relance.includes('- 0002-images.html, x1 : type inconnu « mystere »'), relance);
+  assert.match(relance, /\n--resume\ns-123\n/);
+  assert.doesNotMatch(relance, /Questions ignorées/);
   await message(lecon, 'ok');
   const signale = await argsDe(lecon);
   assert.match(signale, /Questions ignorées/);
@@ -3109,10 +3114,14 @@ for (const [nom, html, ligne] of [
   ['plusieurs bonnes réponses', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ bonne: [0, 1] })] }))}`, '- 0002-images.html, q1 : plusieurs bonnes réponses, une seule est attendue'],
   ['figure absente', `<p>Page</p>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`, '- 0002-images.html, q1 : figure « insecte » absente de la page'],
 ]) {
-  test(`Contrôle du quiz à la réception (#259) : ${nom} est signalé au prof au tour suivant seulement, sans toucher à la page`, async () => {
+  test(`Contrôle du quiz à la réception (#259) : ${nom} est rendu au prof par une relance du tour (#328), puis signalé au tour suivant s'il reste, sans que l'appli touche à la page`, async () => {
     const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
     await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
-    assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
+    const relance = await argsDe(lecon);
+    assert.match(relance, /^-p\nQuiz à corriger dans les pages que tu viens d'écrire/);
+    assert.ok(relance.includes(ligne), relance);
+    assert.match(relance, /\n--resume\ns-123\n/);
+    assert.doesNotMatch(relance, /Erreurs de forme dans les quiz/);
     await message(lecon, 'ok');
     const signale = await argsDe(lecon);
     assert.match(signale, /Erreurs de forme dans les quiz/);
@@ -3128,6 +3137,7 @@ test('Contrôle du quiz à la réception (#259) : une page correcte ne produit a
   const lecon = (await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'insectes' })).data;
   const html = `<figure class="kit-figure" id="insecte"><figcaption>Un insecte</figcaption></figure>${scriptQuiz(JSON.stringify({ objectifs: [1], questions: [qcmControle({ figure: 'insecte' })] }))}`;
   await avecPageImages({ page: html, manifeste: [] }, () => message(lecon, 'ok'));
+  assert.doesNotMatch(await argsDe(lecon), /Quiz à corriger|--resume/); // aucune relance
   await message(lecon, 'ok');
   assert.doesNotMatch(await argsDe(lecon), /Erreurs de forme dans les quiz/);
 });

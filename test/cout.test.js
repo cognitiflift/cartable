@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coutDuTour, cumulerCouts } from '../lib/cout.js';
+import { coutDuTour, cumulerCouts, additionnerCouts } from '../lib/cout.js';
 import { TACHES, validerTache } from '../lib/tache.js';
 
 test('Types de tâche : un ensemble fermé (première Séance, page, Rebond, Propositions, Variantes, carte), tout autre refusé', () => {
@@ -26,6 +26,17 @@ test('Coût d\'un tour : les champs absents ou mal formés valent 0, sans erreur
     tache: 'rebond', coutUsd: 0, entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0, dureeMs: 0, modeles: [],
   });
   assert.equal(coutDuTour(undefined, 'page').coutUsd, 0);
+});
+
+test('Coût d\'un tour relancé (#328) : la relance s\'ajoute au tour, ses Modèles en plus, sans changer son type de tâche', () => {
+  const tour = { ...coutDuTour({ total_cost_usd: 0.1, duration_ms: 1000, usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: { opus: {} } }, 'page'), relais: true };
+  const relance = coutDuTour({ total_cost_usd: 0.2, duration_ms: 500, usage: { input_tokens: 1, cache_read_input_tokens: 7 }, modelUsage: { opus: {}, sonnet: {} } }, 'page');
+  assert.deepEqual(additionnerCouts(tour, relance), {
+    tache: 'page', coutUsd: 0.3, entree: 11, sortie: 5, cacheLu: 7, cacheEcrit: 0, dureeMs: 1500, modeles: ['opus', 'sonnet'], relais: true,
+  });
+  // Coût inconnu d'un côté : l'autre reste tel quel.
+  assert.equal(additionnerCouts(tour, undefined), tour);
+  assert.equal(additionnerCouts(null, relance), relance);
 });
 
 test('Coût d\'un tour : un type de tâche inconnu est refusé', () => {

@@ -63,15 +63,15 @@ test("Réponse en révision : l'Étoile de l'Objectif du jour, si la page du jou
 
 test("Révision du jour terminée sans aucune réponse aujourd'hui : refusée (400), rien n'est noté", async () => {
   await store.creerLecon('zoe', { sujet: 'Les volcans', mode: 'libre' });
-  await assert.rejects(attribution.revisionTerminee('zoe', 5, MAINTENANT), { status: 400 });
+  await assert.rejects(attribution.revisionDuJourTerminee('zoe', 5, MAINTENANT), { status: 400 });
   assert.equal((await evenements('revision-terminee')).length, 0);
 });
 
 test('Mes badges : les totaux comptent l’Étoile de l’Objectif du jour', async () => {
   await pageTerminee();
-  const avant = (await attribution.etat('zoe', MAINTENANT)).totaux.etoiles;
+  const avant = (await attribution.mesBadges('zoe', MAINTENANT)).totaux.etoiles;
   await attribution.apresQuiz('zoe', MAINTENANT);
-  assert.equal((await attribution.etat('zoe', MAINTENANT)).totaux.etoiles, avant + 1);
+  assert.equal((await attribution.mesBadges('zoe', MAINTENANT)).totaux.etoiles, avant + 1);
 });
 
 test("Deux Retours simultanés : une seule Étoile de l'Objectif du jour, annoncée une fois", async () => {
@@ -79,4 +79,11 @@ test("Deux Retours simultanés : une seule Étoile de l'Objectif du jour, annonc
   const retours = await Promise.all([attribution.apresQuiz('zoe', MAINTENANT), attribution.apresReponseDeRevision('zoe', false, MAINTENANT)]);
   assert.equal((await evenements('objectif-atteint')).length, 1);
   assert.equal(retours.filter((r) => r?.objectifDuJour).length, 1);
+});
+
+test("Deux Retours de quiz simultanés : une seule Étoile de l'Objectif du jour", async () => {
+  await pageTerminee();
+  const retours = await Promise.all([attribution.apresQuiz('zoe', MAINTENANT), attribution.apresQuiz('zoe', MAINTENANT)]);
+  assert.equal((await evenements('objectif-atteint')).length, 1);
+  assert.equal(retours.filter((r) => r.objectifDuJour).length, 1);
 });

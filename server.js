@@ -1313,7 +1313,7 @@ async function api(req, res, segments) {
     }
   } else if (r2 === 'revisions' && id === 'terminee' && !r3) {
     // Révision du jour menée jusqu'au bout (#94) : l'écran le signale après la dernière réponse d'une série.
-    if (m === 'POST') return json(res, 200, await attribution.revisionTerminee(slug, (await lireCorps(req)).questions, maintenant));
+    if (m === 'POST') return json(res, 200, await attribution.revisionDuJourTerminee(slug, (await lireCorps(req)).questions, maintenant));
   } else if (r2 === 'parent' && id === 'signalements' && !r3) {
     // Le parent signale lui-même une Question (#148) : même liste fermée de raisons, auteur parent, jamais de tour du prof.
     if (m === 'POST') {
@@ -1552,7 +1552,7 @@ async function api(req, res, segments) {
     // le calendrier des Jours travaillés (#99), sans aucun score. Ouverture de l'écran (?ouverture=1) : la réponse
     // montre encore « Nouveau » et le mot d'accueil, effacés pour la suite.
     if (m === 'GET') {
-      const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await attribution.etat(slug, maintenant);
+      const { fichier, calcul, cartes, totaux, lecons, evenements, objectif } = await attribution.mesBadges(slug, maintenant);
       if (new URL(req.url, 'http://x').searchParams.get('ouverture') === '1') await store.modifierBadges(slug, (f) => [marquerVu(f, maintenant), null]);
       const jours = calendrier({ lecons, evenements, paliers: paliersObtenus(fichier, calcul), maintenant, objectif });
       return json(res, 200, { ...vueMesBadges(fichier, calcul), ...await avecIntitulesDeRepli(slug, vueCartes(cartes)), calquesBadge: calquesBadgesActifs(cartes), totaux, calendrier: jours });

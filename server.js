@@ -6,6 +6,7 @@ import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT
 import { resultatQuiz } from './lib/resultats.js';
 import { additionnerCouts, mesuresParTache } from './lib/cout.js';
 import { consigneDifficulte } from './lib/difficulte.js';
+import { creerTachesDeFond } from './lib/taches-de-fond.js';
 import { lancerAgent, definirLecteurReglages, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneCorrectionQuiz, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { creerEtapesDuTour } from './lib/etapes-tour.js';
 import { MODELES, EFFORTS, etatDesReglages } from './lib/modele.js';
@@ -60,20 +61,16 @@ const HOST = process.env.HOST || '0.0.0.0';
 const store = createStore(ELEVES);
 const attribution = creerAttribution({ store, composerCartes: (slug) => composerCartes(slug) });
 definirLecteurReglages(() => store.lireReglages()); // Réglages du parent, relus à chaque appel (ADR 0007)
+const taches = creerTachesDeFond({ lancer: lancerAgent }); // tâches de fond : un tour à la fois par Type et par Élève, Coût compté
 const SUJET_MAX = 80; // sujet libre, après trim
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.md': 'text/markdown; charset=utf-8', '.woff2': 'font/woff2' };
 const EXTENSIONS_IMAGE = ['.jpg', '.jpeg', '.png', '.webp']; // Documents source qui sont des photos (le reste : PDF)
 const enCours = new Set(); // Leçons (cleLecon) dont l'agent travaille : un seul agent par Leçon à la fois
 const attendusEnCreation = new Map(); // `${slug}/${idAttendu}` → création en cours d'une Leçon d'attendu (double toucher)
-const propositionsEnCours = new Map(); // élève → Propositions précédentes, pendant que les nouvelles se préparent : un seul tour à la fois
 const propositionsARelancer = new Set(); // élèves dont une séance a avancé pendant la génération : une relance à la fin
-const variantesEnCours = new Set(); // élèves dont un tour de Variantes travaille : un seul à la fois par Élève
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
-const pointsEnCours = new Set(); // élèves dont le journal de classe est en cours de repérage (#246) : un seul à la fois
-const questionsPointEnCours = new Map(); // élève → semaines dont les questions du Point sont à préparer (#292) : un tour à la fois par Élève
-const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
-const horairesEnCours = new Set(); // élèves dont l'Emploi du temps est en cours de relevé (#267) : un seul à la fois
+// Hors des tâches de fond (lib/taches-de-fond.js) : sa boucle attend qu'aucune Séance ne travaille.
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
 const etapesDuTour = creerEtapesDuTour(); // étape du tour de Leçon que l'Élève attend (#330), absente sans tour
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
@@ -526,42 +523,40 @@ async function supprimerLecon(slug, id) {
 // (l'agent réécrit le fichier sur place) ; s'il échoue sans laisser de Propositions utilisables, on les remet.
 // `varier` (« D'autres idées » seulement) : l'agent reçoit l'historique des titres déjà proposés pour s'en écarter.
 function genererPropositions(slug, anciennes = [], { varier = false } = {}) {
-  if (propositionsEnCours.has(slug)) return;
-  propositionsEnCours.set(slug, anciennes);
-  (async () => {
-    const profil = await store.lireEleve(slug);
-    const lecons = await store.listerLecons(slug, { archivees: 'avec' }); // une Leçon rangée n'est pas reproposée (#203)
-    const dejaProposes = varier ? await store.lireHistoriquePropositions(slug) : [];
-    const { cout } = await lancerAgent({
-      cwd: await store.preparerPropositionsDir(slug),
-      prompt: `Prépare ${profil.nombrePropositions} Propositions de nouvelles Leçons pour cet élève.`,
-      consignes: consignesPropositions(profil, lecons, dejaProposes),
-      tache: 'propositions',
-      teach: false,
-    });
-    await store.enregistrerCoutPropositions(slug, cout);
-  })()
-    .catch((e) => console.error(`Propositions de ${slug} : ${e.message}`))
-    .then(async () => {
-      // Un lot validé et nouveau, que l'Élève va voir, rejoint l'historique, même si l'agent a échoué après l'avoir écrit.
-      // Un lot raté (restauré) ou laissé tel quel n'y entre pas.
-      const lot = await store.lirePropositions(slug);
-      if (!lot) {
-        if (anciennes.length) await store.ecrirePropositions(slug, anciennes);
-        return;
-      }
-      const titres = lot.map((p) => p.titre);
-      if (titres.join('\n') !== anciennes.map((p) => p.titre).join('\n')) await store.ajouterHistoriquePropositions(slug, titres);
-    })
-    .catch((e) => console.error(`Propositions de ${slug} : ${e.message}`))
-    .finally(() => {
-      propositionsEnCours.delete(slug);
-      if (propositionsARelancer.delete(slug)) relancerPropositions(slug);
-    });
+  taches.demarrer('propositions', slug, async () => {
+    try {
+      const profil = await store.lireEleve(slug);
+      const lecons = await store.listerLecons(slug, { archivees: 'avec' }); // une Leçon rangée n'est pas reproposée (#203)
+      const dejaProposes = varier ? await store.lireHistoriquePropositions(slug) : [];
+      await taches.tour({
+        cwd: await store.preparerPropositionsDir(slug),
+        prompt: `Prépare ${profil.nombrePropositions} Propositions de nouvelles Leçons pour cet élève.`,
+        consignes: consignesPropositions(profil, lecons, dejaProposes),
+        tache: 'propositions',
+        teach: false,
+        coutVers: (cout) => store.enregistrerCout(slug, 'propositions', cout),
+      });
+    } catch (e) {
+      console.error(`Propositions de ${slug} : ${e.message}`);
+    }
+    // Un lot validé et nouveau, que l'Élève va voir, rejoint l'historique, même si l'agent a échoué après l'avoir écrit.
+    // Un lot raté (restauré) ou laissé tel quel n'y entre pas.
+    const lot = await store.lirePropositions(slug);
+    if (!lot) {
+      if (anciennes.length) await store.ecrirePropositions(slug, anciennes);
+      return;
+    }
+    const titres = lot.map((p) => p.titre);
+    if (titres.join('\n') !== anciennes.map((p) => p.titre).join('\n')) await store.ajouterHistoriquePropositions(slug, titres);
+  }, {
+    libelle: `Propositions de ${slug}`,
+    valeur: anciennes, // servies pendant ce tour : l'agent réécrit le fichier sur place
+    fin: () => { if (propositionsARelancer.delete(slug)) relancerPropositions(slug); },
+  });
 }
 
 async function lirePropositions(slug) {
-  if (propositionsEnCours.has(slug)) return { etat: 'en préparation', propositions: propositionsEnCours.get(slug) };
+  if (taches.travaille('propositions', slug)) return { etat: 'en préparation', propositions: taches.valeur('propositions', slug) };
   const propositions = await store.lirePropositions(slug);
   return propositions ? { etat: 'prêtes', propositions } : { etat: 'indisponibles', propositions: [] };
 }
@@ -569,7 +564,7 @@ async function lirePropositions(slug) {
 // Après chaque tour de séance : Propositions mises à jour d'après les Leçons, sans retarder la réponse à l'élève.
 // Si une génération est déjà en cours, elle a lu les Leçons avant ce tour : on en relance une seule après elle.
 function relancerPropositions(slug) {
-  if (propositionsEnCours.has(slug)) {
+  if (taches.travaille('propositions', slug)) {
     propositionsARelancer.add(slug);
     return;
   }
@@ -585,7 +580,7 @@ async function etatBulletins(slug) {
   const profil = await store.lireEleve(slug);
   const fichier = await store.modifierBulletins(slug, (f) => [f, f]);
   let releve = fichier?.releve ?? null;
-  if (releve?.etat === 'en-cours' && !bulletinsEnCours.has(slug)) releve = { etat: 'echec' };
+  if (releve?.etat === 'en-cours' && !taches.travaille('bulletin', slug)) releve = { etat: 'echec' };
   const categories = categoriesDuNiveau(profil.niveau);
   return { ...vueBulletins(fichier), releve, categories, bilans: await bilansDe(slug), ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
 }
@@ -596,7 +591,7 @@ async function etatEmploiDuTemps(slug) {
   const profil = await store.lireEleve(slug);
   const fichier = await store.lireEmploiDuTemps(slug);
   let releve = fichier?.releve ?? null;
-  if (releve?.etat === 'en-cours' && !horairesEnCours.has(slug)) releve = { etat: 'echec' };
+  if (releve?.etat === 'en-cours' && !taches.travaille('emploiDuTemps', slug)) releve = { etat: 'echec' };
   return { ...vueEmploiDuTemps(fichier), releve, categories: categoriesDuNiveau(profil.niveau) };
 }
 
@@ -718,8 +713,8 @@ async function noterSuggestions(slug, maintenant) {
 async function etatPoint(slug, maintenant) {
   const semaine = semaineDe(maintenant);
   // Les tâches d'arrière-plan se lisent AVANT le fichier : une tâche qui finit entre les deux a déjà écrit son résultat.
-  const repereEnCours = pointsEnCours.has(slug);
-  const preparationEnCours = questionsPointEnCours.has(slug);
+  const repereEnCours = taches.travaille('point', slug);
+  const preparationEnCours = taches.travaille('questionsPoint', slug);
   const [profil, bulletins, fichier, lecons, listes] = await Promise.all([
     store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.modifierPoint(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
   const categories = categoriesDuNiveau(profil.niveau);
@@ -826,10 +821,9 @@ async function confirmerPointSemaine(slug, corps, maintenant) {
 // Un seul tour à la fois par Élève ; la file se relit à chaque matière, un Point refait en cours de route est repris.
 function preparerQuestionsDuPoint(slug, semaine) {
   // Une préparation déjà en cours reprend la semaine demandée à son tour de boucle : rien n'est perdu.
-  if (questionsPointEnCours.has(slug)) { questionsPointEnCours.get(slug).add(semaine); return; }
+  if (taches.travaille('questionsPoint', slug)) { taches.valeur('questionsPoint', slug).add(semaine); return; }
   const semaines = new Set([semaine]);
-  questionsPointEnCours.set(slug, semaines);
-  (async () => {
+  taches.demarrer('questionsPoint', slug, async () => {
     const traitees = new Set();
     for (;;) {
       const [fichier, bulletins] = await Promise.all([store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
@@ -845,9 +839,7 @@ function preparerQuestionsDuPoint(slug, semaine) {
       const prete = await questionsDeLaMatiere(slug, semaineDeM, m, role, pointDeLaSemaine.date).catch((e) => { console.error(`Questions du Point de ${slug}/${m.categorie} : ${e.message}`); return false; });
       await store.modifierPoint(slug, (f) => [marquerPreparation(f, semaineDeM, m.categorie, prete ? ETAT_PREPARATION.PRETE : ETAT_PREPARATION.NON_TESTEE), null]);
     }
-  })()
-    .catch((e) => console.error(`Questions du Point de ${slug} : ${e.message}`))
-    .finally(() => questionsPointEnCours.delete(slug));
+  }, { libelle: `Questions du Point de ${slug}`, valeur: semaines });
 }
 
 // Les questions d'une matière vue : deux essais au plus ; vrai si au moins une question est rangée. Le coût de chaque
@@ -862,15 +854,15 @@ async function questionsDeLaMatiere(slug, semaine, m, role, date) {
   for (let essai = 0; essai < 2; essai++) {
     const travail = await store.preparerPointDir(slug, m.lecon);
     try {
-      const { cout } = await lancerAgent({
+      await taches.tour({
         cwd: travail,
         prompt: `Écris questions-point.json : les questions du Point de la semaine sur « ${m.notion} ».`,
         consignes,
         tache: 'questionsPoint', // Opus par la tâche (ADR 0005 et 0007)
         teach: false,
         kit: true, // la documentation du Kit, pour ses formats de question ; pas le skill teach : aucune page à écrire
-      }).catch(async (e) => { if (e.cout) await store.ajouterCoutLecon(slug, m.lecon, e.cout); throw e; });
-      await store.ajouterCoutLecon(slug, m.lecon, cout);
+        coutVers: (cout) => store.ajouterCoutLecon(slug, m.lecon, cout),
+      });
     } catch (e) {
       console.error(`Questions du Point de ${slug}/${m.categorie} (essai ${essai + 1}) : ${e.message}`);
     }
@@ -898,38 +890,50 @@ async function demarrerLeconDuPoint(slug, id, maintenant) {
   return retour;
 }
 
+// Relevé d'un document déposé (Bulletin, Emploi du temps, journal du Point) : un tour de l'agent en arrière-plan, un
+// seul à la fois par Élève, qui écrit un JSON dans son dossier ; son Coût est compté, tour raté compris. `preparer`
+// rend le tour et la lecture validée de ce qu'il a écrit ; `etat` en fait l'état prêt ou échec (lecture nulle, tour
+// raté), que `ecrire` garde. Un relevé « en cours » sans tâche qui travaille (serveur redémarré) se lit comme raté.
+function releverDocument(tache, slug, { libelle, preparer, etat, ecrire }) {
+  taches.demarrer(tache, slug, async () => {
+    let lu = null;
+    try {
+      const { tour, lire } = await preparer();
+      await taches.tour({ ...tour, tache, teach: false, coutVers: (cout) => store.enregistrerCout(slug, tache, cout) });
+      lu = await lire();
+    } catch (e) {
+      console.error(`${libelle} : ${e.message}`);
+    }
+    await ecrire(etat(lu));
+  }, { libelle });
+}
+
 // Repérage du journal de classe : un tour de l'agent en arrière-plan (tâche `point`), qui écrit reperage.json dans le
 // dossier de la semaine ; son coût est compté. Illisible ou tour raté : `echec`, l'Élève passe aux Réponses proposées.
 function lireJournal(slug, semaine) {
-  pointsEnCours.add(slug);
-  (async () => {
-    let reperage = null;
-    try {
+  releverDocument('point', slug, {
+    libelle: `Journal de ${slug}`,
+    async preparer() {
       const profil = await store.lireEleve(slug);
       const categories = categoriesDuNiveau(profil.niveau);
       // Emploi du temps (#270) : la grille active, s'il y en a une, sert à lire un journal qui ne note que les Périodes.
       const grille = grilleActive(await store.lireEmploiDuTemps(slug));
       // Attendus du Programme (#282) : l'agent peut relier chaque notion à au plus un d'entre eux.
       const attendus = attendusDuReperage(await ATTENDUS, profil.niveau, categories);
-      const { cout } = await lancerAgent({
-        cwd: store.journalDir(slug, semaine),
-        prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
-        consignes: consignesReperage(profil, categories, grille, attendus),
-        tache: 'point',
-        teach: false,
-      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutPoint(slug, e.cout); throw e; });
-      await store.enregistrerCoutPoint(slug, cout);
-      reperage = validerReperage(await store.lireReperage(slug, semaine), categories, grille, attendus);
-    } catch (e) {
-      console.error(`Journal de ${slug} : ${e.message}`);
-    }
-    const etat = reperage && !reperage.illisible
+      return {
+        tour: {
+          cwd: store.journalDir(slug, semaine),
+          prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
+          consignes: consignesReperage(profil, categories, grille, attendus),
+        },
+        lire: async () => validerReperage(await store.lireReperage(slug, semaine), categories, grille, attendus),
+      };
+    },
+    etat: (reperage) => (reperage && !reperage.illisible
       ? { etat: 'pret', semaine, matieres: reperage.matieres, ...(reperage.absences && { absences: reperage.absences }),
-        ...(reperage.doutesMatiere && { doutesMatiere: reperage.doutesMatiere }) } : { etat: 'echec', semaine };
-    await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: etat }, null]);
-  })()
-    .catch((e) => console.error(`Journal de ${slug} : ${e.message}`))
-    .finally(() => pointsEnCours.delete(slug));
+        ...(reperage.doutesMatiere && { doutesMatiere: reperage.doutesMatiere }) } : { etat: 'echec', semaine }),
+    ecrire: (etat) => store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: etat }, null]),
+  });
 }
 
 // Épreuves externes (#248) : l'épreuve à venir de l'Élève (selon son Niveau), avec sa
@@ -966,65 +970,51 @@ async function nouveauBilanEpreuve(slug, categorie, idEpreuve, maintenant) {
 // Relevé d'un bulletin déposé : un tour de l'agent en arrière-plan (tâche `bulletin`), qui écrit releve.json ; son
 // coût est compté. Bulletin illisible, relevé vide ou tour raté : `echec`, et le parent saisit à la main.
 function lireBulletin(slug) {
-  bulletinsEnCours.add(slug);
-  (async () => {
-    let releve = null;
-    try {
+  releverDocument('bulletin', slug, {
+    libelle: `Bulletin de ${slug}`,
+    async preparer() {
       const profil = await store.lireEleve(slug);
       const categories = categoriesDuNiveau(profil.niveau);
-      const { cout } = await lancerAgent({
-        cwd: path.join(store.bulletinsDir(slug), 'releve'),
-        prompt: 'Relève le bulletin déposé dans ce dossier (fichiers bulletin-*) et écris releve.json.',
-        consignes: consignesBulletin(profil, categories),
-        tache: 'bulletin',
-        teach: false,
-      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutBulletin(slug, e.cout); throw e; });
-      await store.enregistrerCoutBulletin(slug, cout);
-      const brut = await store.lireReleveExtrait(slug);
-      if (brut && !brut.illisible) releve = validerReleve(brut, categories);
-    } catch (e) {
-      console.error(`Bulletin de ${slug} : ${e.message}`);
-    }
-    const etat = releve?.matieres.length ? { etat: 'pret', releve } : { etat: 'echec' };
-    await store.modifierBulletins(slug, (f) => [{ ...f, releve: etat }, null]);
-  })()
-    .catch((e) => console.error(`Bulletin de ${slug} : ${e.message}`))
-    .finally(() => bulletinsEnCours.delete(slug));
+      return {
+        tour: {
+          cwd: path.join(store.bulletinsDir(slug), 'releve'),
+          prompt: 'Relève le bulletin déposé dans ce dossier (fichiers bulletin-*) et écris releve.json.',
+          consignes: consignesBulletin(profil, categories),
+        },
+        lire: async () => { const brut = await store.lireReleveExtrait(slug); return brut && !brut.illisible ? validerReleve(brut, categories) : null; },
+      };
+    },
+    etat: (releve) => (releve?.matieres.length ? { etat: 'pret', releve } : { etat: 'echec' }),
+    ecrire: (etat) => store.modifierBulletins(slug, (f) => [{ ...f, releve: etat }, null]),
+  });
 }
 
 // Relevé de l'horaire déposé : un tour de l'agent en arrière-plan (tâche `emploiDuTemps`, même Modèle que le
 // Bulletin), qui écrit grille.json ; son coût est compté. Illisible, grille vide ou tour raté : `echec`, et le parent
 // remplit la grille à la main.
 function lireEmploiDuTemps(slug) {
-  horairesEnCours.add(slug);
-  (async () => {
-    let grille = null;
-    try {
+  releverDocument('emploiDuTemps', slug, {
+    libelle: `Emploi du temps de ${slug}`,
+    async preparer() {
       const profil = await store.lireEleve(slug);
       const categories = categoriesDuNiveau(profil.niveau);
-      const { cout } = await lancerAgent({
-        cwd: store.horaireDir(slug),
-        prompt: "Relève l'horaire des cours déposé dans ce dossier (fichiers horaire-*) et écris grille.json.",
-        consignes: consignesEmploiDuTemps(profil, categories),
-        tache: 'emploiDuTemps',
-        teach: false,
-      }).catch(async (e) => { if (e.cout) await store.enregistrerCoutEmploiDuTemps(slug, e.cout); throw e; });
-      await store.enregistrerCoutEmploiDuTemps(slug, cout);
-      const brut = await store.lireGrilleExtraite(slug);
-      if (brut && !brut.illisible) grille = validerGrille(brut, categories);
-    } catch (e) {
-      console.error(`Emploi du temps de ${slug} : ${e.message}`);
-    }
-    const etat = grille && !grilleVide(grille) ? { etat: 'pret', grille } : { etat: 'echec' };
-    await store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: etat }, null]);
-  })()
-    .catch((e) => console.error(`Emploi du temps de ${slug} : ${e.message}`))
-    .finally(() => horairesEnCours.delete(slug));
+      return {
+        tour: {
+          cwd: store.horaireDir(slug),
+          prompt: "Relève l'horaire des cours déposé dans ce dossier (fichiers horaire-*) et écris grille.json.",
+          consignes: consignesEmploiDuTemps(profil, categories),
+        },
+        lire: async () => { const brut = await store.lireGrilleExtraite(slug); return brut && !brut.illisible ? validerGrille(brut, categories) : null; },
+      };
+    },
+    etat: (grille) => (grille && !grilleVide(grille) ? { etat: 'pret', grille } : { etat: 'echec' }),
+    ecrire: (etat) => store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: etat }, null]),
+  });
 }
 
 async function regenererPropositions(slug) {
   const anciennes = await store.lirePropositions(slug); // 404 si l'Élève n'existe pas
-  if (propositionsEnCours.has(slug)) throw new HttpError(409, 'Des idées sont déjà en préparation');
+  if (taches.travaille('propositions', slug)) throw new HttpError(409, 'Des idées sont déjà en préparation');
   genererPropositions(slug, anciennes ?? [], { varier: true });
   return lirePropositions(slug);
 }
@@ -1033,38 +1023,34 @@ async function regenererPropositions(slug) {
 // en arrière-plan, que l'Élève n'attend jamais, écrit des Variantes pour les Questions de la Leçon à varier (voir
 // lib/variantes.js). Un seul tour à la fois par Élève : une Leçon arrivée pendant ce tour est reprise juste après.
 function varierQuestions(slug, id) {
-  if (variantesEnCours.has(slug)) {
-    variantesARelancer.set(slug, new Set([...(variantesARelancer.get(slug) ?? []), id]));
-    return;
-  }
-  variantesEnCours.add(slug);
-  (async () => {
+  const lance = taches.demarrer('variantes', slug, async () => {
     const cles = await store.demanderVariantes(slug, id);
     if (!cles.length) return;
     try {
       const profil = await store.lireEleve(slug);
-      const { cout } = await lancerAgent({
+      await taches.tour({
         cwd: store.variantesDir(slug, id),
         prompt: `Écris ${VARIANTES_PAR_QUESTION} variantes pour chacune des ${cles.length} questions de questions-a-varier.json.`,
         consignes: consignesVariantes(profil), // le Profil pour présenter l'Élève (âge, niveau)
         tache: 'variantes', // Modèle fixé par la tâche, pas par le Profil (ADR 0005)
         teach: false,
+        coutVers: (cout) => store.enregistrerCout(slug, 'variantes', cout),
       });
-      await store.enregistrerCoutVariantes(slug, cout);
     } catch (e) {
       console.error(`Variantes de ${slug}/${id} : ${e.message}`);
     } finally {
       await store.rattacherVariantes(slug, id, cles);
     }
-  })()
-    .catch((e) => console.error(`Variantes de ${slug}/${id} : ${e.message}`))
-    .finally(() => {
-      variantesEnCours.delete(slug);
+  }, {
+    libelle: `Variantes de ${slug}/${id}`,
+    fin: () => {
       // La Leçon de ce tour n'est pas reprise tout de suite (un tour raté n'est pas retenté sans nouvelle réponse).
       const suivantes = [...(variantesARelancer.get(slug) ?? [])].filter((lecon) => lecon !== id);
       variantesARelancer.delete(slug);
       for (const lecon of suivantes) varierQuestions(slug, lecon);
-    });
+    },
+  });
+  if (!lance) variantesARelancer.set(slug, new Set([...(variantesARelancer.get(slug) ?? []), id]));
 }
 
 // Images d'une Question servie hors de sa Page de leçon (Révisions du jour) : son image (US25) et celles de la copie
@@ -1404,7 +1390,7 @@ async function api(req, res, segments) {
     if (m === 'GET') return json(res, 200, await etatBulletins(slug));
     if (m === 'POST') {
       const { fichiers } = await lireCorps(req, 40_000_000);
-      if (bulletinsEnCours.has(slug)) throw new HttpError(409, 'Un bulletin est déjà en cours de lecture');
+      if (taches.travaille('bulletin', slug)) throw new HttpError(409, 'Un bulletin est déjà en cours de lecture');
       await store.preparerReleve(slug, fichiers);
       await store.modifierBulletins(slug, (f) => [{ ...f, releve: { etat: 'en-cours', depuis: new Date(maintenant).toISOString() } }, null]);
       lireBulletin(slug);
@@ -1429,7 +1415,7 @@ async function api(req, res, segments) {
     if (m === 'GET') return json(res, 200, await etatEmploiDuTemps(slug));
     if (m === 'POST') {
       const { fichiers } = await lireCorps(req, 40_000_000);
-      if (horairesEnCours.has(slug)) throw new HttpError(409, 'Un horaire est déjà en cours de lecture');
+      if (taches.travaille('emploiDuTemps', slug)) throw new HttpError(409, 'Un horaire est déjà en cours de lecture');
       await store.preparerHoraire(slug, fichiers);
       await store.modifierEmploiDuTemps(slug, (f) => [{ ...f, releve: { etat: 'en-cours', depuis: new Date(maintenant).toISOString() } }, null]);
       lireEmploiDuTemps(slug);
@@ -1444,7 +1430,7 @@ async function api(req, res, segments) {
     }
     if (m === 'DELETE') {
       // Relevé abandonné (relecture annulée, ou échec lu) : la grille active ne change pas.
-      if (horairesEnCours.has(slug)) throw new HttpError(409, 'Un horaire est en cours de lecture');
+      if (taches.travaille('emploiDuTemps', slug)) throw new HttpError(409, 'Un horaire est en cours de lecture');
       await store.modifierEmploiDuTemps(slug, (f) => { if (!f?.releve) return [f, null]; const { releve: _abandonne, ...reste } = f; return [reste, null]; });
       return json(res, 200, await etatEmploiDuTemps(slug));
     }
@@ -1601,7 +1587,7 @@ async function api(req, res, segments) {
     }
     if (id === 'journal' && !r3 && m === 'POST') {
       const { fichiers } = await lireCorps(req, 40_000_000);
-      if (pointsEnCours.has(slug)) throw new HttpError(409, 'Le journal est déjà en cours de lecture');
+      if (taches.travaille('point', slug)) throw new HttpError(409, 'Le journal est déjà en cours de lecture');
       const semaine = semaineDe(maintenant);
       await store.deposerJournal(slug, semaine, fichiers);
       await store.modifierPoint(slug, (f) => [{ ...(f ?? {}), reperage: { etat: 'en-cours', semaine } }, null]);

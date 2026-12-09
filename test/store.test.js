@@ -461,3 +461,31 @@ test('Emploi du temps (revue #265) : lu sans passer par une modification ; null 
   assert.deepEqual(await store.lireEmploiDuTemps('zoe'), { grilles: [{ id: 'g1', date: 'd', grille: { periodes: [] } }] });
   await assert.rejects(store.lireEmploiDuTemps('personne'), { status: 404 });
 });
+
+test('Élèves : un fichier à côté des dossiers d\'Élèves ne casse pas la liste', async () => {
+  await fs.writeFile(path.join(dossier, 'reglages.json'), '{}');
+  assert.deepEqual((await store.listerEleves()).map((e) => e.pseudo), ['Zoé']);
+});
+
+test('Réglages : fichier absent → aucun réglage ; écriture, valeur égale au conseil retirée, réinitialisation', async () => {
+  const fichier = path.join(dossier, 'reglages.json');
+  assert.deepEqual(await store.lireReglages(), {});
+  await store.ecrireReglage('page', { modele: 'sonnet', effort: 'medium' });
+  await store.ecrireReglage('carte', { modele: 'haiku', effort: 'high' });
+  assert.deepEqual(JSON.parse(await fs.readFile(fichier, 'utf8')), { page: { modele: 'sonnet', effort: 'medium' }, carte: { modele: 'haiku', effort: 'high' } });
+  await store.ecrireReglage('page', { modele: 'opus', effort: 'low' }); // égal au conseil
+  assert.deepEqual(await store.lireReglages(), { carte: { modele: 'haiku', effort: 'high' } });
+  await store.reinitialiserReglages();
+  assert.deepEqual(JSON.parse(await fs.readFile(fichier, 'utf8')), {});
+});
+
+test('Réglages : valeur invalide refusée (400), fichier illisible ou entrée invalide ignorés', async () => {
+  for (const [tache, corps] of [['page', { modele: 'gpt', effort: 'low' }], ['page', { modele: 'opus', effort: 'max' }], ['inconnue', { modele: 'opus', effort: 'low' }], ['page', null]]) {
+    await assert.rejects(store.ecrireReglage(tache, corps), { status: 400 }, tache);
+  }
+  const fichier = path.join(dossier, 'reglages.json');
+  await fs.writeFile(fichier, '{ pas du json');
+  assert.deepEqual(await store.lireReglages(), {});
+  await fs.writeFile(fichier, JSON.stringify({ page: { modele: 'gpt', effort: 'low' }, rebond: { modele: 'sonnet', effort: 'low' } }));
+  assert.deepEqual(await store.lireReglages(), { rebond: { modele: 'sonnet', effort: 'low' } });
+});

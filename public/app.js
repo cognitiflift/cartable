@@ -24,6 +24,7 @@ import {
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
+import { svgProf } from '/prof-pixel.js';
 import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
 import { J_AI_FINI } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
@@ -71,6 +72,12 @@ const h = (tag, attrs = {}, ...enfants) => {
   }
   el.append(...garder(enfants).flatMap((e) => [avecEmoji(e)].flat())); // emoji décoratifs masqués aux lecteurs d'écran (#168)
   return el;
+};
+// Le prof au travail en pixel art (public/prof-pixel.js), décoratif : pendant qu'il prépare une Leçon.
+const profAuTravail = (options) => {
+  const boite = document.createElement('span');
+  boite.innerHTML = svgProf(options);
+  return boite.firstChild;
 };
 const garder = (enfants) => enfants.flat(Infinity).filter((e) => e != null && e !== false);
 const montrer = (...enfants) => app.replaceChildren(...garder(enfants));
@@ -2190,6 +2197,7 @@ function voileAttente() {
     requestAnimationFrame(() => {
       carte.replaceChildren(
         titreCarte,
+        profAuTravail(),
         ligneLecon({ objectifs: [] }),
         h('p', { className: 'doux' }, duree),
         h('p', { className: 'attente-ensuite' }, ensuite),
@@ -2470,6 +2478,9 @@ function ecranNouvelleLecon(profil) {
 const LIBELLES_REBOND = { revoir: '🔁 Revoir', defi: '🏆 Défi', suivante: '➡️ Étape suivante', reviser: '📚 Réviser', commencer: '🚀 Commencer' };
 const libelleRebond = (action, ensuite) => (action === 'suivante' && ensuite ? `${LIBELLES_REBOND.suivante} : ${ensuite}` : LIBELLES_REBOND[action]);
 
+// Pendant que le prof prépare une page, l'Élève le voit se mettre au travail avant de passer aux Révisions du jour.
+const DELAI_BASCULE_MS = 2500;
+
 // Séance sans saisie libre : la page de leçon en plein écran. Une question du prof s'affiche au centre avec ses
 // Réponses proposées ; après un quiz, son retour s'affiche au-dessus du bouton de la suite recommandée.
 // Tout se déduit du dernier message du prof.
@@ -2494,7 +2505,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     revisions.replaceChildren();
   };
   const afficherBarreRevisions = () => barreRevisions.replaceChildren(attente
-    ? h('strong', {}, '🧠 Mes révisions du jour · ⏳ ton prof prépare la suite…')
+    ? h('strong', {}, attente.prepare ? [profAuTravail({ petit: true }), ' 🧠 Mes révisions du jour · ton prof prépare ta page…'] : '🧠 Mes révisions du jour · ⏳ ton prof prépare la suite…')
     : h('strong', {}, erreur.textContent ? `⚠️ ${erreur.textContent}` : '✅ Ta page est prête !'),
   h('button', { className: attente ? 'secondaire' : '', onclick: fermerRevisions }, attente ? '↩️ Retour à la leçon' : '▶️ Retourner à la leçon'));
   const ouvrirRevisions = () => {
@@ -2568,7 +2579,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
     const bulle = (...enfants) => h('div', { className: 'bulle-prof' }, ...enfants);
     let contenu = null;
     if (attente?.centre) {
-      contenu = h('div', { className: `seance-centre ${voile}` }, bulle(attente.texte),
+      contenu = h('div', { className: `seance-centre ${voile}` }, attente.prepare && profAuTravail(), bulle(attente.texte),
         h('button', { className: 'secondaire', onclick: ouvrirRevisions }, '🧠 Faire mes révisions du jour en attendant'));
     }
     else if (attente) contenu = h('div', { className: 'apres-quiz' }, h('div', { className: 'retour' }, attente.texte));
@@ -2607,10 +2618,24 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   // L'attente centrée d'un tour de page (#330) suit l'étape du tour : le prof qui corrige son quiz « relit sa copie ».
   let suiviEtape = null;
   const arreterSuivi = () => { suiviEtape?.arreter(); suiviEtape = null; };
+  // Quand le prof prépare une page (`prepare`), l'écran passe tout seul aux Révisions du jour après un court instant,
+  // s'il y en a à faire : l'Élève voit d'abord le prof se mettre au travail. Une seule fois par tour ; s'il revient
+  // à la Leçon, on ne le renvoie pas aux révisions.
+  let bascule = null;
+  let numeroTour = 0;
+  const basculerVersRevisions = (pour) => {
+    clearTimeout(bascule);
+    const n = ++numeroTour;
+    if (apercu || !pour.prepare) return;
+    const dues = api(`eleves/${profil.slug}/revisions`).then((r) => r.dues > 0, () => false);
+    const toujours = () => n === numeroTour && attente && revisions.isConnected && revisions.style.display === 'none';
+    bascule = setTimeout(async () => { if (toujours() && await dues && toujours()) ouvrirRevisions(); }, DELAI_BASCULE_MS);
+  };
   const tour = async (nouvelleAttente, requete) => {
     attente = nouvelleAttente;
     erreur.textContent = '';
     afficher();
+    basculerVersRevisions(nouvelleAttente);
     arreterSuivi();
     suiviEtape = !nouvelleAttente.centre ? null : suivreEtape(() => api(`eleves/${profil.slug}/tour`), (etape) => {
       if (etape !== 'relit' || attente?.texte !== nouvelleAttente.texte) return;
@@ -2622,16 +2647,17 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
       retourFerme = false;
     } catch (e) { erreur.textContent = e.message; }
     arreterSuivi();
+    clearTimeout(bascule);
     attente = null;
     afficherEntete();
     afficher();
     afficherBarreRevisions();
   };
-  const demarrer = () => tour({ texte: '⏳ Ton prof prépare ta première page…', centre: true },
+  const demarrer = () => tour({ texte: '⏳ Ton prof prépare ta première page…', centre: true, prepare: true },
     () => api(`eleves/${profil.slug}/lecons/${id}/demarrage`, { method: 'POST', body: {} }));
   const repondre = (texte) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true },
     () => api(`eleves/${profil.slug}/lecons/${id}/messages`, { method: 'POST', body: { texte } }));
-  const choisirRebond = (action) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true },
+  const choisirRebond = (action) => tour({ texte: '⏳ Ton prof prépare la suite…', centre: true, prepare: true },
     () => api(`eleves/${profil.slug}/lecons/${id}/rebonds`, { method: 'POST', body: { action } }));
 
   // Les quiz des pages de leçon envoient leur score par postMessage (voir les consignes de l'agent) :

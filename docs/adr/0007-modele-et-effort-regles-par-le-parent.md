@@ -1,0 +1,26 @@
+# Modèle et effort réglés par le parent, Opus low par défaut
+
+Depuis le passage du prof à Opus 5.5, les Pages de leçon sont meilleures mais l'Élève attend trop : environ 105 s par Page de leçon et 130 s par carte de ligne en Opus effort medium. L'ADR 0005 faisait dépendre le Modèle des Pages du Profil (Sonnet ou Haiku pour la plupart) et figeait le reste dans une table du code. Un banc sur le NAS (appels réels reproduisant `lancerAgent`) a mesuré :
+
+| Réglage | Page de leçon | Carte |
+| --- | --- | --- |
+| Opus medium | 105 s | 130 s |
+| Opus low | 43-60 s | 23 s |
+| Sonnet medium | 77 s | 39 s |
+| Sonnet low | 49 s | 24 s |
+| Haiku medium | 89 s | 78 s |
+| Haiku low | 83 s | 38 s |
+
+Haiku n'est pas plus rapide, et Opus low est aussi bon qu'Opus medium à l'œil du parent, sauf sur les schémas et la forme des quiz (traités par la relecture du prof, hors de cet ADR).
+
+## Décision
+
+- **La table de `lib/modele.js` devient la table des réglages conseillés** : Opus `low` pour les 11 appels, sauf les Propositions en Haiku `low`. Le marqueur « Modèle du Profil » disparaît.
+- **Le Modèle de secours reste dérivé du Modèle principal** (Opus vers Sonnet, Sonnet vers Haiku, Haiku vers Sonnet).
+- **Le Modèle quitte le Profil** : plus de champ dans le formulaire ni dans la validation. Un `modele` déjà écrit dans un `profil.json` reste tel quel, sans effet et sans migration. La config ne renvoie plus `modeleDefaut`.
+- **Le parent règle le Modèle et l'effort par appel** dans un écran de Réglages commun à tous les Élèves, parce que le quota de l'abonnement est commun (ADR 0001) ; les appels qu'il n'a pas changés suivent le conseil de l'appli.
+
+## Conséquences
+
+- Les Pages de leçon, les Variantes, les cartes, le Bulletin, l'Emploi du temps et le Point passent à Opus : plus de qualité, pour un quota consommé plus vite sur Sonnet et Haiku, à arbitrer par le parent dans les Réglages.
+- Un Élève existant réglé sur Haiku ou Sonnet suit désormais les réglages conseillés, sans manipulation.

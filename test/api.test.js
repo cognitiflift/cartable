@@ -1394,33 +1394,28 @@ test('Propositions : régénérées après chaque tour de séance, d\'après le 
   assert.match(consignes, /Primaire 6/);
 });
 
-test('Modèle selon la tâche : les Pages de leçon passent le Modèle de l\'Élève (effort low) ; les Propositions passent toujours Haiku (effort low) ; un Modèle de secours à chaque appel', async () => {
+test('Modèle selon la tâche : les Pages de leçon partent en Opus low, même pour un Profil avec un ancien Modèle ; les Propositions en Haiku low ; un Modèle de secours à chaque appel', async () => {
   const { data: config } = await appel('/api/config');
-  assert.equal(config.modeleDefaut, 'sonnet');
-  assert.deepEqual(config.modeles.map((m) => m.id), ['haiku', 'sonnet', 'opus']);
-  assert.ok(config.modeles.every((m) => m.libelle && m.description));
+  assert.equal(config.modeleDefaut, undefined);
 
-  assert.equal((await appel('/api/eleves', 'POST', { pseudo: 'Mod-Defaut', age: 9, niveau: 'Primaire 4' })).data.modele, 'sonnet');
-  await attendrePropositions('mod-defaut');
-  assert.equal((await appel('/api/eleves', 'POST', { pseudo: 'Mod-Invalide', age: 9, niveau: 'Primaire 4', modele: 'fable' })).status, 400);
-  const cree = await appel('/api/eleves', 'POST', { pseudo: 'Mod-Test', age: 9, niveau: 'Primaire 4', modele: 'opus' });
-  assert.equal(cree.data.modele, 'opus');
+  const cree = await appel('/api/eleves', 'POST', { pseudo: 'Mod-Test', age: 9, niveau: 'Primaire 4', modele: 'haiku' });
+  assert.equal(cree.status, 201);
   await attendrePropositions('mod-test');
   assert.match(await argsPropositions(), /--model\nhaiku\n/);
   assert.match(await argsPropositions(), /--effort\nlow\n/);
   assert.match(await argsPropositions(), /--fallback-model\nsonnet\n/);
 
-  const lecon = (await appel('/api/eleves/mod-test/lecons', 'POST', { sujet: 'les comètes' })).data;
-  const args = () => fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
-  assert.match(await args(), /--model\nopus\n/);
-  assert.match(await args(), /--effort\nlow\n/);
-  assert.match(await args(), /--fallback-model\nsonnet\n/);
+  // Un Profil existant dont le fichier porte encore un Modèle : sans effet, ni migration.
+  const fichier = path.join(eleves, 'mod-test', 'profil.json');
+  await fs.writeFile(fichier, JSON.stringify({ ...JSON.parse(await fs.readFile(fichier, 'utf8')), modele: 'haiku' }));
+  assert.equal((await appel('/api/eleves/mod-test', 'PUT', { age: 10 })).status, 200);
+  assert.equal(JSON.parse(await fs.readFile(fichier, 'utf8')).modele, 'haiku');
 
-  // Changer de Modèle vaut dès l'appel suivant (une session neuve depuis la première page).
-  assert.equal((await appel('/api/eleves/mod-test', 'PUT', { modele: 'sonnet' })).data.modele, 'sonnet');
-  assert.equal((await appel(`/api/eleves/mod-test/lecons/${lecon.id}/messages`, 'POST', { texte: 'ok' })).status, 200);
-  assert.match(await args(), /--model\nsonnet\n/);
-  assert.match(await args(), /--fallback-model\nhaiku\n/);
+  const lecon = (await appel('/api/eleves/mod-test/lecons', 'POST', { sujet: 'les comètes' })).data;
+  const args = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(args, /--model\nopus\n/);
+  assert.match(args, /--effort\nlow\n/);
+  assert.match(args, /--fallback-model\nsonnet\n/);
   await attendrePropositions('mod-test');
 });
 
@@ -2672,7 +2667,7 @@ test('Variantes : demandées en arrière-plan quand une Question atteint deux r�
   });
   const questions = await avecVariantes(lecon);
   const args = await fs.readFile(path.join(dossier, 'args-variantes'), 'utf8');
-  assert.match(args, /--model\nhaiku\n/);
+  assert.match(args, /--model\nopus\n/);
   assert.match(args, /--effort\nlow\n/);
   assert.doesNotMatch(args, /--add-dir/);
   // Deux variantes valides par Question, les mal formées écartées ; Objectifs de la Question d'origine.
@@ -5259,7 +5254,7 @@ test('Emploi du temps : sans grille, rien d’actif ; un dépôt donne une grill
   assert.deepEqual(d.releve.grille.periodes[4].cases.mardi.matieres.map((m) => m.intitule), ['FMTT', 'Maths G2']);
   assert.equal(d.active, null, 'rien n’est actif tant que le parent n’a pas relu');
   const args = await fs.readFile(path.join(dossier, 'args-horaire'), 'utf8');
-  assert.match(args, /--model\nsonnet/);
+  assert.match(args, /--model\nopus/);
   assert.match(args, /FRges/);
   assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.emploiDuTemps.tours, 1);
   assert.equal((await appel(`/api/eleves/${slug}/couts`)).data.parTache.bulletin.tours, 0);

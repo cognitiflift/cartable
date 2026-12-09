@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, MODELE_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
+import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { consigneDifficulte } from './lib/difficulte.js';
 import { lancerAgent, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
@@ -321,7 +321,6 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
       prompt: premier ? `/mattpocock-skills:teach ${prompt}` : neuve ? `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz })}\n\n${prompt}` : preambule(prompt, lecon, { resultatsQuiz }),
       sessionId: neuve ? null : lecon.sessionId,
       consignes: consignesLecon(profil),
-      modele: profil.modele,
       tache: tache ?? (lecon.pages.length ? 'page' : 'premiereSeance'),
     });
     // Les Questions signalées que ce tour a données au prof (#146) ne lui seront plus données.
@@ -419,7 +418,6 @@ function preparerPageSuivante(slug, id) {
         cwd,
         prompt: `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz: false, signalements: false })}\n\n${consignePreparation(prevision, lecon)}`,
         consignes: consignesLecon(profil),
-        modele: profil.modele,
         tache: 'rebond',
       });
       return { reponse, sessionId, cout: cout && { ...cout, relais: true, preparee: true } };
@@ -501,7 +499,6 @@ function genererPropositions(slug, anciennes = [], { varier = false } = {}) {
       cwd: await store.preparerPropositionsDir(slug),
       prompt: `Prépare ${profil.nombrePropositions} Propositions de nouvelles Leçons pour cet élève.`,
       consignes: consignesPropositions(profil, lecons, dejaProposes),
-      modele: profil.modele,
       tache: 'propositions',
       teach: false,
     });
@@ -832,7 +829,7 @@ async function questionsDeLaMatiere(slug, semaine, m, role, date) {
         cwd: travail,
         prompt: `Écris questions-point.json : les questions du Point de la semaine sur « ${m.notion} ».`,
         consignes,
-        tache: 'questionsPoint', // Opus par la tâche : le Modèle du Profil n'entre pas ici (ADR 0005)
+        tache: 'questionsPoint', // Opus par la tâche (ADR 0005 et 0007)
         teach: false,
         kit: true, // la documentation du Kit, pour ses formats de question ; pas le skill teach : aucune page à écrire
       }).catch(async (e) => { if (e.cout) await store.ajouterCoutLecon(slug, m.lecon, e.cout); throw e; });
@@ -881,7 +878,6 @@ function lireJournal(slug, semaine) {
         cwd: store.journalDir(slug, semaine),
         prompt: 'Lis le journal de classe photographié dans ce dossier (fichiers journal-*) et écris reperage.json.',
         consignes: consignesReperage(profil, categories, grille, attendus),
-        modele: profil.modele,
         tache: 'point',
         teach: false,
       }).catch(async (e) => { if (e.cout) await store.enregistrerCoutPoint(slug, e.cout); throw e; });
@@ -943,7 +939,6 @@ function lireBulletin(slug) {
         cwd: path.join(store.bulletinsDir(slug), 'releve'),
         prompt: 'Relève le bulletin déposé dans ce dossier (fichiers bulletin-*) et écris releve.json.',
         consignes: consignesBulletin(profil, categories),
-        modele: profil.modele,
         tache: 'bulletin',
         teach: false,
       }).catch(async (e) => { if (e.cout) await store.enregistrerCoutBulletin(slug, e.cout); throw e; });
@@ -974,7 +969,6 @@ function lireEmploiDuTemps(slug) {
         cwd: store.horaireDir(slug),
         prompt: "Relève l'horaire des cours déposé dans ce dossier (fichiers horaire-*) et écris grille.json.",
         consignes: consignesEmploiDuTemps(profil, categories),
-        modele: profil.modele,
         tache: 'emploiDuTemps',
         teach: false,
       }).catch(async (e) => { if (e.cout) await store.enregistrerCoutEmploiDuTemps(slug, e.cout); throw e; });
@@ -1305,7 +1299,7 @@ async function api(req, res, segments) {
   const [r1, slug, r2, id, r3] = segments;
   const m = req.method;
   const maintenant = maintenantDe(req.headers); // lu une fois par requête (lib/horloge.js)
-  if (r1 === 'config' && m === 'GET') return json(res, 200, { niveaux: NIVEAUX, categories: CATEGORIES, nombrePropositionsDefaut: NOMBRE_PROPOSITIONS_DEFAUT, modeles: MODELES, modeleDefaut: MODELE_DEFAUT, cadrage: QUESTIONS_CADRAGE, cadrageAvecSujet: QUESTIONS_AVEC_SUJET, questionsCadrage: { libre: questionsDuMode('libre'), revision: questionsDuMode('revision'), attendu: questionsDuMode('attendu') }, sujetMax: SUJET_MAX });
+  if (r1 === 'config' && m === 'GET') return json(res, 200, { niveaux: NIVEAUX, categories: CATEGORIES, nombrePropositionsDefaut: NOMBRE_PROPOSITIONS_DEFAUT, modeles: MODELES, cadrage: QUESTIONS_CADRAGE, cadrageAvecSujet: QUESTIONS_AVEC_SUJET, questionsCadrage: { libre: questionsDuMode('libre'), revision: questionsDuMode('revision'), attendu: questionsDuMode('attendu') }, sujetMax: SUJET_MAX });
   if (r1 !== 'eleves') throw new HttpError(404, 'Introuvable');
 
   if (!slug) {

@@ -19,10 +19,10 @@ import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
-  confirmationFichiers, messageSujet, FICHIERS_MANQUANTS,
+  confirmationFichiers, messageSujet, FICHIERS_MANQUANTS, TITRE_RELECTURE, titreAttente,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
-import { ErreurApi, chargerProfil, avecAttente, lireEnParallele } from '/chargement.js';
+import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
 import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
 import { J_AI_FINI } from '/libelle-continuer.js';
@@ -2170,19 +2170,26 @@ function voileAttente() {
     element.hidden = false;
   };
   const lever = () => {
+    suiviEtape?.arreter();
+    suiviEtape = null;
     element.hidden = true;
     element.replaceChildren();
     for (const el of dessous()) el.inert = false;
   };
   // L'attente est un état (jamais rouge) : la carte, région d'état, est remplie après sa pose pour être annoncée.
   // La nouvelle ligne y est « en travaux », dessinée par `ligneLecon`, à la couleur de sa Catégorie quand elle est connue.
-  const attendre = ({ sujet, categorie, mode }) => {
+  // Le titre suit l'étape du tour (#330), sondée tant que la carte d'attente est posée : `lever` arrête le sondage.
+  let suiviEtape = null;
+  const attendre = ({ sujet, categorie, mode, slug }) => {
     const { titre, duree, ensuite } = carteAttente({ sujet, mode });
     const carte = h('section', { className: 'carte carte-attente', role: 'status', tabIndex: -1, style: categorie ? styleLigne(categorie) : '--ligne: var(--ligne-autre)' });
+    const titreCarte = h('h2', {}, titre);
     poser(carte);
+    suiviEtape?.arreter();
+    suiviEtape = slug ? suivreEtape(() => api(`eleves/${slug}/tour`), (etape) => { titreCarte.textContent = titreAttente(etape, titre); }) : null;
     requestAnimationFrame(() => {
       carte.replaceChildren(
-        h('h2', {}, titre),
+        titreCarte,
         ligneLecon({ objectifs: [] }),
         h('p', { className: 'doux' }, duree),
         h('p', { className: 'attente-ensuite' }, ensuite),
@@ -2193,6 +2200,7 @@ function voileAttente() {
   // L'erreur est une alerte, à la place de la carte d'attente : le message du serveur, puis de quoi repartir.
   // `reessayer` et `revenir` sont appelés une fois la carte levée.
   const echouer = ({ message, reessayer, revenir, libelleRetour = 'Retour aux idées' }) => {
+    suiviEtape?.arreter();
     const { titre, message: texte } = carteErreur({ message });
     const bouton = h('button', { onclick: () => { lever(); reessayer(); } }, 'Réessayer');
     poser(h('section', { className: 'carte carte-attente echec', role: 'alert' },
@@ -2220,7 +2228,7 @@ async function ouvrirAttendu(profil, a) {
   quitterEcran = () => { actif = false; voile.lever(); precedent(); };
   await new Promise((fini) => {
     const envoyer = async () => {
-      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre' });
+      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre', slug: profil.slug });
       try {
         const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { attendu: a.id, cadrage } });
         if (actif) location.hash = `#/lecon/${lecon.id}`;
@@ -2278,7 +2286,7 @@ function ecranNouvelleLecon(profil) {
 
   const voile = voileAttente();
   const preparer = async (demarrage, revenir) => {
-    voile.attendre(demarrage);
+    voile.attendre({ ...demarrage, slug: profil.slug });
     try {
       const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { ...(await demarrage.envoi()), cadrage: cadrages.get(demarrage.cle) } });
       // L'Élève a pu revenir à « Mes leçons » : la Leçon y est déjà et finit de se préparer, on ne l'y ramène pas de force.
@@ -2596,14 +2604,24 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   };
 
   // Un tour de parole : on montre que le prof travaille, puis l'écran suit son nouveau message.
+  // L'attente centrée d'un tour de page (#330) suit l'étape du tour : le prof qui corrige son quiz « relit sa copie ».
+  let suiviEtape = null;
   const tour = async (nouvelleAttente, requete) => {
     attente = nouvelleAttente;
     erreur.textContent = '';
     afficher();
+    suiviEtape?.arreter();
+    suiviEtape = !nouvelleAttente.centre ? null : suivreEtape(() => api(`eleves/${profil.slug}/tour`), (etape) => {
+      if (etape !== 'relit' || attente?.texte !== nouvelleAttente.texte) return;
+      attente = { ...nouvelleAttente, texte: `⏳ ${TITRE_RELECTURE}` };
+      afficher();
+    });
     try {
       lecon = await requete();
       retourFerme = false;
     } catch (e) { erreur.textContent = e.message; }
+    suiviEtape?.arreter();
+    suiviEtape = null;
     attente = null;
     afficherEntete();
     afficher();
@@ -2654,7 +2672,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   window.addEventListener('message', recevoirSignalement);
   window.addEventListener('message', recevoirPrediction);
   window.addEventListener('message', recevoirScore);
-  quitterEcran = () => { suivi?.arreter(); window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
+  quitterEcran = () => { suivi?.arreter(); suiviEtape?.arreter(); window.removeEventListener('message', recevoirScore); window.removeEventListener('message', recevoirSignalement); window.removeEventListener('message', recevoirPrediction); };
 
   afficherEntete();
   afficher();

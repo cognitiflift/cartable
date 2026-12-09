@@ -84,3 +84,7 @@ export const texteBilan = (categorie) => ({
   cartouche: 'Bilan',
   accroche: 'Quelques questions pour trouver ton point de départ. Pas de note.',
 });
+
+// Titre de l'attente d'un tour du prof selon l'étape du tour (#330) : à l'étape `relit`, le prof corrige son quiz.
+export const TITRE_RELECTURE = 'Ton prof relit sa copie…';
+export const titreAttente = (etape, titre) => (etape === 'relit' ? TITRE_RELECTURE : titre);

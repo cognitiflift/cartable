@@ -49,3 +49,16 @@ export async function lireEnParallele(lectures) {
     ? { valeur: resultats[i].value }
     : { erreur: resultats[i].reason }]));
 }
+
+// Étape du tour que l'Élève attend (#330) : interroge `lire()` ({ etape } ou null) toutes les `delai` ms et appelle
+// `surEtape(etape)` à chaque réponse qui en porte une. Une lecture qui échoue est ignorée (le tour continue sans elle).
+// `arreter()` coupe le sondage ; une réponse qui arrive après n'appelle plus rien. `minuteur` se remplace dans les tests.
+export const DELAI_ETAPE_MS = 3000;
+export function suivreEtape(lire, surEtape, { delai = DELAI_ETAPE_MS, minuteur = globalThis } = {}) {
+  let actif = true;
+  const id = minuteur.setInterval(async () => {
+    const lu = await lire().catch(() => null);
+    if (actif && lu?.etape) surEtape(lu.etape);
+  }, delai);
+  return { arreter: () => { actif = false; minuteur.clearInterval(id); } };
+}

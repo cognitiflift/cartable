@@ -19,6 +19,9 @@ Haiku n'est pas plus rapide, et Opus low est aussi bon qu'Opus medium à l'œil 
 - **Le Modèle de secours reste dérivé du Modèle principal** (Opus vers Sonnet, Sonnet vers Haiku, Haiku vers Sonnet).
 - **Le Modèle quitte le Profil** : plus de champ dans le formulaire ni dans la validation. Un `modele` déjà écrit dans un `profil.json` reste tel quel, sans effet et sans migration. La config ne renvoie plus `modeleDefaut`.
 - **Le parent règle le Modèle et l'effort par appel** dans un écran de Réglages commun à tous les Élèves, parce que le quota de l'abonnement est commun (ADR 0001) ; les appels qu'il n'a pas changés suivent le conseil de l'appli.
+- **Stockage (#327)** : un fichier global `reglages.json` dans le dossier des données, à côté des Espaces personnels. Il ne contient que les tâches changées (`{ "page": { "modele": "sonnet", "effort": "medium" } }`) : un réglage égal au conseil en est retiré, et revenir aux conseils le vide. Fichier absent ou illisible, tâche absente ou entrée invalide (tâche inconnue, Modèle hors Haiku, Sonnet, Opus, effort hors low, medium, high) : le conseil s'applique. La liste des Élèves ne lit que les dossiers, pour que ce fichier voisin ne la casse pas.
+- **Résolution** : `modeleDeLaTache(tache, reglages)` prend le réglage du parent s'il est valide, sinon le conseil ; le secours se dérive du Modèle retenu. `lancerAgent` relit le fichier à chaque appel (le serveur branche la lecture au démarrage) : un changement vaut dès l'appel suivant, sans redémarrage.
+- **API** : `GET /api/reglages` (par tâche : clé, groupe `attend` ou `arriere-plan`, libellé, phrase de rôle, réglage conseillé, réglage effectif, changé ; plus les Modèles et efforts permis), `PUT /api/reglages/:tache` avec `{ modele, effort }` (400 sur une valeur ou une tâche invalide), `DELETE /api/reglages`. Chacune renvoie l'état à jour. L'écran `#/reglages` s'ouvre depuis « Qui es-tu ? », sans mot de passe, comme la Vue parent.
 
 ## Conséquences
 

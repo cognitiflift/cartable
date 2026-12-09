@@ -21,6 +21,10 @@ Réglage du Profil, coupé par défaut : un bouton « 🔊 » lit le texte d'une
 Modèle de langage avec lequel l'agent travaille, réglé appel par appel par le parent dans les Réglages, pour tous les Élèves (plus dans le Profil : un `modele` resté dans un ancien fichier est sans effet). Sans réglage, la table des réglages conseillés de `lib/modele.js` s'applique : Opus avec l'effort low, sauf les Propositions en Haiku low. Un **Modèle de secours** (`SECOURS`, dérivé du Modèle principal) le remplace quand il est surchargé ou indisponible (pas quand le quota est épuisé).
 _Avoid_: IA (trop vague : désigne aussi bien l'agent)
 
+**Réglages**:
+Modèle et effort de chacun des appels du prof (un par Type de tâche), choisis par le parent pour tous les Élèves dans l'écran Réglages, ouvert depuis « Qui es-tu ? » sans mot de passe. Seuls les appels changés sont gardés (`reglages.json`, à côté des Espaces personnels) ; les autres suivent les réglages conseillés de `lib/modele.js`. Un changement vaut dès l'appel suivant.
+_Avoid_: préférences, configuration (la Vue parent a aussi un bloc « Réglages et coûts », propre à un Élève)
+
 **Niveau de scolarité**:
 Classe de l'Élève dans le système scolaire belge francophone, choisie dans une liste fermée (sauf précision contraire de l'Élève).
 _Avoid_: niveau tout court (confusion avec Niveau de Leçon)

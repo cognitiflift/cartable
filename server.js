@@ -75,6 +75,7 @@ const questionsPointEnCours = new Map(); // élève → semaines dont les questi
 const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
 const horairesEnCours = new Set(); // élèves dont l'Emploi du temps est en cours de relevé (#267) : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
+const etapesDuTour = new Map(); // slug → 'ecrit' | 'relit' : étape du tour de Leçon que l'Élève attend (#330), absente sans tour
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
 const PREPARATION = process.env.CARTABLE_PREPARATION !== '0'; // CARTABLE_PREPARATION=0 coupe les pages préparées
 
@@ -322,6 +323,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     if (notionsDeClasse.length) prompt = `${consigneNotionsDeClasse(notionsDeClasse).join('\n')}\n\n${prompt}`;
     const tacheDuTour = tache ?? (lecon.pages.length ? 'page' : 'premiereSeance');
     const cwd = store.leconDir(slug, id);
+    etapesDuTour.set(slug, 'ecrit');
     const tour = await lancerAgent({
       cwd,
       prompt: premier ? `/mattpocock-skills:teach ${prompt}` : neuve ? `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz })}\n\n${prompt}` : preambule(prompt, lecon, { resultatsQuiz }),
@@ -329,7 +331,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
       consignes: consignesLecon(profil),
       tache: tacheDuTour,
     });
-    const { reponse, sessionId, cout } = await corrigerQuiz(tour, { slug, id, cwd, profil, tache: tacheDuTour, avant: pagesAvant });
+    const { reponse, sessionId, cout } = await corrigerQuiz(tour, { slug, id, cwd, profil, tache: tacheDuTour, avant: pagesAvant, surRelance: () => etapesDuTour.set(slug, 'relit') });
     // Les Questions signalées que ce tour a données au prof (#146) ne lui seront plus données.
     if (pointRate) await store.modifierPoint(slug, (f) => [suggestionTransmise(f, pointRate.cle), null]).catch((e) => console.error(`Point de ${id} : ${e.message}`));
     await marquerNotionsEnvoyees(slug, id, notionsDeClasse);
@@ -339,6 +341,8 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     if (e instanceof HttpError) throw e;
     console.error(`Prof de ${slug}/${id} : ${e.message}`);
     throw new HttpError(502, /limit/i.test(e.message) ? "Claude est fatigué pour l'instant, réessaie plus tard." : e.message);
+  } finally {
+    etapesDuTour.delete(slug);
   }
 }
 
@@ -347,7 +351,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
 // `preparee`). S'il en sort une question à corriger, la même session est relancée une seule fois (`--resume`), même
 // tâche, donc même Modèle et même effort ; son coût et sa durée s'ajoutent au tour, dont la réponse reste celle de
 // l'Élève. Encore mal formé, ou relance ratée : la page part telle quelle, et conclureTour la signale au tour suivant.
-async function corrigerQuiz(tour, { slug, id, cwd, profil, tache, avant, preparee = false }) {
+async function corrigerQuiz(tour, { slug, id, cwd, profil, tache, avant, preparee = false, surRelance }) {
   const { ignorees, malFormes } = await store.quizACorriger(slug, id, { avant, preparee }).catch((e) => {
     console.error(`Quiz à corriger de ${id} : ${e.message}`);
     return { ignorees: [], malFormes: [] };
@@ -355,6 +359,7 @@ async function corrigerQuiz(tour, { slug, id, cwd, profil, tache, avant, prepare
   const prompt = consigneCorrectionQuiz(ignorees, malFormes);
   if (!prompt || !tour.sessionId) return tour;
   try {
+    surRelance?.(); // étape « relit » (#330) : seul le tour que l'Élève attend le demande, jamais une page préparée
     const relance = await lancerAgent({ cwd, prompt, sessionId: tour.sessionId, consignes: consignesLecon(profil), tache });
     return { ...tour, sessionId: relance.sessionId ?? tour.sessionId, cout: additionnerCouts(tour.cout, relance.cout) };
   } catch (e) {
@@ -1357,6 +1362,8 @@ async function api(req, res, segments) {
     if (m === 'PUT') return json(res, 200, await store.modifierProfil(slug, await lireCorps(req)));
   } else if (r2 === 'couts' && !id) {
     if (m === 'GET') return json(res, 200, await store.lireCouts(slug));
+  } else if (r2 === 'tour' && !id) {
+    if (m === 'GET') return json(res, 200, etapesDuTour.has(slug) ? { etape: etapesDuTour.get(slug) } : null);
   } else if (r2 === 'preparations' && !id) {
     if (m === 'GET') return json(res, 200, await etatPreparations(slug, await store.lireEleve(slug)));
   } else if (r2 === 'revisions' && !id) {

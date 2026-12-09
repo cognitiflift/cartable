@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ErreurApi, estIntrouvable, chargerProfil, avecAttente, lireEnParallele } from '../public/chargement.js';
+import { ErreurApi, estIntrouvable, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '../public/chargement.js';
 
 test('Profil : un 404 veut dire « absent », sans erreur', async () => {
   const lire = async () => { throw new ErreurApi('Élève introuvable', 404); };
@@ -81,4 +81,34 @@ test('Attente : l\'indicateur est retiré aussi quand le chargement échoue', as
   echouer(new ErreurApi('Erreur', 500));
   await assert.rejects(fait, ErreurApi);
   assert.deepEqual(evenements, ['afficher', 'masquer']);
+});
+
+test('Étape du tour (#330) : sondée à chaque délai, transmise, arrêtée par arreter()', async () => {
+  const taches = new Map();
+  let n = 0;
+  const minuteur = { setInterval: (f) => { taches.set(++n, f); return n; }, clearInterval: (id) => taches.delete(id) };
+  const lectures = [{ etape: 'ecrit' }, null, { etape: 'relit' }];
+  const recues = [];
+  const suivi = suivreEtape(async () => lectures.shift(), (e) => recues.push(e), { minuteur, delai: 3000 });
+  assert.equal(taches.size, 1);
+  for (let i = 0; i < 3; i++) { for (const f of [...taches.values()]) await f(); }
+  assert.deepEqual(recues, ['ecrit', 'relit']);
+  suivi.arreter();
+  assert.equal(taches.size, 0);
+});
+
+test('Étape du tour (#330) : une lecture en échec est ignorée, une réponse tardive après arreter() aussi', async () => {
+  let tic;
+  const minuteur = { setInterval: (f) => { tic = f; return 1; }, clearInterval: () => {} };
+  const recues = [];
+  let rendre;
+  const suivi = suivreEtape(() => Promise.reject(new Error('réseau')), (e) => recues.push(e), { minuteur });
+  await tic();
+  const tardif = suivreEtape(() => new Promise((r) => { rendre = r; }), (e) => recues.push(e), { minuteur });
+  const attente = tic();
+  tardif.arreter();
+  rendre({ etape: 'relit' });
+  await attente;
+  assert.deepEqual(recues, []);
+  suivi.arreter();
 });

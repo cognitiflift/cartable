@@ -36,6 +36,7 @@ COUT='"total_cost_usd":0.25,"duration_ms":1000,"modelUsage":{"claude-opus-test":
 case "$*" in *--resume*)
   echo "relance $QUI $LECON" >> '${dossier}/journal'
   printf '%s\\n' "$@" > '${dossier}/args-relance'
+  while [ -e '${dossier}/attendre-relance' ]; do sleep 0.05; done
   if [ -e '${dossier}/echouer-relance' ]; then
     echo '{"result":"Erreur","is_error":true,'"$COUT"'}'
     exit 0
@@ -77,6 +78,13 @@ const appel = async (url, method = 'GET', body) => {
   return { status: res.status, data: await res.json().catch(() => null) };
 };
 
+const attendreQue = async (condition) => {
+  for (let i = 0; i < 200; i++) {
+    if (await condition()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+};
 // Fichiers de réglage du faux `claude` présents le temps de `fn()`.
 async function avec(fichiers, fn) {
   for (const f of fichiers) await fs.writeFile(path.join(dossier, f), '');
@@ -181,4 +189,46 @@ test('Page préparée au quiz mal formé : relancée de la même façon dans son
   const couts = await coutsDe(slug, id);
   assert.equal(couts.parTache.rebond.tours, 2); // commencer, puis la page préparée relancée
   assert.equal(couts.parTache.rebond.coutUsd, 0.75);
+});
+
+const etape = async (slug) => (await appel(`/api/eleves/${slug}/tour`)).data;
+
+test('Étape du tour (#330) : ecrit pendant l\'écriture, relit pendant la relance, puis plus rien', async () => {
+  const slug = await nouvelEleve();
+  assert.equal(await etape(slug), null);
+  await fs.writeFile(path.join(dossier, 'mal-forme-lecon'), '');
+  await fs.writeFile(path.join(dossier, 'attendre-relance'), '');
+  try {
+    const creation = nouvelleLecon(slug);
+    assert.ok(await attendreQue(async () => (await etape(slug))?.etape === 'relit'), 'étape relit attendue');
+    assert.equal((await etape(slug)).etape, 'relit');
+    await fs.rm(path.join(dossier, 'attendre-relance'), { force: true });
+    assert.equal((await creation).status, 201);
+  } finally {
+    await fs.rm(path.join(dossier, 'mal-forme-lecon'), { force: true });
+    await fs.rm(path.join(dossier, 'attendre-relance'), { force: true });
+  }
+  assert.equal(await etape(slug), null);
+});
+
+test('Étape du tour (#330) : la relance d\'une Page préparée ne change pas l\'étape', async () => {
+  const slug = await nouvelEleve();
+  const { id } = (await nouvelleLecon(slug)).data;
+  const cle = `${slug}/${id}`;
+  const url = `/api/eleves/${slug}/lecons/${id}`;
+  await appel(`${url}/scores`, 'POST', { score: 50, page: '0001-page.html', pretest: true });
+  await appel(`${url}/retours`, 'POST', { score: 50, pretest: true });
+  await fs.writeFile(path.join(dossier, 'mal-forme-preparation'), '');
+  await fs.writeFile(path.join(dossier, 'attendre-relance'), '');
+  try {
+    const avant = (await lignes(cle)).filter((l) => l === `debut preparation ${cle}`).length;
+    assert.equal((await appel(`${url}/rebonds`, 'POST', { action: 'commencer' })).status, 200);
+    // La préparation écrit sa page, puis sa relance attend le témoin : l'Élève n'attend aucun tour.
+    assert.ok(await attendreQue(() => fs.access(path.join(dossier, 'args-relance')).then(async () => (await relances(cle, 'preparation')) > 0, () => false)));
+    assert.equal(await etape(slug), null);
+  } finally {
+    await fs.rm(path.join(dossier, 'mal-forme-preparation'), { force: true });
+    await fs.rm(path.join(dossier, 'attendre-relance'), { force: true });
+  }
+  await attendreQue(async () => (await lignes(cle)).some((l) => l === `fin preparation ${cle}`));
 });

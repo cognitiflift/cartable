@@ -129,7 +129,6 @@ function formulaireProfil({ profil, titre, envoyer }) {
   const nombrePropositions = h('input', { name: 'nombrePropositions', type: 'number', min: 2, max: 10, required: true, value: profil?.nombrePropositions ?? config.nombrePropositionsDefaut });
   // Page suivante préparée pendant le quiz (#74) : active par défaut, à couper si elle coûte trop.
   const preparerPages = h('input', { name: 'preparerPages', type: 'checkbox', checked: profil?.preparerPages ?? true });
-  const modele = h('select', { name: 'modele' }, config.modeles.map((m) => h('option', { value: m.id, selected: m.id === (profil?.modele ?? config.modeleDefaut) }, `${m.libelle} — ${m.description}`)));
   const lectureVoixHaute = h('input', { name: 'lectureVoixHaute', type: 'checkbox', checked: profil?.lectureVoixHaute ?? false });
   const espacementLettres = h('input', { name: 'espacementLettres', type: 'checkbox', checked: profil?.espacementLettres ?? false });
   // Objectif du jour (#243) : en activité (défaut, et Profils existants) ou en minutes de temps actif.
@@ -143,13 +142,12 @@ function formulaireProfil({ profil, titre, envoyer }) {
   modeMinutes.addEventListener('change', suivreMode);
   const form = h('form', { className: 'colonne', onsubmit: async (ev) => {
     ev.preventDefault();
-    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, modele: modele.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked, objectifMode: modeMinutes.checked ? 'minutes' : 'activite', objectifMinutes: Number(objectifMinutes.value) }); } catch (e) { erreur.textContent = e.message; }
+    try { await envoyer({ pseudo: pseudo.value, age: age.value, niveau: niveau.value, nombrePropositions: nombrePropositions.value, lectureVoixHaute: lectureVoixHaute.checked, espacementLettres: espacementLettres.checked, preparerPages: preparerPages.checked, objectifMode: modeMinutes.checked ? 'minutes' : 'activite', objectifMinutes: Number(objectifMinutes.value) }); } catch (e) { erreur.textContent = e.message; }
   } },
     !profil && h('label', {}, 'Pseudo', h('br'), pseudo),
     h('label', {}, 'Âge', h('br'), age),
     h('label', {}, 'Classe', h('br'), niveau),
     h('label', {}, "Nombre d'idées de leçons proposées (2 à 10)", h('br'), nombrePropositions),
-    h('label', {}, 'Modèle', h('br'), modele),
     h('fieldset', { className: 'reglage-objectif' },
       h('legend', {}, REGLAGE_OBJECTIF.titre),
       h('label', {}, modeActivite, ` ${REGLAGE_OBJECTIF.activite}`),

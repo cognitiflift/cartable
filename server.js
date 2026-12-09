@@ -2,13 +2,13 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, MODELES, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
+import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
-import { additionnerCouts } from './lib/cout.js';
+import { additionnerCouts, mesuresParTache } from './lib/cout.js';
 import { consigneDifficulte } from './lib/difficulte.js';
 import { lancerAgent, definirLecteurReglages, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneCorrectionQuiz, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
-import { EFFORTS, etatDesReglages } from './lib/modele.js';
-import { mesuresParTache } from './lib/cout.js';
+import { creerEtapesDuTour } from './lib/etapes-tour.js';
+import { MODELES, EFFORTS, etatDesReglages } from './lib/modele.js';
 import { messageDemarrage } from './lib/demarrage.js';
 import { texteRetourQuiz, texteRetourPretest, phraseBadges } from './lib/retour.js';
 import { ecartPretest } from './lib/pretest.js';
@@ -75,7 +75,7 @@ const questionsPointEnCours = new Map(); // élève → semaines dont les questi
 const bulletinsEnCours = new Set(); // élèves dont un bulletin est en cours de relevé : un seul à la fois
 const horairesEnCours = new Set(); // élèves dont l'Emploi du temps est en cours de relevé (#267) : un seul à la fois
 const cartesEnCours = new Set(); // élèves dont une composition de carte travaille : une seule à la fois par Élève
-const etapesDuTour = new Map(); // slug → 'ecrit' | 'relit' : étape du tour de Leçon que l'Élève attend (#330), absente sans tour
+const etapesDuTour = creerEtapesDuTour(); // étape du tour de Leçon que l'Élève attend (#330), absente sans tour
 const preparations = new Map(); // cleLecon → page préparée pendant le quiz (#74) : { prevision, fin }, une seule par Leçon
 const PREPARATION = process.env.CARTABLE_PREPARATION !== '0'; // CARTABLE_PREPARATION=0 coupe les pages préparées
 
@@ -310,6 +310,7 @@ const marquerNotionsEnvoyees = (slug, id, notions) => notions.length
   : null;
 
 async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLecon, tache, resultatsQuiz = true, maintenant, rebond, choixImposes }) {
+  let suiviTour = null; // étape que l'Élève attend, propre à ce tour (lib/etapes-tour.js)
   try {
     const profil = await store.lireEleve(slug);
     const lecon = await store.lireLecon(slug, id);
@@ -323,7 +324,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     if (notionsDeClasse.length) prompt = `${consigneNotionsDeClasse(notionsDeClasse).join('\n')}\n\n${prompt}`;
     const tacheDuTour = tache ?? (lecon.pages.length ? 'page' : 'premiereSeance');
     const cwd = store.leconDir(slug, id);
-    etapesDuTour.set(slug, 'ecrit');
+    suiviTour = etapesDuTour.commencer(slug);
     const tour = await lancerAgent({
       cwd,
       prompt: premier ? `/mattpocock-skills:teach ${prompt}` : neuve ? `/mattpocock-skills:teach ${preambuleRelais(lecon, { resultatsQuiz })}\n\n${prompt}` : preambule(prompt, lecon, { resultatsQuiz }),
@@ -331,7 +332,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
       consignes: consignesLecon(profil),
       tache: tacheDuTour,
     });
-    const { reponse, sessionId, cout } = await corrigerQuiz(tour, { slug, id, cwd, profil, tache: tacheDuTour, avant: pagesAvant, surRelance: () => etapesDuTour.set(slug, 'relit') });
+    const { reponse, sessionId, cout } = await corrigerQuiz(tour, { slug, id, cwd, profil, tache: tacheDuTour, avant: pagesAvant, surRelance: suiviTour.relit });
     // Les Questions signalées que ce tour a données au prof (#146) ne lui seront plus données.
     if (pointRate) await store.modifierPoint(slug, (f) => [suggestionTransmise(f, pointRate.cle), null]).catch((e) => console.error(`Point de ${id} : ${e.message}`));
     await marquerNotionsEnvoyees(slug, id, notionsDeClasse);
@@ -342,7 +343,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
     console.error(`Prof de ${slug}/${id} : ${e.message}`);
     throw new HttpError(502, /limit/i.test(e.message) ? "Claude est fatigué pour l'instant, réessaie plus tard." : e.message);
   } finally {
-    etapesDuTour.delete(slug);
+    suiviTour?.fin();
   }
 }
 
@@ -1363,7 +1364,7 @@ async function api(req, res, segments) {
   } else if (r2 === 'couts' && !id) {
     if (m === 'GET') return json(res, 200, await store.lireCouts(slug));
   } else if (r2 === 'tour' && !id) {
-    if (m === 'GET') return json(res, 200, etapesDuTour.has(slug) ? { etape: etapesDuTour.get(slug) } : null);
+    if (m === 'GET') return json(res, 200, etapesDuTour.de(slug) ? { etape: etapesDuTour.de(slug) } : null);
   } else if (r2 === 'preparations' && !id) {
     if (m === 'GET') return json(res, 200, await etatPreparations(slug, await store.lireEleve(slug)));
   } else if (r2 === 'revisions' && !id) {

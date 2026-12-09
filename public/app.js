@@ -2170,8 +2170,7 @@ function voileAttente() {
     element.hidden = false;
   };
   const lever = () => {
-    suiviEtape?.arreter();
-    suiviEtape = null;
+    arreterSuivi();
     element.hidden = true;
     element.replaceChildren();
     for (const el of dessous()) el.inert = false;
@@ -2180,12 +2179,13 @@ function voileAttente() {
   // La nouvelle ligne y est « en travaux », dessinée par `ligneLecon`, à la couleur de sa Catégorie quand elle est connue.
   // Le titre suit l'étape du tour (#330), sondée tant que la carte d'attente est posée : `lever` arrête le sondage.
   let suiviEtape = null;
+  const arreterSuivi = () => { suiviEtape?.arreter(); suiviEtape = null; };
   const attendre = ({ sujet, categorie, mode, slug }) => {
     const { titre, duree, ensuite } = carteAttente({ sujet, mode });
     const carte = h('section', { className: 'carte carte-attente', role: 'status', tabIndex: -1, style: categorie ? styleLigne(categorie) : '--ligne: var(--ligne-autre)' });
     const titreCarte = h('h2', {}, titre);
     poser(carte);
-    suiviEtape?.arreter();
+    arreterSuivi();
     suiviEtape = slug ? suivreEtape(() => api(`eleves/${slug}/tour`), (etape) => { titreCarte.textContent = titreAttente(etape, titre); }) : null;
     requestAnimationFrame(() => {
       carte.replaceChildren(
@@ -2200,7 +2200,7 @@ function voileAttente() {
   // L'erreur est une alerte, à la place de la carte d'attente : le message du serveur, puis de quoi repartir.
   // `reessayer` et `revenir` sont appelés une fois la carte levée.
   const echouer = ({ message, reessayer, revenir, libelleRetour = 'Retour aux idées' }) => {
-    suiviEtape?.arreter();
+    arreterSuivi();
     const { titre, message: texte } = carteErreur({ message });
     const bouton = h('button', { onclick: () => { lever(); reessayer(); } }, 'Réessayer');
     poser(h('section', { className: 'carte carte-attente echec', role: 'alert' },
@@ -2606,11 +2606,12 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   // Un tour de parole : on montre que le prof travaille, puis l'écran suit son nouveau message.
   // L'attente centrée d'un tour de page (#330) suit l'étape du tour : le prof qui corrige son quiz « relit sa copie ».
   let suiviEtape = null;
+  const arreterSuivi = () => { suiviEtape?.arreter(); suiviEtape = null; };
   const tour = async (nouvelleAttente, requete) => {
     attente = nouvelleAttente;
     erreur.textContent = '';
     afficher();
-    suiviEtape?.arreter();
+    arreterSuivi();
     suiviEtape = !nouvelleAttente.centre ? null : suivreEtape(() => api(`eleves/${profil.slug}/tour`), (etape) => {
       if (etape !== 'relit' || attente?.texte !== nouvelleAttente.texte) return;
       attente = { ...nouvelleAttente, texte: `⏳ ${TITRE_RELECTURE}` };
@@ -2620,8 +2621,7 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
       lecon = await requete();
       retourFerme = false;
     } catch (e) { erreur.textContent = e.message; }
-    suiviEtape?.arreter();
-    suiviEtape = null;
+    arreterSuivi();
     attente = null;
     afficherEntete();
     afficher();

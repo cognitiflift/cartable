@@ -293,8 +293,8 @@ const SECTIONS_PARENT = [
       questionsSignalables.map((l) => h('details', {}, h('summary', {}, l.titreLecon),
         h('ul', {}, l.questions.map((q) => h('li', {}, insecables(q.enonce), h('br'), signalerParent(contexte, { ...q, lecon: l.lecon })))))))] },
   // Badges (#100) : ceux des 7 derniers jours et les totaux, en lecture seule (rien n'y change « Nouveau » dans Mes badges).
-  { titre: '🏅 Badges', bloc: 'retient', rendu: ({ badges: { recents, etoiles, fusees, solde } }) => [
-    h('p', {}, `⭐ ${pluriel(etoiles, 'Étoile')} · 🚀 ${pluriel(fusees, 'Fusée')} en tout.`),
+  { titre: '🏅 Badges', bloc: 'retient', rendu: ({ badges: { recents, etoiles, solde } }) => [
+    h('p', {}, `⭐ ${pluriel(etoiles, 'Étoile')} en tout.`),
     solde !== etoiles && h('p', { className: 'doux' }, `Solde d’Étoiles de l’Élève, ajustements compris : ${solde}.`),
     listeOuVide(recents.map((b) => h('li', {}, `${b.emoji} ${nomEtPalier(b)} · ${dateBadge(b.jour)}`)),
       'Aucun Badge ces 7 derniers jours.')] },
@@ -886,8 +886,7 @@ async function ecranParent(profil) {
       SECTIONS_PARENT.filter((section) => section.bloc === id).map((section) => sectionParent(section, agregats, contexte)))));
 }
 
-// Étoiles et Fusées d'une Leçon : « ⭐ n · 🚀 n » en Leçon libre, « ☆☆☆ · 🚀 n » en Leçon de révision, sans Fusée à 0
-// (voir morceauxRecompensesLecon).
+// Étoiles d'une Leçon : « ⭐ n » en Leçon libre, « ☆☆☆ » en Leçon de révision (voir morceauxRecompensesLecon).
 const recompensesLecon = (l) => h('span', { className: 'etoiles' },
   morceauxRecompensesLecon(l).map(({ texte, titre, classe }) => h('span', { className: classe, title: titre },
     // Un emoji qui porte un sens garde un nom textuel : « Pages réussies : 3 », « Quiz réussi : obtenue »
@@ -1248,7 +1247,7 @@ async function ecranAccueil(profil) {
 }
 
 // Le bandeau du jour (#192) : le salut et le lien vers Mes badges, la Série de jours (#75), l'Objectif du jour avec
-// ce qui a été gagné aujourd'hui (Étoiles, Fusées, Paliers de Badge) et le Moment de révision, et les Révisions du
+// ce qui a été gagné aujourd'hui (Étoiles, Paliers de Badge) et le Moment de révision, et les Révisions du
 // jour (#66). Les sept jours d'avant sont dans le calendrier de Mes badges, les contrôles sur les cartes de Leçon. Aucun score.
 const JOURS_ABREGES = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
 const enJour = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1312,9 +1311,8 @@ function bandeauDuJour(profil, { calendrier, rythme, revisions, moment }) {
   const { objectifDuJour: o, serieDeJours, reparation, meilleureSerie, joursTravailles } = rythme;
   const gains = gainsDuJour(calendrier);
   const gainsAujourdhui = gains && h('div', { className: 'gains' },
-    (gains.etoiles > 0 || gains.fusees > 0) && h('span', { className: 'gains-nombres' },
-      gains.etoiles > 0 && h('span', { title: pluriel(gains.etoiles, 'Étoile') }, nommer(`⭐${gains.etoiles > 1 ? gains.etoiles : ''}`, pluriel(gains.etoiles, 'Étoile'))),
-      gains.fusees > 0 && h('span', { title: pluriel(gains.fusees, 'Fusée') }, nommer(`🚀${gains.fusees > 1 ? gains.fusees : ''}`, pluriel(gains.fusees, 'Fusée')))),
+    gains.etoiles > 0 && h('span', { className: 'gains-nombres' },
+      h('span', { title: pluriel(gains.etoiles, 'Étoile') }, nommer(`⭐${gains.etoiles > 1 ? gains.etoiles : ''}`, pluriel(gains.etoiles, 'Étoile')))),
     gains.paliers.length > 0 && h('span', { className: 'gains-badges' },
       gains.paliers.map((p) => h('span', { className: 'gain-badge', title: `Badge : ${nomEtPalier(p)}` }, pastilleBadge(p)))));
   const objectif = h('strong', {}, libelleObjectif(o)); // en activité ou en minutes (#243)
@@ -1371,7 +1369,7 @@ function ligneBadge(b, estNouveau) {
           estNouveau(p.palier) && h('span', { className: 'nouveau' }, 'Nouveau')))]));
 }
 
-// Mes badges (#95) : en tête, le total d'Étoiles et de Fusées de l'Élève (#96) ; puis le calendrier des Jours
+// Mes badges (#95) : en tête, le total d'Étoiles de l'Élève (#96) ; puis le calendrier des Jours
 // travaillés (#99) dans une carte comme le bandeau du jour, et à côté la collection : chaque Badge commencé en
 // ligne (`ligneBadge`), le dernier Palier gagné en premier ; les badges surprise trouvés ; puis, à découvrir, les
 // Badges sans Palier avec ce qu'ils saluent, sans ligne ni décompte. Les Paliers à retourner attendent dans « Nouvelles cartes » ; le mot d'accueil
@@ -1422,7 +1420,7 @@ async function ecranBadges(profil) {
     h('div', { className: 'badges-tete' },
       h('h2', {}, 'Mes badges'),
       totaux && h('p', { className: 'totaux-recompenses', title: 'Toutes tes Leçons et Révisions du jour, avec les Étoiles ajoutées ou utilisées par ton parent' },
-        `⭐ ${pluriel(totaux.solde ?? totaux.etoiles, 'Étoile')} · 🚀 ${pluriel(totaux.fusees, 'Fusée')}`)),
+        `⭐ ${pluriel(totaux.solde ?? totaux.etoiles, 'Étoile')}`)),
     accueil && obtenues.length > 0 && h('p', { className: 'accueil-badges' }, 'Voici les badges que tu as déjà gagnés !'), // l'appli parle, pas le prof
     h('div', { className: 'badges-corps' }, calendrierJours(calendrier), collection));
 }
@@ -1907,7 +1905,7 @@ function monReseau(cartesLigne, saisons) {
 // montre à côté ce qui a été fait et gagné, sans score ; aujourd'hui est montré à l'ouverture.
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const moisSuivant = (mois, n) => { const [a, m] = mois.split('-').map(Number); const d = new Date(a, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-const jourSansRien = (jour) => ({ jour, etat: 'vide', joker: false, repare: false, lecons: [], quiz: 0, revisions: 0, gains: { etoiles: 0, fusees: 0, paliers: [] } });
+const jourSansRien = (jour) => ({ jour, etat: 'vide', joker: false, repare: false, lecons: [], quiz: 0, revisions: 0, gains: { etoiles: 0, paliers: [] } });
 function calendrierJours({ aujourdhui, jours }) {
   const parJour = new Map(jours.map((journee) => [journee.jour, journee]));
   const duJour = (jour) => parJour.get(jour) ?? jourSansRien(jour);
@@ -1918,7 +1916,7 @@ function calendrierJours({ aujourdhui, jours }) {
   const bloc = h('section', { className: 'mon-calendrier', ariaLabel: 'Mon calendrier' });
   const detail = (journee) => {
     const faits = [journee.quiz && `${journee.quiz} quiz`, journee.revisions && pluriel(journee.revisions, 'Révision') + ' du jour'].filter(Boolean).join(' · ');
-    const gains = [journee.gains.etoiles && `⭐ ${pluriel(journee.gains.etoiles, 'Étoile')}`, journee.gains.fusees && `🚀 ${pluriel(journee.gains.fusees, 'Fusée')}`].filter(Boolean).join(' · ');
+    const gains = journee.gains.etoiles ? `⭐ ${pluriel(journee.gains.etoiles, 'Étoile')}` : '';
     // Plusieurs Leçons : une liste plutôt qu'une phrase à virgules ; les gains en pastilles qui reviennent à la ligne.
     const lecons = journee.lecons.map((l) => l.titre);
     return [

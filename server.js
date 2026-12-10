@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, fuseesGagnees, horsPretest } from './lib/store.js';
+import { createStore, HttpError, NIVEAUX, CATEGORIES, NOMBRE_PROPOSITIONS_DEFAUT, QUIZ_REUSSI, defiReussi, etoilesGagnees, horsPretest } from './lib/store.js';
 import { resultatQuiz } from './lib/resultats.js';
 import { additionnerCouts, mesuresParTache } from './lib/cout.js';
 import { consigneDifficulte } from './lib/difficulte.js';
@@ -1119,10 +1119,9 @@ async function retourQuiz(slug, id, { score, bonus, questions, pretest }, mainte
     const defiTroue = defiEnCours && arrondi >= QUIZ_REUSSI && !defiReussi({ score: arrondi, questions: resultats });
     const termineeApres = action === 'terminee' ? terminee ?? new Date().toISOString() : terminee;
     const etoiles = etoilesGagnees({ scores, dejaComptes: scoresCommentes, terminee, termineeApres, mode });
-    const fusees = fuseesGagnees({ scores, dejaComptes: scoresCommentes, mode });
     const retour = {
       score: arrondi, action, ...(resultatBonus && { bonus: resultatBonus }), ...(etoiles.length && { nouvellesEtoiles: etoiles }),
-      ...(fusees > 0 && { nouvellesFusees: fusees }), ...badgesRetour,
+      ...badgesRetour,
     };
     await store.enregistrerTour(slug, id, {
       question: `📝 Quiz terminé : ${retour.score} %`,
@@ -1536,7 +1535,7 @@ async function api(req, res, segments) {
       return json(res, 200, await store.modifierMoment(slug, (f) => [{ ...f, moment: valeur, proposeLe: jour }, { moment: valeur, aProposer: false, choix: MOMENTS, heures: heuresDe(f.heures) }]));
     }
   } else if (r2 === 'badges' && !id) {
-    // Mes badges (#95) : la collection, recalculée et fusionnée à la lecture, les totaux d'Étoiles et de Fusées (#96) et
+    // Mes badges (#95) : la collection, recalculée et fusionnée à la lecture, le total d'Étoiles (#96) et
     // le calendrier des Jours travaillés (#99), sans aucun score. Ouverture de l'écran (?ouverture=1) : la réponse
     // montre encore « Nouveau » et le mot d'accueil, effacés pour la suite.
     if (m === 'GET') {

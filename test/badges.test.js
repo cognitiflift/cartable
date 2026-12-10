@@ -211,7 +211,7 @@ test('Badges surprise (données) : cachés tant qu\'ils ne sont pas obtenus, pui
   assert.deepEqual(surprise, { id: 'test-surprise', emoji: '🎁', nom: 'Surprise', surprise: true, palier: 'unique', jour: '2026-10-04' });
 });
 
-// Un quiz de page réussi chaque jour donné (une Étoile par page en Leçon libre), avec un Dépassement réussi (une Fusée)
+// Un quiz de page réussi chaque jour donné (une Étoile par page en Leçon libre), avec un Dépassement réussi
 // si `bonus`.
 const pagesReussies = (dates, bonus = false) => dates.map((jour, i) => ({ score: 90, date: iso(jour), page: `r${i}.html`, ...(bonus && { bonus: { reussies: 2, total: 3 } }) }));
 
@@ -225,7 +225,7 @@ test('⭐ Collection d\'Étoiles : Étoiles des Leçons et des Révisions du jou
   assert.deepEqual(etoiles.paliers, [{ palier: 'bronze', jour: '2026-10-14' }]);
 });
 
-test('🚀 Curieux : Fusées de toutes les Leçons, Paliers datés de la 1re et de la 10e', () => {
+test('🚀 Curieux : questions bonus réussies (Dépassements réussis) de toutes les Leçons, Paliers datés de la 1re et de la 10e', () => {
   const libre = lecon({ scores: pagesReussies(jours('2026-10-01', 6), true) });
   const revision = lecon({ id: 'r', mode: 'revision', scores: pagesReussies(jours('2026-10-11', 5), true) });
   const curieux = badge(calculerBadges({ lecons: [libre, revision], evenements: [], maintenant: a('2026-10-20') }), 'curieux');
@@ -374,9 +374,9 @@ test('Surprises : une surprise trouvée porte sa phrase dans Mes badges, une non
 // Badges surprise du groupe « Curiosité et exploration » (#221) : même mécanisme que le Rythme (`depuis`, phrase).
 const IDS_CURIOSITE = ['correspondance', 'trois-d-un-coup', 'curieux-de-tout', 'serie-pleine', 'cliche'];
 const unCoupDeTravail = (jour, page, categorie) => lecon({ id: `l-${categorie}-${page}`, categorie, scores: [{ score: 50, date: iso(jour), page: `${page}-p.html` }] });
-// Une Fusée : un quiz de page avec un Dépassement réussi, daté de `jour`.
-const fusee = (jour, page) => ({ score: 90, date: iso(jour), page: `${page}-p.html`, bonus: { reussies: 2, total: 2 } });
-const fuseesLe = (jour, n, categorie = 'Sciences') => lecon({ id: `f-${jour}-${categorie}`, categorie, scores: Array.from({ length: n }, (_, i) => fusee(jour, `${jour}-${i}`)) });
+// Un quiz de page avec un Dépassement réussi, daté de `jour`.
+const depasse = (jour, page) => ({ score: 90, date: iso(jour), page: `${page}-p.html`, bonus: { reussies: 2, total: 2 } });
+const depassesLe = (jour, n, categorie = 'Sciences') => lecon({ id: `f-${jour}-${categorie}`, categorie, scores: Array.from({ length: n }, (_, i) => depasse(jour, `${jour}-${i}`)) });
 const termineeLe = (jour, questions) => ({ type: 'revision-terminee', date: iso(jour), ...(questions !== undefined && { questions }) });
 const photoLe = (jour) => ({ type: 'photo-lecon', date: iso(jour), lecon: 'l' });
 
@@ -394,16 +394,16 @@ test('🔀 Correspondance : deux Leçons de Catégories différentes travaillée
   assert.deepEqual(surprise('correspondance', [unCoupDeTravail('2026-12-02', 'a', 'Sciences'), unCoupDeTravail('2026-12-04', 'b', 'Sciences'), unCoupDeTravail('2026-12-04', 'c', 'Histoire')]), unique('2026-12-04'));
 });
 
-test('🚀 Trois d\'un coup : 3 Fusées gagnées le même jour ; pas 2, pas 3 sur trois jours', () => {
-  assert.deepEqual(surprise('trois-d-un-coup', [fuseesLe('2026-12-02', 2)]), []);
-  assert.deepEqual(surprise('trois-d-un-coup', [fuseesLe('2026-12-02', 1), fuseesLe('2026-12-03', 1), fuseesLe('2026-12-04', 1)]), []);
-  assert.deepEqual(surprise('trois-d-un-coup', [fuseesLe('2026-12-02', 1), fuseesLe('2026-12-05', 2, 'Histoire')]), []);
-  assert.deepEqual(surprise('trois-d-un-coup', [fuseesLe('2026-12-05', 1), fuseesLe('2026-12-05', 2, 'Histoire')]), unique('2026-12-05'));
+test('🚀 Trois d\'un coup : 3 questions bonus réussies le même jour ; pas 2, pas 3 sur trois jours', () => {
+  assert.deepEqual(surprise('trois-d-un-coup', [depassesLe('2026-12-02', 2)]), []);
+  assert.deepEqual(surprise('trois-d-un-coup', [depassesLe('2026-12-02', 1), depassesLe('2026-12-03', 1), depassesLe('2026-12-04', 1)]), []);
+  assert.deepEqual(surprise('trois-d-un-coup', [depassesLe('2026-12-02', 1), depassesLe('2026-12-05', 2, 'Histoire')]), []);
+  assert.deepEqual(surprise('trois-d-un-coup', [depassesLe('2026-12-05', 1), depassesLe('2026-12-05', 2, 'Histoire')]), unique('2026-12-05'));
 });
 
-test('🌍 Curieux de tout : des Fusées dans 3 Catégories différentes, datées de la Fusée qui apporte la 3e ; pas 2', () => {
-  assert.deepEqual(surprise('curieux-de-tout', [fuseesLe('2026-12-02', 3, 'Sciences'), fuseesLe('2026-12-03', 1, 'Histoire')]), []);
-  const lecons = [fuseesLe('2026-12-02', 1, 'Sciences'), fuseesLe('2026-12-03', 2, 'Sciences'), fuseesLe('2026-12-04', 1, 'Histoire'), fuseesLe('2026-12-06', 1, 'Maths')];
+test('🌍 Curieux de tout : des questions bonus réussies dans 3 Catégories différentes, datées de celle qui apporte la 3e ; pas 2', () => {
+  assert.deepEqual(surprise('curieux-de-tout', [depassesLe('2026-12-02', 3, 'Sciences'), depassesLe('2026-12-03', 1, 'Histoire')]), []);
+  const lecons = [depassesLe('2026-12-02', 1, 'Sciences'), depassesLe('2026-12-03', 2, 'Sciences'), depassesLe('2026-12-04', 1, 'Histoire'), depassesLe('2026-12-06', 1, 'Maths')];
   assert.deepEqual(surprise('curieux-de-tout', lecons), unique('2026-12-06'));
 });
 
@@ -422,8 +422,8 @@ test('📸 Cliché ! : l\'événement `photo-lecon`, daté de sa création ; san
 
 test('Surprises de la Curiosité : rien avant `depuis`', () => {
   assert.deepEqual(surprise('correspondance', [unCoupDeTravail('2026-11-10', 'a', 'Sciences'), unCoupDeTravail('2026-11-10', 'b', 'Histoire')]), []);
-  assert.deepEqual(surprise('trois-d-un-coup', [fuseesLe('2026-11-10', 3)]), []);
-  assert.deepEqual(surprise('curieux-de-tout', [fuseesLe('2026-11-02', 1, 'Sciences'), fuseesLe('2026-11-03', 1, 'Histoire'), fuseesLe('2026-11-10', 1, 'Maths')]), []);
+  assert.deepEqual(surprise('trois-d-un-coup', [depassesLe('2026-11-10', 3)]), []);
+  assert.deepEqual(surprise('curieux-de-tout', [depassesLe('2026-11-02', 1, 'Sciences'), depassesLe('2026-11-03', 1, 'Histoire'), depassesLe('2026-11-10', 1, 'Maths')]), []);
   assert.deepEqual(paliersSurprise('serie-pleine', { evenements: [termineeLe('2026-11-10', 10)] }), []);
   assert.deepEqual(paliersSurprise('cliche', { evenements: [photoLe('2026-11-10')] }), []);
   // Le même geste le jour de la donne compte.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createStore, rebondsProposes, depassementReussi, etoilesLecon, nouvellesEtoiles, etoilesGagnees, fuseesLecon, fuseesDesPages, etoilesDesPages } from '../lib/store.js';
+import { createStore, rebondsProposes, depassementReussi, etoilesLecon, nouvellesEtoiles, etoilesGagnees, depassementsDesPages, etoilesDesPages } from '../lib/store.js';
 
 import { reprendreCompositions } from '../lib/cartes.js';
 
@@ -196,7 +196,7 @@ test('Historique des Propositions : vide au départ, les titres de chaque lot s\
 });
 
 test('Dépassement réussi : autant de questions bonus réussies que min(2, total) ; un ancien résultat sans total en demande 2', () => {
-  // Une page à 1 question bonus (#128) rapporte sa Fusée quand elle est réussie.
+  // Une page à 1 question bonus (#128) est réussie quand sa question bonus l'est.
   assert.equal(depassementReussi({ reussies: 1, total: 1 }), true);
   assert.equal(depassementReussi({ reussies: 0, total: 1 }), false);
   // Les anciennes pages à 2 ou 3 questions bonus gardent la règle : au moins 2.
@@ -226,7 +226,7 @@ test('Rebonds proposés : déduits de l\'action du dernier Retour de quiz, Révi
   assert.deepEqual(apres('terminee'), ['reviser']);
 });
 
-test('Fusées : une par page distincte avec un Dépassement réussi, datée par le premier quiz qui l\'a gagnée', () => {
+test('Dépassements réussis : un par page distincte avec un Dépassement réussi, datée par le premier quiz qui l\'a gagnée', () => {
   const bonus = { reussies: 2, total: 3 };
   const scores = [
     { score: 40, date: '2026-10-01T10:00:00.000Z', page: '0001-a.html', bonus: { reussies: 1, total: 3 } },
@@ -235,27 +235,25 @@ test('Fusées : une par page distincte avec un Dépassement réussi, datée par 
     { score: 90, date: '2026-10-04T10:00:00.000Z', page: '0002-b.html', bonus },
   ];
   const attendu = [{ page: '0001-a.html', date: '2026-10-02T10:00:00.000Z' }, { page: '0002-b.html', date: '2026-10-04T10:00:00.000Z' }];
-  assert.deepEqual(fuseesDesPages(scores, 'libre'), attendu);
+  assert.deepEqual(depassementsDesPages(scores, 'libre'), attendu);
   // Dans les deux modes.
-  assert.deepEqual(fuseesDesPages(scores, 'revision'), attendu);
-  assert.equal(fuseesLecon(scores, 'libre'), 2);
-  assert.equal(fuseesLecon(scores, 'revision'), 2);
-  assert.equal(fuseesLecon([], 'libre'), 0);
+  assert.deepEqual(depassementsDesPages(scores, 'revision'), attendu);
+  assert.deepEqual(depassementsDesPages([], 'libre'), []);
 });
 
-test('Fusées : ni le Pré-test ni Réviser une Leçon libre ; Réviser une Leçon de révision en rapporte', () => {
+test('Dépassements réussis : ni le Pré-test ni Réviser une Leçon libre ; Réviser une Leçon de révision en compte', () => {
   const bonus = { reussies: 2, total: 3 };
   const date = '2026-10-01T10:00:00.000Z';
-  assert.deepEqual(fuseesDesPages([{ score: 90, date, page: 'p', bonus, pretest: true }], 'libre'), []);
-  assert.deepEqual(fuseesDesPages([{ score: 90, date, page: 'p', bonus, pretest: true }], 'revision'), []);
-  assert.deepEqual(fuseesDesPages([{ score: 90, date, page: 'p', bonus, reviser: true }], 'libre'), []);
-  assert.deepEqual(fuseesDesPages([{ score: 90, date, page: 'p', bonus, reviser: true }], 'revision'), [{ page: 'p', date }]);
+  assert.deepEqual(depassementsDesPages([{ score: 90, date, page: 'p', bonus, pretest: true }], 'libre'), []);
+  assert.deepEqual(depassementsDesPages([{ score: 90, date, page: 'p', bonus, pretest: true }], 'revision'), []);
+  assert.deepEqual(depassementsDesPages([{ score: 90, date, page: 'p', bonus, reviser: true }], 'libre'), []);
+  assert.deepEqual(depassementsDesPages([{ score: 90, date, page: 'p', bonus, reviser: true }], 'revision'), [{ page: 'p', date }]);
 });
 
-test('Fusées : un ancien score sans page compte comme une page à lui seul', () => {
+test('Dépassements réussis : un ancien score sans page compte comme une page à lui seul', () => {
   const bonus = { reussies: 2, total: 3 };
   const scores = [{ score: 40, date: '2026-09-01', bonus }, { score: 40, date: '2026-09-02', bonus }, { score: 40, date: '2026-09-03', page: 'p', bonus }];
-  assert.deepEqual(fuseesDesPages(scores, 'libre').map((f) => f.date), ['2026-09-01', '2026-09-02', '2026-09-03']);
+  assert.deepEqual(depassementsDesPages(scores, 'libre').map((f) => f.date), ['2026-09-01', '2026-09-02', '2026-09-03']);
 });
 
 test('Étoiles d\'une Leçon libre : une par page distincte dont un quiz est réussi, sans maximum', () => {

@@ -75,10 +75,10 @@ test('Retour de quiz : annonce l\'Étoile d\'une page réussie en Leçon libre',
   assert.match(texteRetourQuiz({ score: 90, action: 'suivante', nouvellesEtoiles: ['page', 'page'] }), /⭐ Nouvelles Étoiles : pages réussies !/);
 });
 
-test('Retour de quiz : annonce la Fusée gagnée, rien sans nouvelle Fusée', () => {
-  assert.match(texteRetourQuiz({ score: 70, action: 'suivante', bonus: { reussies: 2, total: 3 }, nouvellesFusees: 1 }), /\n🚀 Nouvelle Fusée pour cette page !/);
-  assert.match(texteRetourQuiz({ score: 70, action: 'suivante', nouvellesFusees: 2 }), /🚀 2 nouvelles Fusées !/);
-  assert.doesNotMatch(texteRetourQuiz({ score: 70, action: 'suivante', bonus: { reussies: 2, total: 3 } }), /Fusée/);
+test('Retour de quiz : un Dépassement réussi est salué, sans Fusée', () => {
+  const texte = texteRetourQuiz({ score: 70, action: 'suivante', bonus: { reussies: 1, total: 1 } });
+  assert.match(texte, /🚀 Dépassement réussi/);
+  assert.doesNotMatch(texte, /Fusée/);
 });
 
 test('Retour de quiz : le Dépassement est salué dès une question bonus réussie, encouragé sinon, absent sans questions bonus', () => {

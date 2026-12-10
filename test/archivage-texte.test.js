@@ -11,7 +11,7 @@ test('Archiver : confirmation courte, message « Leçon rangée · Annuler », a
 
 test('Supprimer pour toujours : la confirmation nomme la perte et ce qui reste, « Garder » d\'abord', () => {
   assert.match(SUPPRIMER.texte, /La leçon, ses questions et ses pages seront effacées\./);
-  assert.match(SUPPRIMER.texte, /étoiles et fusées .* retirées de ton total/);
+  assert.match(SUPPRIMER.texte, /étoiles .* retirées de ton total/);
   assert.match(SUPPRIMER.texte, /Tes badges et tes cartes restent à toi\./);
   assert.deepEqual([SUPPRIMER.garder, SUPPRIMER.confirmer], ['Garder', 'Supprimer pour toujours']);
 });

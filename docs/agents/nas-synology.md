@@ -134,7 +134,7 @@ Voir `docker/MAJ.md` : `ARG PLUGIN_VERSION` du `Dockerfile`, `docker compose bui
 
 ## 10. Sauvegarde : le RAID 5 n'est pas une sauvegarde
 
-Le NAS est en RAID 5 : il survit à la panne d'**un** disque. Il ne protège ni d'une suppression ou d'une corruption (elles se répliquent sur tous les disques), ni d'un vol, d'un incendie ou d'un dégât des eaux, ni d'une erreur du parent. Les Espaces personnels (Leçons, Étoiles, Fusées, Badges, Cartes) n'existent après la bascule que sur ce NAS.
+Le NAS est en RAID 5 : il survit à la panne d'**un** disque. Il ne protège ni d'une suppression ou d'une corruption (elles se répliquent sur tous les disques), ni d'un vol, d'un incendie ou d'un dégât des eaux, ni d'une erreur du parent. Les Espaces personnels (Leçons, Étoiles, Badges, Cartes) n'existent après la bascule que sur ce NAS.
 
 **Décision du parent : aucune sauvegarde particulière. Risque accepté, à rouvrir quand il le souhaite.** (Pistes si cela change : Hyper Backup vers un disque USB ou un nuage, ou un simple `rsync` de `eleves/` vers un autre appareil.)
 

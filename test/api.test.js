@@ -588,8 +588,6 @@ test('Leçon libre laissée plus d\'une semaine : Réviser à côté d\'Étape s
     assert.deepEqual(fin.scores.map((s) => s.reviser), [undefined, true, true, true]);
     assert.deepEqual(fin.objectifs.map((o) => o.atteint), [true, false, false]);
     assert.equal(fin.niveauLecon, 2);
-    // Dépassement réussi en Révisant : pas de 🚀, la révision ne rapporte rien.
-    assert.equal(fin.fusees, 0);
     assert.equal(fin.maitrise.pourcentage, 78); // (50 + 90 + 95) / 3
   }));
 
@@ -861,8 +859,8 @@ test('Dépassement : le résultat bonus est gardé avec le score, un résultat i
   const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les marées' });
   const url = `/api/eleves/zoe-test/lecons/${lecon.id}`;
   const score = (corps) => appel(`${url}/scores`, 'POST', { page: '0001-volcans.html', ...corps });
-  const resume = async () => (await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id);
-  assert.equal((await appel(url)).data.fusees, 0);
+  // Plus de Fusée (🚀) : ni dans la Leçon, ni dans la liste des Leçons.
+  assert.equal('fusees' in (await appel(url)).data, false);
 
   // Invalides : ignorés sans erreur, le score principal s'enregistre quand même.
   for (const bonus of [{ reussies: 2, total: 4 }, { reussies: 3, total: 2 }, { reussies: -1, total: 3 }, { reussies: 1.5, total: 3 }, { total: 3 }, 'beaucoup']) {
@@ -871,22 +869,17 @@ test('Dépassement : le résultat bonus est gardé avec le score, un résultat i
     assert.equal(r.data.scores.at(-1).bonus, undefined);
   }
   const sansBonus = (await appel(url)).data;
-  assert.equal(sansBonus.fusees, 0);
 
   // 1 bonus sur 3 : gardé, pas de Dépassement réussi.
   const un = await score({ score: 60, bonus: { reussies: 1, total: 3 } });
   assert.deepEqual(un.data.scores.at(-1).bonus, { reussies: 1, total: 3 });
-  assert.equal(un.data.fusees, 0);
 
   // 2 bonus sur 3 : Dépassement réussi, sans effet sur le score ni la Maîtrise.
   const deux = await score({ score: 60, bonus: { reussies: 2, total: 3 } });
   assert.equal(deux.data.scores.at(-1).score, 60);
   assert.deepEqual(deux.data.maitrise, sansBonus.maitrise);
-  assert.equal(deux.data.fusees, 1);
-  assert.equal((await resume()).fusees, 1);
-  // Acquis pour toujours : un quiz suivant sans bonus ne le retire pas.
-  await score({ score: 60 });
-  assert.equal((await resume()).fusees, 1);
+  assert.deepEqual(deux.data.scores.at(-1).bonus, { reussies: 2, total: 3 });
+  assert.equal('fusees' in (await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id), false);
 });
 
 test('Kit : les polices de l\'appli que cite le style de base sont servies à une Page de leçon (#111)', async () => {
@@ -2131,7 +2124,7 @@ const corpsBanque = (page, autres = {}) => ({
   questions: [
     { id: 'q1', enonce: 'Où sort la lave ?', choisie: 'Par le cratère', bonne: 'Par le cratère', juste: true, bonus: false, objectifs: [1], sur: false },
     { id: 'q2', enonce: 'Le magma, c’est…', choisie: 'Je ne sais pas', bonne: 'De la roche fondue', juste: false, jeNeSaisPas: true, bonus: false, objectifs: [2] },
-    // Question bonus ratée : réussie, la seule question bonus du quiz rapporterait une Fusée (#128).
+    // Question bonus ratée : réussie, la seule question bonus du quiz ferait un Dépassement réussi (#128).
     { id: 'b1', enonce: 'Le plus grand volcan ?', choisie: 'Etna', bonne: 'Olympus Mons', juste: false, bonus: true, objectifs: [1] },
   ],
   ...autres,
@@ -3761,11 +3754,11 @@ test('Calendrier de Mes badges (#99) : Jours travaillés, ce qui a été fait et
   assert.equal(calendrier.aujourdhui, '2026-11-05');
   const volcans = { id: lecon.id, titre: 'Les volcans' };
   assert.deepEqual(calendrier.jours, [
-    { jour: '2026-11-02', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 0, fusees: 0, paliers: [] } },
+    { jour: '2026-11-02', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 0, paliers: [] } },
     // Les 3 et 4, la page et l'Objectif du jour atteint au Retour de quiz (#243) : deux Étoiles chaque jour.
-    { jour: '2026-11-03', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 2, fusees: 0, paliers: [] } },
+    { jour: '2026-11-03', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0, gains: { etoiles: 2, paliers: [] } },
     { jour: '2026-11-04', etat: 'plein', joker: false, repare: false, lecons: [volcans], quiz: 1, revisions: 0,
-      gains: { etoiles: 2, fusees: 0, paliers: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze' }] } },
+      gains: { etoiles: 2, paliers: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze' }] } },
   ]);
   assert.doesNotMatch(JSON.stringify(calendrier), /score|%/i);
 });
@@ -4287,7 +4280,7 @@ test('Badges surprise : attribués d\'office d\'après l\'historique (« Content
   await aucunClaudeLance([lecon]);
 });
 
-// Étoiles et Fusées par Page de leçon (#91, #92) : une au plus par page, annoncées par le Retour de quiz qui les gagne.
+// Étoiles par Page de leçon (#91, #92) : une au plus par page, annoncées par le Retour de quiz qui les gagne.
 // `quizDePage` : comme l'écran, le score s'enregistre, puis le Retour de quiz ; renvoie la Leçon lue après le Retour.
 const quizDePage = async (slug, lecon, corps, entetes = {}) => {
   const url = `/api/eleves/${slug}/lecons/${lecon.id}`;
@@ -4302,79 +4295,67 @@ const enRevisant = async (slug, lecon) => {
   await fs.writeFile(fichier, JSON.stringify({ ...etat, reviserEnCours: true }));
 };
 
-test('Leçon libre : une Étoile et une Fusée par page, annoncées une seule fois, pas une deuxième quand le quiz est refait', async () => {
+test('Leçon libre : une Étoile par page (un Dépassement réussi ne rapporte pas de Fusée), annoncée une seule fois, pas une deuxième quand le quiz est refait', async () => {
   const { slug } = await eleveRevisions('Etoiles-Libre', 0);
   const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { sujet: 'Les volcans' })).data;
   assert.equal(lecon.etoiles, 0);
-  assert.equal(lecon.fusees, 0);
+  assert.equal('fusees' in lecon, false);
 
-  // Pré-test réussi avec Dépassement : ni Étoile ni Fusée.
+  // Pré-test réussi avec Dépassement : pas d'Étoile.
   const pretest = await quizDePage(slug, lecon, { score: 100, page: '0001-a.html', bonus: { reussies: 3, total: 3 }, pretest: true });
   assert.equal(pretest.etoiles, 0);
-  assert.equal(pretest.fusees, 0);
 
-  // Page 1 réussie avec Dépassement : une Étoile, une Fusée, toutes deux annoncées.
+  // Page 1 réussie avec Dépassement : une Étoile annoncée, le Dépassement salué, pas de Fusée.
   const premier = await quizDePage(slug, lecon, { score: 90, page: '0001-a.html', bonus: { reussies: 2, total: 3 } });
   assert.equal(premier.etoiles, 1);
-  assert.equal(premier.fusees, 1);
   assert.deepEqual(premier.messages.at(-1).retourQuiz.nouvellesEtoiles, ['page']);
-  assert.equal(premier.messages.at(-1).retourQuiz.nouvellesFusees, 1);
   assert.match(premier.messages.at(-1).texte, /⭐ Nouvelle Étoile : page réussie !/);
-  assert.match(premier.messages.at(-1).texte, /🚀 Nouvelle Fusée pour cette page !/);
+  assert.match(premier.messages.at(-1).texte, /🚀 Dépassement réussi/);
+  assert.doesNotMatch(premier.messages.at(-1).texte, /Fusée/);
 
   // Même page refaite : rien de plus, rien d'annoncé.
   const refait = await quizDePage(slug, lecon, { score: 100, page: '0001-a.html', bonus: { reussies: 3, total: 3 } });
   assert.equal(refait.etoiles, 1);
-  assert.equal(refait.fusees, 1);
   assert.equal(refait.messages.at(-1).retourQuiz.nouvellesEtoiles, undefined);
-  assert.equal(refait.messages.at(-1).retourQuiz.nouvellesFusees, undefined);
   assert.doesNotMatch(refait.messages.at(-1).texte, /Étoile|Fusée/);
 
   // Page 2 : réussie sans Dépassement, une Étoile seulement.
   const deuxieme = await quizDePage(slug, lecon, { score: 80, page: '0002-b.html' });
   assert.equal(deuxieme.etoiles, 2);
-  assert.equal(deuxieme.fusees, 1);
   assert.match(deuxieme.messages.at(-1).texte, /Nouvelle Étoile/);
   assert.doesNotMatch(deuxieme.messages.at(-1).texte, /Fusée/);
   const resume = await resumeLecon(slug, lecon);
   assert.equal(resume.etoiles, 2);
-  assert.equal(resume.fusees, 1);
 });
 
-test('Leçon libre : Étoiles et Fusées datées par page, quiz faits en Révisant exclus', async () => {
+test('Leçon libre : Étoiles datées par page, quiz faits en Révisant exclus', async () => {
   const { slug } = await eleveRevisions('Pages-Datees', 0);
   const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { sujet: 'Les volcans' })).data;
   await quizDePage(slug, lecon, { score: 90, page: '0001-a.html', bonus: { reussies: 2, total: 3 } }, le('2026-11-02T12:00:00.000Z'));
   await quizDePage(slug, lecon, { score: 85, page: '0002-b.html' }, le('2026-11-03T12:00:00.000Z'));
   await enRevisant(slug, lecon);
   const revise = await quizDePage(slug, lecon, { score: 100, page: '0003-c.html', bonus: { reussies: 3, total: 3 } }, le('2026-11-04T12:00:00.000Z'));
-  // Chaque Étoile et chaque Fusée au jour du quiz qui l'a gagnée, rien pour le quiz fait en Révisant (calendrier de Mes badges).
+  // Chaque Étoile au jour du quiz qui l'a gagnée, rien pour le quiz fait en Révisant (calendrier de Mes badges).
   const { calendrier } = (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le('2026-11-04T13:00:00.000Z'))).data;
-  assert.deepEqual(calendrier.jours.map(({ jour, gains: { etoiles, fusees } }) => ({ jour, etoiles, fusees })), [
+  assert.deepEqual(calendrier.jours.map(({ jour, gains }) => ({ jour, gains: Object.keys(gains).sort(), etoiles: gains.etoiles })), [
     // Plus, chaque jour, l'Étoile de l'Objectif du jour atteint (#243), qui appartient à l'Élève, pas à la Leçon.
-    { jour: '2026-11-02', etoiles: 2, fusees: 1 }, { jour: '2026-11-03', etoiles: 2, fusees: 0 }, { jour: '2026-11-04', etoiles: 1, fusees: 0 },
+    ...[['2026-11-02', 2], ['2026-11-03', 2], ['2026-11-04', 1]].map(([jour, etoiles]) => ({ jour, gains: ['etoiles', 'paliers'], etoiles })),
   ]);
   assert.doesNotMatch(revise.messages.at(-1).texte, /Nouvelle Étoile|Fusée/);
 });
 
-test('Leçon de révision : une Fusée par page, ses 3 Étoiles inchangées, nouvelles pages en Révisant comprises', async () => {
-  const { slug } = await eleveRevisions('Fusees-Revision', 0);
+test('Leçon de révision : le premier Dépassement réussi rapporte l\'Étoile « questions bonus réussies », sans Fusée', async () => {
+  const { slug } = await eleveRevisions('Depassement-Revision', 0);
   const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { fichiers: [{ nom: 'lecon.pdf', data: PDF }] })).data;
   assert.deepEqual(lecon.etoiles, { quiz: false, bonus: false, defi: false });
   const premier = await quizDePage(slug, lecon, { score: 60, page: '0001-a.html', bonus: { reussies: 2, total: 3 } });
-  assert.equal(premier.fusees, 1);
   assert.deepEqual(premier.etoiles, { quiz: false, bonus: true, defi: false });
   assert.deepEqual(premier.messages.at(-1).retourQuiz.nouvellesEtoiles, ['bonus']);
-  assert.equal(premier.messages.at(-1).retourQuiz.nouvellesFusees, 1);
-  assert.match(premier.messages.at(-1).texte, /⭐ Nouvelle Étoile : questions bonus réussies !\n🚀 Nouvelle Fusée pour cette page !/);
-  await enRevisant(slug, lecon);
-  const revise = await quizDePage(slug, lecon, { score: 60, page: '0002-revoir.html', bonus: { reussies: 2, total: 3 } });
-  assert.equal(revise.fusees, 2);
-  assert.equal(revise.messages.at(-1).retourQuiz.nouvellesFusees, 1);
-  assert.equal((await resumeLecon(slug, lecon)).fusees, 2);
+  assert.match(premier.messages.at(-1).texte, /⭐ Nouvelle Étoile : questions bonus réussies !/);
+  assert.doesNotMatch(premier.messages.at(-1).texte, /Fusée/);
 });
 
-test('Étoiles et Fusées : un ancien historique compte d\'emblée, sans annonce rétroactive', async () => {
+test('Étoiles : un ancien historique compte d\'emblée, sans annonce rétroactive', async () => {
   const { slug } = await eleveRevisions('Historique-Pages', 0);
   const lecon = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { sujet: 'Les volcans' })).data;
   const fichier = path.join(eleves, slug, 'lecons', lecon.id, 'etat.json');
@@ -4388,7 +4369,6 @@ test('Étoiles et Fusées : un ancien historique compte d\'emblée, sans annonce
   await fs.writeFile(fichier, JSON.stringify(etat));
   const lue = (await appel(`/api/eleves/${slug}/lecons/${lecon.id}`)).data;
   assert.equal(lue.etoiles, 2);
-  assert.equal(lue.fusees, 1);
   // Le quiz suivant n'annonce que ce qu'il gagne.
   const suivant = await quizDePage(slug, lecon, { score: 50, page: '0001-a.html' });
   assert.doesNotMatch(suivant.messages.at(-1).texte, /Nouvelle Étoile|Fusée/); // seule l'Étoile de l'Objectif du jour (#243)
@@ -4443,7 +4423,7 @@ test('Étoile de la Révision du jour : refusée (400) sans réponse de Révisio
   assert.equal((await terminerRevision('inconnu-etoile', LENDEMAIN)).status, 404);
 });
 
-// Badges Étoiles, Fusées et Révisions du jour (#96).
+// Badges Étoiles et Révisions du jour (#96).
 test('Badges : une fin de Révision du jour recalcule les Badges et annonce le Palier 🔁 qu\'elle fait atteindre', async () => {
   const { slug, lecons } = await eleveRevisions('Badges-Revis', 1);
   const url = `/api/eleves/${slug}/badges`;
@@ -4471,10 +4451,10 @@ test('Badges : une série du jour commencée mais pas finie ne compte pas ; la p
   assert.equal((await appel(url, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles, 1);
 });
 
-test('Mes badges : total d\'Étoiles et de Fusées, toutes Leçons et Révisions du jour confondues', async () => {
+test('Mes badges : total d\'Étoiles (sans Fusée), toutes Leçons et Révisions du jour confondues', async () => {
   const { slug, lecons } = await eleveRevisions('Badges-Totaux', 2);
   const url = `/api/eleves/${slug}/badges`;
-  assert.deepEqual((await appel(url, 'GET', undefined, le(BANQUE_DATE))).data.totaux, { etoiles: 0, fusees: 0, solde: 0 });
+  assert.deepEqual((await appel(url, 'GET', undefined, le(BANQUE_DATE))).data.totaux, { etoiles: 0, solde: 0 });
   // Leçon 1 : une page réussie avec un Dépassement ; Leçon 2 : deux pages réussies ; une Révision du jour menée jusqu'au bout.
   const quiz = async (lecon, page, bonus) => {
     const corps = { score: 90, page, ...(bonus && { bonus: { reussies: 2, total: 3 } }) };
@@ -4487,14 +4467,14 @@ test('Mes badges : total d\'Étoiles et de Fusées, toutes Leçons et Révisions
   await repondreRevision(slug, lecons[0], 'q2', 1, LENDEMAIN);
   await terminerRevision(slug, LENDEMAIN);
   const vue = (await appel(url, 'GET', undefined, le(LENDEMAIN))).data;
-  assert.deepEqual(vue.totaux, { etoiles: 5, fusees: 1, solde: 5 }); // dont l'Étoile de l'Objectif du jour (#243)
+  assert.deepEqual(vue.totaux, { etoiles: 5, solde: 5 }); // dont l'Étoile de l'Objectif du jour (#243)
   assert.equal(badgeDe(vue, 'curieux').palier, 'bronze');
   assert.equal(badgeDe(vue, 'etoiles').compte, 5);
 });
 
-// Badges dans la Vue parent (#100) : les Paliers atteints ces 7 derniers jours et les totaux d'Étoiles et de Fusées,
+// Badges dans la Vue parent (#100) : les Paliers atteints ces 7 derniers jours et le total d'Étoiles,
 // lus sans jamais modifier le fichier de Badges (aucun effet sur « Nouveau »).
-test('Vue parent : les Badges des 7 derniers jours (Palier et date) et le total d\'Étoiles et de Fusées, sans toucher au fichier de Badges', async () => {
+test('Vue parent : les Badges des 7 derniers jours (Palier et date) et le total d\'Étoiles, sans toucher au fichier de Badges', async () => {
   const { slug, lecons } = await eleveRevisions('Parent-Badges', 1);
   const [lecon] = lecons;
   // Leçon terminée le 1er octobre : 🏆 bronze ce jour-là, trop ancien pour la Vue parent du 4 novembre.
@@ -4502,7 +4482,7 @@ test('Vue parent : les Badges des 7 derniers jours (Palier et date) et le total 
   await fs.writeFile(etatFile, JSON.stringify({ ...JSON.parse(await fs.readFile(etatFile, 'utf8')), terminee: '2026-10-01T12:00:00.000Z' }));
   await quizDuJour(slug, lecon, '2026-11-03T12:00:00.000Z');
   await quizDuJour(slug, lecon, '2026-11-04T12:00:00.000Z'); // 📅 bronze : 3 Jours travaillés
-  const corps = { score: 90, page: '0003-a.html', bonus: { reussies: 2, total: 3 } }; // une Fusée : 🚀 bronze
+  const corps = { score: 90, page: '0003-a.html', bonus: { reussies: 2, total: 3 } }; // une question bonus réussie : 🚀 bronze
   await appel(`/api/eleves/${slug}/lecons/${lecon.id}/scores`, 'POST', corps, le('2026-11-04T12:00:00.000Z'));
   await appel(`/api/eleves/${slug}/lecons/${lecon.id}/retours`, 'POST', corps, le('2026-11-04T12:00:00.000Z'));
   const fichierBadges = path.join(eleves, slug, 'badges.json');
@@ -4515,7 +4495,6 @@ test('Vue parent : les Badges des 7 derniers jours (Palier et date) et le total 
       { id: 'curieux', emoji: '🚀', nom: 'Curieux', palier: 'bronze', jour: '2026-11-04' },
     ],
     etoiles: 4, solde: 4, // les pages 0002 et 0003 réussies, et l'Objectif du jour atteint les 3 et 4 (#243)
-    fusees: 1,
   });
   // Le fichier de Badges est intact : « Nouveau » reste pour Mes badges.
   assert.equal(await fs.readFile(fichierBadges, 'utf8'), avant);
@@ -4529,7 +4508,7 @@ test('Vue parent : sans fichier de Badges, les Badges récents viennent de l\'hi
   // Scores sans Retour de quiz (historique d'avant les Badges) : 3 Jours travaillés, du 2 au 4 novembre.
   for (const jour of ['03', '04']) await appel(`/api/eleves/${slug}/lecons/${lecon.id}/scores`, 'POST', { score: 90, page: '0002-volcans.html' }, le(`2026-11-${jour}T12:00:00.000Z`));
   const { data } = await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, le('2026-11-10T12:00:00.000Z'));
-  assert.deepEqual(data.badges, { recents: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze', jour: '2026-11-04' }], etoiles: 1, fusees: 0, solde: 1 });
+  assert.deepEqual(data.badges, { recents: [{ id: 'regulier', emoji: '📅', nom: 'Régulier', palier: 'bronze', jour: '2026-11-04' }], etoiles: 1, solde: 1 });
   // Le 11 novembre, le 4 sort des 7 derniers jours (du 5 au 11).
   assert.deepEqual((await appel(`/api/eleves/${slug}/parent`, 'GET', undefined, le('2026-11-11T12:00:00.000Z'))).data.badges.recents, []);
   assert.equal(await existe(path.join(eleves, slug, 'badges.json')), false);
@@ -4924,7 +4903,7 @@ test('Supprimer : le dossier et les pages préparées disparaissent pour de bon 
   // Rien ne recrée le dossier (tâches de fond comprises).
   await pause(400);
   assert.equal(await existe(path.join(eleves, slug, 'lecons', a.id)), false);
-  // Paliers de Badge acquis : jamais retirés ; les totaux d'Étoiles et de Fusées sont recalculés depuis les Leçons restantes.
+  // Paliers de Badge acquis : jamais retirés ; le total d'Étoiles est recalculé depuis les Leçons restantes.
   const apres = await vueArchive(slug);
   for (const badge of avant.collection) {
     const reste = badgeDe({ collection: apres.collection }, badge.id);

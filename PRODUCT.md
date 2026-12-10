@@ -14,7 +14,7 @@ web
 
 ## Product Purpose
 
-Cartable est une interface locale, en français, qui permet à un Élève d'apprendre avec un agent enseignant (le skill `teach` lancé par `claude -p`). Le prof écrit les Pages de leçon une à une selon l'avancée de l'Élève ; l'appli tient elle-même les règles : quiz du Kit, Objectifs, Maîtrise, mémoire (FSRS), Révisions du jour, Étoiles, Fusées et Badges.
+Cartable est une interface locale, en français, qui permet à un Élève d'apprendre avec un agent enseignant (le skill `teach` lancé par `claude -p`). Le prof écrit les Pages de leçon une à une selon l'avancée de l'Élève ; l'appli tient elle-même les règles : quiz du Kit, Objectifs, Maîtrise, mémoire (FSRS), Révisions du jour, Étoiles et Badges.
 
 Le succès, c'est ce qui **reste en mémoire** dans le temps (Objectifs Retenus, Questions qui tiennent), pas la réussite du moment juste après avoir lu une page.
 
@@ -46,7 +46,7 @@ Un prof qui écrit pour un seul Élève, sans plan fixé d'avance, encadré par 
 - Nom : **Cartable**, avec l'emoji 🎒 dans l'en-tête actuel.
 - Langue : français, tutoiement de l'Élève.
 - Les récompenses saluent l'effort, les bonnes habitudes et ce qui reste en mémoire, presque jamais la performance. Les Retours de quiz restent bienveillants, y compris sur un écart entre ce que l'Élève pensait savoir et ce qu'il a trouvé.
-- Emojis déjà engagés dans le domaine : ⭐ Étoiles, 🚀 Fusées, 🛡️ Jokers, 🔊 Lecture à voix haute, 🤷 « Je ne sais pas ».
+- Emojis déjà engagés dans le domaine : ⭐ Étoiles, 🚀 Pour aller plus loin (Dépassement, Badge Curieux), 🛡️ Jokers, 🔊 Lecture à voix haute, 🤷 « Je ne sais pas ».
 
 ## Evidence on Hand
 

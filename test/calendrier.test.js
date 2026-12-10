@@ -55,11 +55,11 @@ test('Calendrier : chaque jour dit ce qui a été fait (Leçons travaillées, qu
   ]);
 });
 
-test('Calendrier : chaque jour dit ce qui a été gagné (Étoiles, Fusées, Paliers de Badge), sans aucun score', () => {
+test('Calendrier : chaque jour dit ce qui a été gagné (Étoiles, Paliers de Badge), sans Fusée, sans aucun score', () => {
   const depasse = { bonus: { reussies: 2, total: 3 } };
   const cal = calendrier({
     lecons: [
-      // Leçon libre : une Étoile par page réussie, une Fusée par page avec un Dépassement réussi, une fois par page.
+      // Leçon libre : une Étoile par page réussie, une fois par page ; un Dépassement réussi ne rapporte rien à compter.
       lecon({ scores: [['2026-10-12', '0002-a.html', 90, depasse], ['2026-10-12', '0003-b.html', 85], ['2026-10-13', '0002-a.html', 100, depasse],
         ['2026-10-13', '0004-c.html', 50], ['2026-10-13', '0001-pretest.html', 100, { pretest: true, ...depasse }]] }),
       // Leçon de révision : ses 3 Étoiles nommées, datées du quiz réussi, du premier Dépassement réussi et de sa fin.
@@ -72,9 +72,9 @@ test('Calendrier : chaque jour dit ce qui a été gagné (Étoiles, Fusées, Pal
     maintenant: a('2026-10-14', 20),
   });
   assert.deepEqual(cal.jours.map(({ jour, gains }) => ({ jour, gains })), [
-    { jour: '2026-10-12', gains: { etoiles: 2, fusees: 1, paliers: [{ id: 'curieux', emoji: '🚀', nom: 'Curieux', palier: 'bronze' }] } },
-    { jour: '2026-10-13', gains: { etoiles: 2, fusees: 1, paliers: [] } }, // quiz et bonus de la Leçon de révision
-    { jour: '2026-10-14', gains: { etoiles: 2, fusees: 0, paliers: [] } }, // défi et Révision du jour
+    { jour: '2026-10-12', gains: { etoiles: 2, paliers: [{ id: 'curieux', emoji: '🚀', nom: 'Curieux', palier: 'bronze' }] } },
+    { jour: '2026-10-13', gains: { etoiles: 2, paliers: [] } }, // quiz et bonus de la Leçon de révision
+    { jour: '2026-10-14', gains: { etoiles: 2, paliers: [] } }, // défi et Révision du jour
   ]);
   assert.doesNotMatch(JSON.stringify(cal), /score|%|reussies|juste/i);
 });

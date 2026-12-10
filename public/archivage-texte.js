@@ -20,7 +20,7 @@ export const supprimerNom = (titre) => `Supprimer définitivement ${titre}`;
 
 export const SUPPRIMER = {
   titre: (titre) => `Supprimer « ${titre} » pour toujours ?`,
-  texte: "La leçon, ses questions et ses pages seront effacées. Les étoiles et fusées qu'elle t'a données seront retirées de ton total. Tes badges et tes cartes restent à toi.",
+  texte: "La leçon, ses questions et ses pages seront effacées. Les étoiles qu'elle t'a données seront retirées de ton total. Tes badges et tes cartes restent à toi.",
   garder: 'Garder',
   confirmer: 'Supprimer pour toujours',
 };

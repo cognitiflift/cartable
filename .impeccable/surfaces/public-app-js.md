@@ -12,7 +12,7 @@ Mode: Operate.
 
 Audience et tâche : l'Élève (enfant de 8 à 15 ans, ou adulte) qui revient dans l'appli, sur tablette ou portable. En un clin d'œil : où il en est dans chaque Leçon, puis ce qu'il peut faire (continuer une Leçon, faire ses Révisions du jour, en commencer une nouvelle). Choix de l'utilisateur : les Leçons d'abord ; la journée et les récompenses restent discrètes.
 
-Constraints: états des Objectifs fixés par l'utilisateur : point vide = pas encore évalué, point blanc hachuré = à confirmer, point blanc = atteint, point vert = Retenu. Pas de décompte « x Objectifs · x atteints » (redondant). Un bouton pour déplier la carte et voir la liste détaillée des Objectifs. En-tête : un badge avec le total d'Étoiles, qui ouvre Mes badges. Bandeau lundi→dimanche, jours tamponnés, Étoiles, Fusées et Badges gagnés par jour. Couleurs de Catégorie : celles du Kit.
+Constraints: états des Objectifs fixés par l'utilisateur : point vide = pas encore évalué, point blanc hachuré = à confirmer, point blanc = atteint, point vert = Retenu. Pas de décompte « x Objectifs · x atteints » (redondant). Un bouton pour déplier la carte et voir la liste détaillée des Objectifs. En-tête : un badge avec le total d'Étoiles, qui ouvre Mes badges. Bandeau lundi→dimanche, jours tamponnés, Étoiles et Badges gagnés par jour. Couleurs de Catégorie : celles du Kit.
 
 ## Direction contract
 
@@ -22,7 +22,7 @@ OWN-WORLD: plan du réseau STIB. En-tête bleu nuit (#14182b) ; fond gris clair 
 
 STORY: l'Élève voit ses lignes, repère celle où il en était, lit sa prochaine station et touche Continuer. Il voit son Objectif du jour, ses gains d'aujourd'hui et son total d'Étoiles sans qu'ils lui volent la vedette.
 
-FIRST VIEWPORT: en-tête bleu nuit : 🎒 Cartable, puis à droite le badge ⭐ total (→ Mes badges), Profil et Changer. Dessous, le bandeau du jour : le salut et la série à gauche ; à droite, l'Objectif du jour avec les ⭐ 🚀 et Badges gagnés aujourd'hui, et les Révisions du jour (contour accent et pastille de compte s'il y a des Questions dues). Puis « Mes leçons » et, à droite, « ✨ Apprendre quelque chose de nouveau ». Puis les Catégories en cartes de ligne, deux colonnes sur grand écran : nom de la Leçon, palier de Maîtrise, ligne et stations, terminus, prochaine station, Étoiles et Fusées, Continuer, déplier les Objectifs.
+FIRST VIEWPORT: en-tête bleu nuit : 🎒 Cartable, puis à droite le badge ⭐ total (→ Mes badges), Profil et Changer. Dessous, le bandeau du jour : le salut et la série à gauche ; à droite, l'Objectif du jour avec les ⭐ et Badges gagnés aujourd'hui, et les Révisions du jour (contour accent et pastille de compte s'il y a des Questions dues). Puis « Mes leçons » et, à droite, « ✨ Apprendre quelque chose de nouveau ». Puis les Catégories en cartes de ligne, deux colonnes sur grand écran : nom de la Leçon, palier de Maîtrise, ligne et stations, terminus, prochaine station, Étoiles, Continuer, déplier les Objectifs.
 
 FORM: Plan du réseau, rang 1 de ma liste ordonnée (pick), avec ce que l'utilisateur a repris du Journal de classe (rang 3, tiré au sort) : le bandeau du jour. seed:bb990adead01b302
 

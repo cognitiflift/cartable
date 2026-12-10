@@ -7,27 +7,26 @@ const a = (jour, heure = 12) => { const [an, mois, j] = jour.split('-').map(Numb
 const iso = (jour, heure) => new Date(a(jour, heure)).toISOString();
 const lecon = (champs = {}) => ({ id: 'l', mode: 'libre', categorie: 'Sciences', terminee: null, objectifs: [], scores: [], questions: [], ...champs });
 const reussi = (jour, page, champs = {}) => ({ score: 90, date: iso(jour), page, ...champs });
-const fusee = { reussies: 2, total: 3 };
+const depasse = { reussies: 2, total: 3 };
 
-test('Totaux de l\'Élève : Étoiles des Leçons (pages en Leçon libre, 3 nommées en révision) et des Révisions du jour, Fusées de toutes les Leçons', () => {
+test('Totaux de l\'Élève : Étoiles des Leçons (pages en Leçon libre, 3 nommées en révision) et des Révisions du jour', () => {
   const libre = lecon({ scores: [
-    reussi('2026-10-01', 'p1', { bonus: fusee }),
-    reussi('2026-10-02', 'p1', { bonus: fusee }), // page déjà récompensée
+    reussi('2026-10-01', 'p1', { bonus: depasse }),
+    reussi('2026-10-02', 'p1', { bonus: depasse }), // page déjà récompensée
     reussi('2026-10-02', 'p2'),
     { score: 40, date: iso('2026-10-03'), page: 'p3' },
-    reussi('2026-10-04', 'p4', { pretest: true, bonus: fusee }), // Pré-test : rien
+    reussi('2026-10-04', 'p4', { pretest: true, bonus: depasse }), // Pré-test : rien
   ] });
   const revision = lecon({ id: 'r', mode: 'revision', terminee: iso('2026-10-08'), scores: [
     reussi('2026-10-05', 'q1'),
-    reussi('2026-10-06', 'q2', { bonus: fusee }),
+    reussi('2026-10-06', 'q2', { bonus: depasse }),
     reussi('2026-10-08', 'q3', { defi: true }),
   ] });
   const revisions = { questions: [{ journal: [{ date: iso('2026-10-07'), juste: false, origine: 'revision' }] }], scores: [], mode: 'libre' };
   const contexte = { lecons: [libre, revision, revisions], evenements: [], maintenant: a('2026-10-20') };
-  assert.deepEqual(totauxRecompenses(contexte), { etoiles: 6, fusees: 2, solde: 6 });
+  assert.deepEqual(totauxRecompenses(contexte), { etoiles: 6, solde: 6 });
   assert.deepEqual(recompensesDeLEleve(contexte), {
     etoiles: ['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08'],
-    fusees: ['2026-10-01', '2026-10-06'],
   });
 });
 
@@ -86,7 +85,7 @@ test('Ajustements du parent : le solde d\'Étoiles les compte, mais les Étoiles
     { type: 'etoiles-ajustees', date: iso('2026-10-07'), delta: 1.5, commentaire: 'pas entier' },
   ];
   const contexte = { lecons: [libre], evenements, maintenant: a('2026-10-20') };
-  assert.deepEqual(totauxRecompenses(contexte), { etoiles: 2, fusees: 0, solde: 8 });
+  assert.deepEqual(totauxRecompenses(contexte), { etoiles: 2, solde: 8 });
   assert.deepEqual(recompensesDeLEleve(contexte).etoiles, ['2026-10-01', '2026-10-02']);
   assert.deepEqual(ajustementsEtoiles(evenements), [
     { date: iso('2026-10-06'), delta: -4, commentaire: 'Cinéma' },

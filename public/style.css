@@ -104,7 +104,7 @@ form.colonne .erreur:empty { display:none; } /* pas de vide entre « Enregistrer
 .jour.pale .tampon { border:2px solid transparent; background:color-mix(in srgb, var(--accent) 22%, var(--carte)); color:var(--texte); }
 .jour.plein .tampon { border:2px solid var(--accent); background:var(--accent); color:var(--sur-accent); }
 .tampon .joker { position:absolute; top:-.45rem; right:-.55rem; font-size:.78rem; }
-/* Les gains d'aujourd'hui, sous l'Objectif du jour : Étoiles et Fusées, puis les pastilles de Paliers. Absents sans gain. */
+/* Les gains d'aujourd'hui, sous l'Objectif du jour : Étoiles, puis les pastilles de Paliers. Absents sans gain. */
 .gains { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem; margin-top:.4rem; font-size:.92rem; line-height:1.25; font-variant-numeric:tabular-nums; }
 .gains-nombres { display:flex; gap:.5rem; white-space:nowrap; }
 .gains-badges { display:flex; flex-wrap:wrap; gap:.15rem; }
@@ -213,7 +213,7 @@ button.terminus:focus-visible { background:var(--carte); border-color:var(--lign
 .prochaine { flex:1 1 15rem; min-width:0; margin:0; line-height:1.3; text-wrap:pretty; }
 .prochaine .libelle { color:var(--doux); font-weight:600; }
 .controle, .terminee { font-weight:700; font-size:.92rem; white-space:nowrap; }
-.etoiles, .fusees { white-space:nowrap; font-variant-numeric:tabular-nums; } .etoiles .vide { color:var(--doux); }
+.etoiles { white-space:nowrap; font-variant-numeric:tabular-nums; } .etoiles .vide { color:var(--doux); }
 /* Continuer : en contour à la couleur de la ligne ; plein seulement sur la Leçon en tête. */
 /* Lien en forme de bouton hors Leçon (le Point) : plein accent, ou secondaire (carte + filet), comme les `button`. */
 a.bouton-lien { display:inline-flex; align-items:center; min-height:2.75rem; padding:.5rem .8rem; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:var(--sur-accent); font-weight:700; text-decoration:none; }
@@ -293,7 +293,7 @@ body:has(.seance) main { flex:1; min-height:0; width:100%; display:flex; flex-di
 .lecon-terminee small { color:var(--doux); font-size:.92rem; font-weight:700; font-variant-numeric:tabular-nums; }
 /* À 390 px, deux lignes au plus (#172) : « ← Mes leçons », titre sur une ligne et Ma fiche en icône ; dessous, la ligne et le mot de Maîtrise. Le Niveau reste sur la carte d'accueil. */
 @media (max-width: 640px) { .seance-tete { gap:.2rem .7rem; } .seance-titre { display:contents; } .seance-titre h2 { order:2; flex:1 1 6rem; min-width:5rem; font-size:1.15rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .seance-titre .niveau { display:none; } .seance-tete .fiche-ouvrir { order:3; padding-inline:.7rem; } .fiche-libelle { display:none; } .seance-tete .ligne { order:4; flex:1 1 11rem; min-width:min-content; max-width:none; } .seance-titre .maitrise { order:5; flex:none; } }
-.etoiles, .fusees { white-space:nowrap; } .etoiles .vide { color:var(--doux); }
+.etoiles { white-space:nowrap; } .etoiles .vide { color:var(--doux); }
 .doux { color:var(--doux); }
 /* Nouvelle leçon, Propositions : cartes simples, puce de la Catégorie, type dit en mots dans une cartouche de
    signalétique, pleine à la couleur de la ligne pour une suite, en filet pour un sujet original. */

@@ -1253,7 +1253,7 @@
       },
       {
         "name": "La règle des chiffres alignés",
-        "body": "Les compteurs (Étoiles, Fusées, dates des tampons, total de l'en-tête) sont en chiffres tabulaires.",
+        "body": "Les compteurs (Étoiles, dates des tampons, total de l'en-tête) sont en chiffres tabulaires.",
         "section": "typography"
       },
       {

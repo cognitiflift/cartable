@@ -5160,13 +5160,25 @@ test('Objectif du jour en minutes : temps actif enregistré par jour, Profil en 
   assert.deepEqual((await evenementsDe(slug)).filter((e) => e.type === 'temps-actif').map((e) => [e.jour, e.secondes]), [['2026-11-03', 600], ['2026-11-03', 300]]);
 });
 
+test('Objectif du jour en minutes : atteint par le Temps actif seul (lecture d\'une page, puis l\'Élève s\'arrête), il rapporte son Étoile', async () => {
+  const { slug } = await eleveRevisions('Minutes-Seules', 1);
+  await appel(`/api/eleves/${slug}`, 'PUT', { objectifMode: 'minutes', objectifMinutes: 10 });
+  const etoiles = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles;
+  const avant = await etoiles();
+  const neuf = await appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants: gestesToutesLesMinutes('2026-11-03T10:00:00.000Z', 9) }, le(LENDEMAIN));
+  assert.equal(neuf.data.recompenses, undefined);
+  const dix = await appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants: gestesToutesLesMinutes('2026-11-03T10:09:00.000Z', 1) }, le(LENDEMAIN));
+  assert.equal(dix.data.recompenses.objectifDuJour, true);
+  assert.equal(await etoiles(), avant + 1);
+});
+
 test('Objectif du jour : son Étoile s\'ajoute à celle de la Révision du jour menée jusqu\'au bout, annoncée à la fin de la série', async () => {
   const { slug, lecons: [lecon] } = await eleveRevisions('Minutes-Revision', 1);
   await appel(`/api/eleves/${slug}`, 'PUT', { objectifMode: 'minutes', objectifMinutes: 10 });
-  await appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants: gestesToutesLesMinutes('2026-11-03T10:00:00.000Z', 10) }, le(LENDEMAIN));
   const etoiles = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles;
   const avant = await etoiles();
-  // Révision de Leçon ou série en cours : l'Objectif atteint rapporte son Étoile dès la réponse, une seule fois.
+  // Le Temps actif atteint l'Objectif et note son Étoile ; la réponse en révision qui suit l'annonce, une seule fois.
+  await appel(`/api/eleves/${slug}/temps-actif`, 'POST', { instants: gestesToutesLesMinutes('2026-11-03T10:00:00.000Z', 10) }, le(LENDEMAIN));
   const reponse = (await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN)).data;
   assert.equal(reponse.recompenses.objectifDuJour, true);
   const fin = (await terminerRevision(slug, LENDEMAIN)).data;
@@ -5180,23 +5192,29 @@ test('Objectif du jour : son Étoile s\'ajoute à celle de la Révision du jour 
   assert.equal(encore.recompenses.objectifDuJour, undefined);
 });
 
-test('Révision : une Étoile toutes les 5 bonnes réponses, en plus de celle de la série terminée, sans rétroactivité ni doublon', async () => {
-  const { slug, lecons: [lecon] } = await eleveRevisions('Cinq-Bonnes', 1);
+test('Révision : une Étoile toutes les 10 bonnes réponses du jour, 2 Étoiles de révision au plus par jour, série terminée comprise', async () => {
+  const { slug, lecons: [lecon] } = await eleveRevisions('Dix-Bonnes', 1);
   await appel(`/api/eleves/${slug}`, 'PUT', { objectifMode: 'minutes', objectifMinutes: 30 }); // l'Objectif du jour reste hors jeu
-  const etoiles = async () => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(LENDEMAIN))).data.totaux.etoiles;
+  const etoiles = async (date = LENDEMAIN) => (await appel(`/api/eleves/${slug}/badges`, 'GET', undefined, le(date))).data.totaux.etoiles;
   const avant = await etoiles();
   const gagnees = [];
-  // Une fausse (ne compte pas), puis 5 justes : l'Étoile arrive à la 5e juste, pas avant.
+  // Une fausse (ne compte pas), puis 10 justes : l'Étoile arrive à la 10e juste, pas avant.
   assert.equal((await repondreRevision(slug, lecon, 'q1', 1, LENDEMAIN)).data.recompenses, undefined);
-  for (let i = 1; i <= 5; i++) gagnees.push((await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN)).data.recompenses?.etoileBonnes === true);
-  assert.deepEqual(gagnees, [false, false, false, false, true]);
+  for (let i = 1; i <= 10; i++) gagnees.push((await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN)).data.recompenses?.etoileBonnes === true);
+  assert.deepEqual(gagnees, [...Array(9).fill(false), true]);
   assert.equal(await etoiles(), avant + 1);
-  // Les 5 suivantes en donnent une autre ; les événements notent chaque total une fois.
-  for (let i = 1; i <= 5; i++) await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN);
-  assert.deepEqual((await evenementsDe(slug)).filter((e) => e.type === 'cinq-bonnes').map((e) => e.total), [5, 10]);
-  // L'Étoile de la série terminée s'ajoute.
+  // La série terminée rapporte la 2e : le plafond du jour est atteint, 10 justes de plus ne rapportent rien.
   assert.equal((await terminerRevision(slug, LENDEMAIN)).data.recompenses.etoile, true);
-  assert.equal(await etoiles(), avant + 3);
+  for (let i = 1; i <= 10; i++) assert.equal((await repondreRevision(slug, lecon, 'q1', 0, LENDEMAIN)).data.recompenses, undefined);
+  assert.equal(await etoiles(), avant + 2);
+  assert.deepEqual((await evenementsDe(slug)).filter((e) => e.type === 'bonnes-reponses').map((e) => e.total), [10]);
+  // Le lendemain, 20 justes d'abord : 2 Étoiles, et la série terminée ensuite n'en rapporte pas (l'écran le dit).
+  const SURLENDEMAIN = '2026-11-04T10:00:00.000Z';
+  for (let i = 1; i <= 20; i++) await repondreRevision(slug, lecon, 'q1', 0, SURLENDEMAIN);
+  const fin = (await terminerRevision(slug, SURLENDEMAIN)).data.recompenses;
+  assert.equal(fin.etoile, false);
+  assert.equal(fin.plafondRevision, true);
+  assert.equal(await etoiles(SURLENDEMAIN), avant + 4);
 });
 
 // Bulletin (#244) : dépôt, relevé en arrière-plan (tâche « bulletin », Coût compté), relecture, historique et Matières à soutenir.

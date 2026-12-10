@@ -2,7 +2,7 @@ import { rendreQuestion } from '/kit/v1/question.js';
 import { construireFigure } from '/kit/v1/figure-logique.js';
 import { arreterLecture } from '/kit/v1/lecture.js';
 import { avecEmoji, nommer } from '/kit/v1/dom.js';
-import { nomEtPalier, morceauxRecompensesLecon } from '/recompenses-texte.js';
+import { nomEtPalier, morceauxRecompensesLecon, ANNONCE_ETOILE_BONNES, ANNONCE_PLAFOND_REVISION } from '/recompenses-texte.js';
 import { rangerCollection, rangDeCarte, crans, aFeuilleHolo, libelleCarteBadge, libelleADecouvrir, dosCarteBadge } from '/carte-badge-texte.js';
 import { artDeBadge } from '/carte-badge-art.js';
 import { esquisseCarte } from '/carte-attente-art.js';
@@ -2051,7 +2051,8 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
   const annonces = (recompenses) => [
     ...[
       recompenses?.etoile && '⭐ Nouvelle Étoile : Révision du jour terminée !',
-      recompenses?.etoileBonnes && '⭐ Nouvelle Étoile : 5 bonnes réponses en révision !',
+      recompenses?.plafondRevision && ANNONCE_PLAFOND_REVISION,
+      recompenses?.etoileBonnes && ANNONCE_ETOILE_BONNES,
       recompenses?.objectifDuJour && ANNONCE_OBJECTIF, // en fin de série ou dès la réponse qui l'atteint (#243)
       recompenses?.annonce,
     ].filter(Boolean).map((texte) => h('p', { className: 'bulle-prof' }, texte)),
@@ -2110,7 +2111,7 @@ function revisionsDuJour(profil, { fin: boutonFin = null, lecon = null, point = 
             try {
               const { recompenses: gagnees } = await api(url, { method: 'POST', body: { lecon: q.lecon, page: q.page, id: q.id, choisie, sur, variante: q.variante } });
               repondues++;
-              // Étoile des 5 bonnes réponses, Objectif du jour atteint : annoncés tout de suite, sous la correction.
+              // Étoile des 10 bonnes réponses, Objectif du jour atteint : annoncés tout de suite, sous la correction.
               ensuite.before(...annonces(gagnees));
               ensuite.hidden = false;
             } catch (e) { erreur.textContent = e.message; }

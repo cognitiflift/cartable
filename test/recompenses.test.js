@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recompensesDeLEleve, totauxRecompenses, etoileObjectifARecevoir, totalCinqBonnesARecevoir, ajustementsEtoiles, validerAjustementEtoiles } from '../lib/recompenses.js';
+import { recompensesDeLEleve, totauxRecompenses, etoileObjectifARecevoir, totalBonnesARecevoir, etoilesDeRevisionDuJour, ajustementsEtoiles, validerAjustementEtoiles } from '../lib/recompenses.js';
 
 // Dates en heure locale : les jours de l'Élève sont ceux de sa machine (voir lib/jour.js).
 const a = (jour, heure = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, heure).getTime(); };
@@ -44,15 +44,36 @@ test('Étoile de l\'Objectif du jour (#243) : une au plus par jour, en plus de c
   assert.equal(etoileObjectifARecevoir(evenements, a('2026-11-04', 9)), true);
 });
 
-test('Étoile des 5 bonnes réponses en révision : une par événement `cinq-bonnes`, due au multiple de 5 pas encore noté', () => {
-  const juste = (juste) => ({ date: iso('2026-11-03', 10), juste, origine: 'revision' });
-  const lecons = [{ questions: [{ journal: [juste(true), juste(true), juste(false)] }] }, { questions: [{ journal: [juste(true), juste(true)] }] }];
-  assert.equal(totalCinqBonnesARecevoir(lecons, []), null, '4 bonnes réponses : pas encore');
-  const cinq = [{ questions: [{ journal: [juste(true), juste(true), juste(true), juste(true), juste(true), juste(false)] }] }];
-  assert.equal(totalCinqBonnesARecevoir(cinq, []), 5);
-  assert.equal(totalCinqBonnesARecevoir(cinq, [{ type: 'cinq-bonnes', date: iso('2026-11-03', 10), total: 5 }]), null, 'déjà notée');
-  const evenements = [{ type: 'cinq-bonnes', date: iso('2026-11-03', 10), total: 5 }, { type: 'cinq-bonnes', date: iso('2026-11-03', 10), total: 5 }, { type: 'cinq-bonnes', date: iso('2026-11-04', 9), total: 10 }];
-  assert.deepEqual(recompensesDeLEleve({ lecons: [], evenements, maintenant: a('2026-11-04') }).etoiles, ['2026-11-03', '2026-11-04']);
+test('Étoile des bonnes réponses en révision : une toutes les 10 bonnes réponses du jour, due au multiple de 10 pas encore noté', () => {
+  const justes = (n, jour = '2026-11-03', juste = true) => Array.from({ length: n }, () => ({ date: iso(jour, 10), juste, origine: 'revision' }));
+  const maintenant = a('2026-11-03', 18);
+  const neuf = [{ questions: [{ journal: [...justes(5), ...justes(3, '2026-11-03', false)] }] }, { questions: [{ journal: justes(4) }] }];
+  assert.equal(totalBonnesARecevoir(neuf, [], maintenant), null, '9 bonnes réponses : pas encore');
+  const dix = [{ questions: [{ journal: [...justes(10), ...justes(6, '2026-11-02')] }] }];
+  assert.equal(totalBonnesARecevoir(dix, [], maintenant), 10, 'seules celles du jour comptent');
+  assert.equal(totalBonnesARecevoir(dix, [{ type: 'bonnes-reponses', date: iso('2026-11-03', 10), total: 10 }], maintenant), null, 'déjà notée');
+  assert.equal(totalBonnesARecevoir(dix, [{ type: 'bonnes-reponses', date: iso('2026-11-02', 10), total: 10 }], maintenant), 10, 'notée un autre jour');
+  const evenements = [
+    { type: 'cinq-bonnes', date: iso('2026-11-02', 10), total: 5 }, { type: 'cinq-bonnes', date: iso('2026-11-02', 10), total: 5 },
+    { type: 'bonnes-reponses', date: iso('2026-11-03', 10), total: 10 }, { type: 'bonnes-reponses', date: iso('2026-11-03', 11), total: 10 },
+    { type: 'bonnes-reponses', date: iso('2026-11-04', 9), total: 10 },
+  ];
+  assert.deepEqual(recompensesDeLEleve({ lecons: [], evenements, maintenant: a('2026-11-04') }).etoiles, ['2026-11-02', '2026-11-03', '2026-11-04'], 'anciennes `cinq-bonnes` gardées, un total une fois par jour');
+});
+
+test('Étoiles de révision : 2 au plus par jour, la série terminée et les bonnes réponses ensemble', () => {
+  const maintenant = a('2026-11-03', 18);
+  const vingt = [{ questions: [{ journal: Array.from({ length: 20 }, () => ({ date: iso('2026-11-03', 10), juste: true, origine: 'revision' })) }] }];
+  const serie = { type: 'revision-terminee', date: iso('2026-11-03', 9) };
+  const dix = { type: 'bonnes-reponses', date: iso('2026-11-03', 10), total: 10 };
+  assert.equal(etoilesDeRevisionDuJour([serie, dix], maintenant), 2);
+  assert.equal(totalBonnesARecevoir(vingt, [serie, dix], maintenant), null, 'série + 10 bonnes : plafond atteint');
+  assert.equal(totalBonnesARecevoir(vingt, [dix], maintenant), 20, 'sans série : la 2e Étoile vient des 20 bonnes');
+  assert.equal(etoilesDeRevisionDuJour([{ ...serie, etoile: false }, dix], maintenant), 1, 'une série sans Étoile ne compte pas');
+  assert.equal(etoilesDeRevisionDuJour([serie, dix], a('2026-11-04', 9)), 0, 'un autre jour');
+  // Une série terminée sans Étoile (plafond) ne rapporte rien, mais compte toujours comme Révision du jour menée au bout.
+  const contexte = { lecons: [], evenements: [{ ...serie, etoile: false }, dix, { type: 'bonnes-reponses', date: iso('2026-11-03', 11), total: 20 }], maintenant };
+  assert.deepEqual(recompensesDeLEleve(contexte).etoiles, ['2026-11-03', '2026-11-03']);
 });
 
 test('Ajustements du parent : le solde d\'Étoiles les compte, mais les Étoiles gagnées (et les Badges qui en dépendent) ne bougent pas', () => {

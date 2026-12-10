@@ -87,3 +87,27 @@ test("Deux Retours de quiz simultanés : une seule Étoile de l'Objectif du jour
   assert.equal((await evenements('objectif-atteint')).length, 1);
   assert.equal(retours.filter((r) => r.objectifDuJour).length, 1);
 });
+
+// Temps actif noté pour aujourd'hui, en secondes, comme le fait l'appli à la réception d'un paquet de gestes.
+const tempsActif = (secondes) => store.enregistrerEvenement('zoe', { type: 'temps-actif', date: new Date(MAINTENANT).toISOString(), jour: '2026-10-04', secondes });
+
+test("Temps actif : l'Objectif du jour en minutes atteint sans autre geste rapporte son Étoile, une fois", async () => {
+  await store.modifierProfil('zoe', { objectifMode: 'minutes', objectifMinutes: 20 });
+  await tempsActif(19 * 60);
+  assert.equal(await attribution.apresTempsActif('zoe', MAINTENANT), null, '19 minutes : pas encore');
+  await tempsActif(60);
+  assert.deepEqual(await attribution.apresTempsActif('zoe', MAINTENANT), { objectifDuJour: true });
+  assert.equal(await attribution.apresTempsActif('zoe', MAINTENANT), null, 'déjà gagnée aujourd’hui');
+  assert.equal((await evenements('objectif-atteint')).length, 1);
+  // La fin de page suivante l'annonce, une fois, sans seconde Étoile.
+  await pageTerminee();
+  assert.equal((await attribution.apresQuiz('zoe', MAINTENANT)).objectifDuJour, true);
+  assert.equal((await attribution.apresQuiz('zoe', MAINTENANT)).objectifDuJour, undefined);
+  assert.equal((await evenements('objectif-atteint')).length, 1);
+});
+
+test("Temps actif : en activité, il ne décide rien (les gestes de l'Élève s'en chargent)", async () => {
+  await pageTerminee();
+  assert.equal(await attribution.apresTempsActif('zoe', MAINTENANT), null);
+  assert.equal((await evenements('objectif-atteint')).length, 0);
+});

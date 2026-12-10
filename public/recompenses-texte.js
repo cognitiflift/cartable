@@ -6,6 +6,11 @@ export const PALIER_SURPRISE = 'unique';
 // Badge et Palier tels qu'on les écrit : « Régulier, argent » ; un badge surprise, par son seul nom.
 export const nomEtPalier = ({ nom, palier }) => (palier === PALIER_SURPRISE ? nom : `${nom}, ${palier}`);
 
+// Annonces des Étoiles de révision (lib/recompenses.js : une toutes les 10 bonnes réponses du jour, 2 Étoiles de
+// révision au plus par jour, série terminée comprise). Le plafond atteint se dit à la fin de la série, sans reproche.
+export const ANNONCE_ETOILE_BONNES = '⭐ Nouvelle Étoile : 10 bonnes réponses en révision !';
+export const ANNONCE_PLAFOND_REVISION = '⭐ Tu as déjà gagné tes 2 Étoiles de révision aujourd’hui. Tout ce que tu revois t’aide quand même à retenir !';
+
 // Les 3 Étoiles nommées d'une Leçon de révision.
 const ETOILES_NOMMEES = [['quiz', 'Quiz réussi'], ['bonus', 'Questions bonus réussies'], ['defi', 'Défi réussi']];
 

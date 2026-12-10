@@ -1158,7 +1158,7 @@ const objectifDe = async (slug) => regleObjectif(await store.lireEleve(slug));
 // Temps actif envoyé par l'écran (#243) : les instants (ms) des gestes de l'Élève sur une Page de leçon, un quiz ou une
 // Révision du jour. Seuls ceux des dernières 24 heures, pas dans le futur, comptent ; le temps est partagé par jour local
 // (lib/temps-actif.js) et noté en événements `temps-actif`. L'écran garde le dernier geste d'un paquet comme départ du
-// suivant : chaque écart n'est envoyé qu'une fois.
+// suivant : chaque écart n'est envoyé qu'une fois. Renvoie { parJour, recompenses? } (voir attribution.apresTempsActif).
 const GESTES_MAX = 5000;
 async function enregistrerTempsActif(slug, instants, maintenant) {
   if (!Array.isArray(instants) || instants.length > GESTES_MAX) throw new HttpError(400, 'Temps actif mal formé');
@@ -1166,7 +1166,9 @@ async function enregistrerTempsActif(slug, instants, maintenant) {
   const parJour = tempsActifParJour(valides);
   const date = new Date(maintenant).toISOString();
   for (const [jour, secondes] of Object.entries(parJour)) await noterEvenement(slug, { type: 'temps-actif', date, jour, secondes });
-  return { parJour };
+  // En minutes, l'Objectif du jour peut être atteint ici, sans réponse ni quiz qui suive : son Étoile est notée.
+  const recompenses = await attribution.apresTempsActif(slug, maintenant);
+  return { parJour, ...(recompenses && { recompenses }) };
 }
 
 // Choix d'un Rebond : une action fermée, parmi les Rebonds proposés par la Leçon lue, dont le serveur tire la

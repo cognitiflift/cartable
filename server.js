@@ -1117,11 +1117,17 @@ const avecAdresseDImage = (slug, q) => {
   };
 };
 
-async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut }, maintenant) {
+async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut, interro: demande }, maintenant) {
   const cadrage = validerCadrage(brut, 'revision');
+  // Écran « Préparer une interro » (#344) : la matière choisie (et la notion du Point, s'il y en a une) reste dans la Leçon.
+  let interro = null;
+  if (demande?.categorie !== undefined) {
+    if (!categoriesDuNiveau((await store.lireEleve(slug)).niveau).includes(demande.categorie)) throw new HttpError(400, 'Matière inconnue');
+    interro = { categorie: demande.categorie, mots: typeof demande.mots === 'string' ? demande.mots.trim().slice(0, SUJET_MAX) : '' };
+  }
   // Date de contrôle (#68) : gardée dans la Leçon, c'est l'appli qui resserre les révisions jusqu'à elle (lib/memoire.js).
   const controle = jourValide(dateControle) ? dateControle : null;
-  const lecon = await store.creerLecon(slug, { sujet: 'Révision', mode: 'revision', cadrage, dateControle: controle });
+  const lecon = await store.creerLecon(slug, { sujet: 'Révision', mode: 'revision', cadrage, dateControle: controle, interro });
   const noms = await store.enregistrerSources(slug, lecon.id, fichiers);
   // Badge surprise « Cliché ! » (#221) : une Leçon créée à partir d'un Document source image (photo), pas d'un PDF seul.
   if (noms.some((n) => EXTENSIONS_IMAGE.includes(path.extname(n)))) {

@@ -663,6 +663,17 @@ test('révision :documents rangés dans sources/, formats refusés', async () =>
   assert.deepEqual(sources, ['01.pdf', '02.jpg']);
 });
 
+test('Révision avec photo depuis l\'écran interro : la Leçon garde la matière choisie et la notion', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const url = '/api/eleves/zoe-test/lecons';
+  assert.equal((await appel(url, 'POST', { fichiers: [{ nom: 'p.pdf', data: pdf }], interro: { categorie: 'Cuisine', mots: '' } })).status, 400);
+  const creee = await appel(url, 'POST', { fichiers: [{ nom: 'p.pdf', data: pdf }], interro: { categorie: 'Sciences', mots: 'Les volcans' }, dateControle: '2999-01-10' });
+  assert.equal(creee.status, 201);
+  assert.deepEqual(creee.data.interro, { categorie: 'Sciences', mots: 'Les volcans' });
+  assert.equal(creee.data.categorie, 'Sciences');
+  assert.equal(creee.data.sansDocument, false);
+});
+
 test('Interro décrite : des mots sans photo ouvrent une Leçon de révision sans Document source, calibrée par le prof', async () => {
   const url = '/api/eleves/zoe-test/lecons';
   const mots = 'les volcans et les séismes';

@@ -1318,7 +1318,7 @@ async function api(req, res, segments) {
   const [r1, slug, r2, id, r3] = segments;
   const m = req.method;
   const maintenant = maintenantDe(req.headers); // lu une fois par requête (lib/horloge.js)
-  if (r1 === 'config' && m === 'GET') return json(res, 200, { niveaux: NIVEAUX, categories: CATEGORIES, nombrePropositionsDefaut: NOMBRE_PROPOSITIONS_DEFAUT, modeles: MODELES, cadrage: QUESTIONS_CADRAGE, cadrageAvecSujet: QUESTIONS_AVEC_SUJET, questionsCadrage: { libre: questionsDuMode('libre'), revision: questionsDuMode('revision'), attendu: questionsDuMode('attendu') }, sujetMax: SUJET_MAX });
+  if (r1 === 'config' && m === 'GET') return json(res, 200, { niveaux: NIVEAUX, categories: CATEGORIES, categoriesParNiveau: Object.fromEntries(NIVEAUX.map((n) => [n, categoriesDuNiveau(n)])), nombrePropositionsDefaut: NOMBRE_PROPOSITIONS_DEFAUT, modeles: MODELES, cadrage: QUESTIONS_CADRAGE, cadrageAvecSujet: QUESTIONS_AVEC_SUJET, questionsCadrage: { libre: questionsDuMode('libre'), revision: questionsDuMode('revision'), attendu: questionsDuMode('attendu') }, sujetMax: SUJET_MAX });
   if (r1 === 'reglages' && !r2) return await apiReglages(req, res, m, slug);
   if (r1 !== 'eleves') throw new HttpError(404, 'Introuvable');
 

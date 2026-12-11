@@ -10,7 +10,7 @@ import { createStore } from '../lib/store.js';
 import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-navigateur.js';
 
 const raison = raisonNavigateur();
-let dossier, environnement, base, cdp, slug, slugVide, existante;
+let dossier, environnement, base, cdp, slug, slugVide, slugSecondaire, existante;
 
 const jourDans = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const lu = async (id, fichier = 'etat.json') => JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slug, 'lecons', id, fichier), 'utf8'));
@@ -21,6 +21,7 @@ before(async () => {
   const store = createStore(path.join(dossier, 'eleves'));
   slug = (await store.creerEleve({ pseudo: 'Interro-Nav', age: 11, niveau: 'Primaire 6' })).slug;
   slugVide = (await store.creerEleve({ pseudo: 'Interro-Vide', age: 11, niveau: 'Primaire 6' })).slug;
+  slugSecondaire = (await store.creerEleve({ pseudo: 'Interro-Sec', age: 13, niveau: 'Secondaire 1' })).slug;
   const l = await store.creerLecon(slug, { sujet: 'Les fractions', mode: 'revision', dateControle: jourDans(10) });
   existante = l.id;
   await fs.writeFile(path.join(dossier, 'eleves', slug, 'lecons', l.id, 'lesson.json'), JSON.stringify({ titre: 'Les fractions', categorie: 'Mathématiques', objectifs: ['Additionner'] }));
@@ -66,6 +67,17 @@ test('Accueil : le bouton est sous l’encadré, et là aussi quand l’encadré
   assert.equal(await cdp.evaluer(`document.querySelector('.interro-formulaire .erreur').textContent`), 'Choisis une matière');
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
   assert.deepEqual(cdp.erreursPage, []);
+});
+
+test('Secondaire 1 : l’écran propose les matières du niveau, pas les 9 de base', { skip: raison, timeout: 60_000 }, async () => {
+  await ouvrir(slugSecondaire, '#/interro');
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.interro-formulaire')`), 'écran affiché');
+  const matieres = await cdp.evaluer(`[...document.querySelectorAll('.interro-choix')[0].querySelectorAll('button')].map((b) => b.textContent)`);
+  assert.ok(matieres.includes('FHGES'), 'FHGES proposée');
+  assert.ok(matieres.includes('Langue moderne'), 'Langue moderne proposée');
+  assert.ok(!matieres.includes('Histoire'), 'Histoire (matière de base) absente');
+  const statuts = await cdp.evaluer(`Promise.all(${JSON.stringify(matieres)}.map((m) => fetch('/api/eleves/${slugSecondaire}/interro/rattachement?categorie=' + encodeURIComponent(m)).then((r) => r.status)))`);
+  assert.deepEqual([...new Set(statuts)], [200], 'le serveur accepte chaque matière proposée');
 });
 
 test('Nouvelle leçon : l’entrée de révision mène au même écran', { skip: raison, timeout: 60_000 }, async () => {

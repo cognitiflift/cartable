@@ -608,6 +608,7 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .encadre-prof h2 { margin:0 0 .6rem; }
 .recommandations { display:grid; gap:.5rem; margin:0; padding:0; list-style:none; }
 .recommandation { display:flex; flex-direction:column; gap:.2rem; min-height:2.75rem; padding:.6rem .8rem; border:1px solid var(--bord); border-radius:12px; text-decoration:none; color:var(--texte); }
+button.recommandation { width:100%; background:var(--carte); font:inherit; text-align:left; cursor:pointer; }
 .recommandation-nouveau { display:inline-block; margin-left:.5rem; padding:.05rem .45rem; border-radius:999px; background:var(--nouveau); color:var(--sur-nouveau); font-size:.78rem; font-weight:800; vertical-align:middle; }
 .recommandation-fait { margin-top:.2rem; color:var(--vert); font-weight:800; }
 .recommandation.faite strong { color:var(--doux); }

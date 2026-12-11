@@ -239,7 +239,9 @@ test('Lacune : recommandation « on le revoit ensemble ? » sur l’accueil, lie
   assert.equal(await cdp.evaluer(`!/\\d\\s*%/.test(document.querySelector('a.recommandation').textContent)`), true, 'aucun pourcentage');
   assert.match(await cdp.evaluer(`document.querySelector('a.recommandation .encart-action').textContent`), /Continuer/);
   assert.equal(await cdp.evaluer(`document.querySelectorAll('.encart-lacune').length`), 0, 'plus d’encart de Lacune');
-  assert.equal(await cdp.evaluer(`document.querySelector('.encadre-prof').querySelectorAll('.doux').length`), 0, 'aucune raison de Lacune dite à l’Élève');
+  // La notion vue au Point donne une raison dite (« Vu en classe … », #340) ; celle de la Lacune n'est jamais écrite.
+  assert.deepEqual(await cdp.evaluer(`[...document.querySelector('.encadre-prof').querySelectorAll('.doux')].map((e) => e.textContent.replace(/ \\S+$/, ''))`), ['Vu en classe'], 'aucune raison de Lacune dite à l’Élève');
+  assert.equal(await cdp.evaluer(`/lacune/i.test(document.querySelector('.encadre-prof').textContent)`), false);
 });
 
 // Leçon ouverte par le Point (#298) : sa carte dit « Commencer », sans mot de Maîtrise ni Niveau ; une Leçon du chapitre

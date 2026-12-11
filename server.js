@@ -41,13 +41,13 @@ import { FAMILLES, SURPRISES, vueMesBadges, marquerVu, paliersObtenus } from './
 import { calendrier } from './lib/calendrier.js';
 import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './lib/moment.js';
 import { totauxRecompenses, validerAjustementEtoiles } from './lib/recompenses.js';
-import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
+import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees, estNonAcquis } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { recommandations, ciblesEnBesoin, ecarteurDuJournal, majJournal, vueJournal } from './lib/recommandations.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
-import { alertesVeille, matieresRetention } from './lib/veille.js';
+import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { creerAttribution } from './lib/attribution.js';
@@ -340,6 +340,7 @@ async function tourDuProf({ slug, id, prompt, affiche = prompt, premier, etatLec
   } catch (e) {
     if (e instanceof HttpError) throw e;
     console.error(`Prof de ${slug}/${id} : ${e.message}`);
+    if (/limit/i.test(e.message)) quotaEpuiseLe.set(slug, maintenant);
     throw new HttpError(502, /limit/i.test(e.message) ? "Claude est fatigué pour l'instant, réessaie plus tard." : e.message);
   } finally {
     suiviTour?.fin();
@@ -592,17 +593,29 @@ async function etatBulletins(slug) {
 // Bulletin ou d'une Matière à soutenir (`raisons` reste dans le journal). Événements : « affichée » une fois par jour et par
 // cible, « faite » une fois.
 async function recommandationsDe(slug, maintenant) {
-  const [lecons, point, bulletins, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f]), store.lireEvenements(slug)]);
-  const entree = { lecons, suggestions: point?.suggestions ?? [], soutenir: bulletins?.matieresASoutenir ?? [], maintenant };
+  const [programme, profil, point, bulletins, evenements, sessions, emploiDuTemps] = await Promise.all([lireProgramme(slug, maintenant), store.lireEleve(slug), store.modifierPoint(slug, (f) => [f, f]),
+    store.modifierBulletins(slug, (f) => [f, f]), store.lireEvenements(slug), EPREUVES, store.lireEmploiDuTemps(slug)]);
+  const { lecons, soutenir, epingles, listes, niveau } = programme;
+  const alertes = alertesVeille({ lecons, soutenir, ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
+  const nonAcquis = Object.fromEntries((bulletins?.bulletins?.at(-1)?.releve?.matieres ?? [])
+    .map((m) => [m.categorie, competencesEvaluees(m).filter((c) => estNonAcquis(c.appreciation)).map((c) => c.intitule)]).filter(([, c]) => c.length));
+  const entree = { lecons, suggestions: point?.suggestions ?? [], soutenir, maintenant, surveiller: alertes.matieres.map((m) => m.categorie), points: pointsDe(point),
+    epreuves: epreuvesAVenir(sessions, profil, maintenant), chapitres: alertes.chapitres, epingles, attendus: attendusDuReperage(listes, niveau, Object.keys(listes[niveau] ?? {})), nonAcquis,
+    grille: grilleActive(emploiDuTemps), quotaEpuise: quotaEpuise(slug, maintenant) };
   const { liste, noter } = await store.modifierRecommandations(slug, (journal) => {
     const candidates = recommandations({ ...entree, ecarter: ecarteurDuJournal(journal, maintenant) });
     const [apres, { affichees, faites }] = majJournal(journal, candidates, { maintenant, lecons, evenements, existent: ciblesEnBesoin(entree) });
     return [apres, { liste: apres.liste, noter: [...affichees.map((cible) => ['recommandation-affichee', cible]), ...faites.map((cible) => ['recommandation-faite', cible])] }];
   });
   const date = new Date(maintenant).toISOString();
-  for (const [type, cible] of noter) await noterEvenement(slug, { type, date, cible, lecon: cible.replace(/^lecon:/, '') });
+  for (const [type, cible] of noter) await noterEvenement(slug, { type, date, cible, ...(cible.startsWith('lecon:') && { lecon: cible.slice(6) }) });
   return { recommandations: vueJournal(liste) };
 }
+
+// Quota (#340) : l'appli ne le lit nulle part ; « Claude est fatigué » au dernier tour d'un Élève le tient pour épuisé
+// RECO_QUOTA_HEURES heures (en mémoire : un redémarrage l'oublie). À rang égal, les recommandations sans tour du prof passent devant.
+const quotaEpuiseLe = new Map();
+const quotaEpuise = (slug, maintenant) => maintenant - (quotaEpuiseLe.get(slug) ?? -Infinity) < RECO_QUOTA_HEURES * 3_600_000;
 
 // Emploi du temps (#267) : la grille active, le relevé en cours (comme le Bulletin : « en cours » sans tour qui
 // travaille est montré comme raté) et les Catégories du Niveau.

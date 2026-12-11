@@ -900,8 +900,8 @@ function preparerQuestionsDuPoint(slug, semaine) {
 async function questionsDeLaMatiere(slug, semaine, m, role, date) {
   const lecon = await store.lireLecon(slug, m.lecon);
   const attendu = lecon.attendu?.texte ?? null;
-  const titres = await store.titresObjectifs(slug, m.lecon);
-  const objectifs = titres.length ? titres : attendu ? [attendu] : [];
+  // Objectifs exposés (avec leur numéro : un Objectif retiré, #346, n'y figure plus et laisse un trou).
+  const objectifs = lecon.objectifs?.length ? lecon.objectifs : attendu ? [attendu] : [];
   const profil = await store.lireEleve(slug);
   const consignes = consigneQuestionsPoint({ categorie: m.categorie, notion: m.notion, role, retention: m.retention ?? null, attendu, objectifs, profil, lisezmoi: path.join(DOSSIER_KIT, 'v1', 'LISEZMOI.md') });
   for (let essai = 0; essai < 2; essai++) {

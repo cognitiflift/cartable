@@ -106,9 +106,12 @@ test('Lacune : 2 erreurs sur 4 (50 %) suggèrent la Leçon ; 1 erreur sur 4, ou 
 test('Recommandations du prof : la Lacune est recommandée sans sa raison ; une page terminée la fait disparaître', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Reco', [['Français', 'Le COD']], [1]);
   const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data;
-  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: null }]);
+  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: null, nouveau: false, faite: false }]);
   await appel(`/api/eleves/${slug}/lecons/${ids['Français']}/scores`, 'POST', { score: 80, page: '0001-page.html' }, J2);
-  assert.deepEqual((await lire()).recommandations, []);
+  assert.deepEqual((await lire()).recommandations.map((r) => [r.cible, r.faite]), [[`lecon:${ids['Français']}`, true]], 'cochée ✓ jusqu’au lendemain');
+  await lire();
+  const evenements = (await fs.readFile(path.join(dossier, 'eleves', slug, 'evenements.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type.startsWith('recommandation'));
+  assert.deepEqual(evenements.map((e) => [e.type, e.cible]), [['recommandation-affichee', `lecon:${ids['Français']}`], ['recommandation-faite', `lecon:${ids['Français']}`]], 'une fois par jour et par cible');
 });
 
 test('Lacune : 3 notions en lacune, 2 encarts au plus, le plus récent d’abord ; Vue parent : issue « expirée » après 2 semaines', async () => {

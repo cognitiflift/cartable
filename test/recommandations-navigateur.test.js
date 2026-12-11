@@ -11,7 +11,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua } from './aide-
 
 const raison = raisonNavigateur();
 
-let dossier, environnement, base, cdp, slug, slugVide, ids;
+let dossier, environnement, base, cdp, slug, slugVide, ids, slugJour, idsJour, storeJour;
 
 // Jour local à n jours d'aujourd'hui (AAAA-MM-JJ).
 const jourDans = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -33,6 +33,8 @@ before(async () => {
   };
   [slug, ids] = await cree('Reco-Nav', [['Volcans', 'Sciences', 9], ['Fractions', 'Mathématiques', 1], ['Verbes', 'Français', 4], ['Loin', 'Histoire', 12], ['Passé', 'Géographie', -1]]);
   [slugVide] = await cree('Reco-Vide', [['Loin', 'Histoire', 12], ['Passé', 'Géographie', -1]]);
+  storeJour = store;
+  [slugJour, idsJour] = await cree('Reco-Jour', [['Verbes', 'Français', 9]]);
   environnement = await ouvrirEnvironnement({ dossier });
   ({ base, cdp } = environnement);
 });
@@ -68,5 +70,30 @@ test('Accueil : l’encadré est en tête, avec les contrôles sous 10 jours, le
 test('Accueil : sans besoin faisable, l’encadré est caché', { skip: raison, timeout: 60_000 }, async () => {
   await ouvrirAccueil(slugVide);
   assert.equal(await cdp.evaluer(`document.querySelectorAll('.encadre-prof').length`), 0);
+  assert.deepEqual(cdp.erreursPage, []);
+});
+
+test('Accueil : liste figée, ✓ après un quiz réussi, puis « Nouveau » pour un contrôle qui arrive', { skip: raison, timeout: 60_000 }, async () => {
+  // Un contrôle de Français dans 9 jours (rang 2), figé au premier affichage.
+  const [idVerbes] = idsJour;
+  await ouvrirAccueil(slugJour);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.encadre-prof')`), 'encadré affiché');
+  const lignes = () => cdp.evaluer(`[...document.querySelectorAll('.recommandation')].map((r) => [r.querySelector('strong').firstChild.textContent, !!r.querySelector('.recommandation-nouveau'), r.querySelector('.recommandation-fait')?.textContent ?? null])`);
+  assert.deepEqual(await lignes(), [['Prépare ton contrôle de Français', false, null]]);
+  // Un quiz de page réussi dans la Leçon : au rechargement, la recommandation est cochée ✓.
+  const envoi = await cdp.evaluer(`fetch('/api/eleves/${slugJour}/lecons/${idVerbes}/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score: 90, page: '0001-page.html' }) }).then((r) => r.status)`);
+  assert.equal(envoi, 201);
+  await cdp.evaluer(`location.reload(); true`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.recommandation-fait')`), '✓ affiché');
+  assert.deepEqual(await lignes(), [['Prépare ton contrôle de Français', false, '✓ Fait']]);
+  assert.equal(await cdp.evaluer(`document.querySelector('.tout-fait').textContent`), 'Tout ce que je t’ai conseillé est fait ✓');
+  // Un contrôle demain (rang 1) arrive en cours de journée : il entre avec « Nouveau ».
+  const l = await storeJour.creerLecon(slugJour, { sujet: 'Fractions', mode: 'revision', dateControle: jourDans(1) });
+  await fs.writeFile(path.join(dossier, 'eleves', slugJour, 'lecons', l.id, 'lesson.json'), JSON.stringify({ titre: 'Fractions', categorie: 'Mathématiques', objectifs: [] }));
+  await cdp.evaluer(`location.reload(); true`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.recommandation-nouveau')`), 'Nouveau affiché');
+  assert.deepEqual(await lignes(), [['Prépare ton contrôle de Français', false, '✓ Fait'], ['Prépare ton contrôle de Mathématiques', true, null]]);
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('.tout-fait').length`), 0);
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('nav .recommandation-nouveau').length`), 0, 'aucun badge dans la navigation');
   assert.deepEqual(cdp.erreursPage, []);
 });

@@ -39,3 +39,53 @@ test('en cas de doute entre deux Leçons, la meilleure est la première des cand
   assert.equal(r.meilleure.id, 'a');
   assert.deepEqual(r.recentes.map((l) => l.id), ['b']);
 });
+
+// Interro décrite (#345) : la consigne du premier tour, calculée par l'appli, sans Document source.
+import { consigneInterroDecrite, OBJECTIFS_INTERRO_MAX } from '../lib/interro.js';
+import { PHRASE_INTERRO_DECRITE } from '../public/interro-texte.js';
+
+const contexte = {
+  mots: 'les fractions et les angles', niveau: '5e primaire', categorie: 'Mathématiques', dateControle: '2026-12-18',
+  notions: [{ notion: 'Les angles', attendu: 'mesurer un angle au rapporteur' }, { notion: 'Les fractions', attendu: null }],
+  competences: ['Résoudre un problème'], lacunes: ['Les angles'],
+  ideesFausses: [{ enonce: 'Combien font 1/2 + 1/3 ?', choisie: '2/5', fois: 2, page: '0001-page.html' }],
+};
+
+test('la consigne donne la mission, le contexte de la matière, la limite d’Objectifs et un Pré-test tiré du contexte', () => {
+  const t = consigneInterroDecrite(contexte);
+  assert.match(t, /Mission à écrire dans MISSION\.md : « préparer ton interro sur les fractions et les angles, comme on le voit en classe de 5e primaire, pour ton contrôle du 2026-12-18 »/);
+  assert.match(t, /Les angles[^\n]*mesurer un angle au rapporteur/);
+  assert.match(t, /Résoudre un problème/);
+  assert.match(t, /Lacunes[^\n]*Les angles/);
+  assert.match(t, /1\/2 \+ 1\/3[^\n]*2\/5/);
+  assert.match(t, new RegExp(`3 ou ${OBJECTIFS_INTERRO_MAX} Objectifs au plus`));
+  assert.match(t, /provisoires/);
+  assert.doesNotMatch(t, /sources\//);
+});
+
+test('sans contexte connu, la consigne reste valable et ne nomme pas de blocs vides', () => {
+  const t = consigneInterroDecrite({ mots: 'les volcans', niveau: '4e primaire', categorie: 'Sciences' });
+  assert.match(t, /préparer ton interro sur les volcans, comme on le voit en classe de 4e primaire »/);
+  assert.doesNotMatch(t, /Lacunes|Idées fausses|Bulletin|Point de la semaine/);
+  assert.doesNotMatch(t, /contrôle du/);
+});
+
+test('la phrase fixe de l’appli', () => {
+  assert.equal(PHRASE_INTERRO_DECRITE, "Je prépare ta leçon d'après ce que tu m'as dit. Ajoute la photo quand tu l'as, pour coller à ta classe.");
+});
+
+import { contexteInterro } from '../lib/interro.js';
+
+test('le contexte de la matière : notions du Point avec leur attendu, compétences du dernier Bulletin, Lacunes, Idées fausses', () => {
+  const listes = { 'Primaire 5': { Mathématiques: { attendus: [{ id: 'm1', texte: 'mesurer un angle' }] } } };
+  const fichierPoint = { points: [{ semaine: '2026-W49', date: il(8), matieres: [
+    { categorie: 'Mathématiques', notion: 'Les angles', etat: 'vu', attendu: 'm1' },
+    { categorie: 'Mathématiques', notion: 'Les fractions', etat: 'vu' },
+    { categorie: 'Sciences', notion: 'Le vent', etat: 'vu' }] }] };
+  const bulletins = { bulletins: [{ releve: { matieres: [{ categorie: 'Mathématiques', competences: [{ intitule: 'Résoudre un problème', appreciation: 'Acquis' }] }] } }] };
+  const c = contexteInterro({ categorie: 'Mathématiques', fichierPoint, bulletins, listes, lecons: [], maintenant });
+  assert.deepEqual(c.notions, [{ notion: 'Les angles', attendu: 'mesurer un angle' }, { notion: 'Les fractions', attendu: null }]);
+  assert.deepEqual(c.competences, ['Résoudre un problème']);
+  assert.deepEqual([c.lacunes, c.ideesFausses], [[], []]);
+  assert.deepEqual(contexteInterro({ categorie: 'Histoire', maintenant }), { notions: [], competences: [], lacunes: [], ideesFausses: [] });
+});

@@ -599,3 +599,22 @@ test('Quiz à corriger avant l\'Élève (#328) : la relance cite les questions i
   // Rien à corriger : pas de message.
   assert.equal(consigneCorrectionQuiz([], []), '');
 });
+
+test('Interro décrite : le Pré-test est tiré du contexte, pas d’un Document source', () => {
+  const t = consignePremierTour('revision', null, { document: false });
+  assert.match(t, /Pré-test[^\n]*tiré du contexte de la mission/);
+  assert.doesNotMatch(t, /Document source|sources\//);
+  assert.match(consignePremierTour('revision'), /tiré du Document source \(sources\/\)/);
+});
+
+test('Interro décrite sans document : Réviser et Commencer repartent des mots et des Objectifs, jamais du Document source', () => {
+  const lecon = { mode: 'revision', sansDocument: true, interro: { categorie: 'Sciences', mots: 'les volcans' }, objectifs: [{ texte: 'Nommer les couches', atteint: false }] };
+  for (const action of ['reviser', 'commencer']) {
+    const t = consigneRebond(action, lecon);
+    assert.match(t, /les volcans/);
+    assert.match(t, /Objectifs/);
+    assert.doesNotMatch(t, /Document source \(sources\//);
+  }
+  // Avec un document ajouté depuis (#343), la révision redevient fidèle à ce document.
+  assert.match(consigneRebond('reviser', { ...lecon, sansDocument: false }), /fidèle au Document source \(sources\//);
+});

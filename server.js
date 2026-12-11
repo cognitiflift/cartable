@@ -28,7 +28,7 @@ import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
 import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine } from './lib/rythme.js';
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal } from './lib/jour.js';
-import { rattachementInterro } from './lib/interro.js';
+import { rattachementInterro, contexteInterro, consigneInterroDecrite } from './lib/interro.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations, historiqueRevision } from './lib/preparation.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
@@ -1125,6 +1125,26 @@ async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut },
   return tourDeParole({ slug, id: lecon.id, prompt: promptCadrage(prompt, cadrage), affiche, premier: true, maintenant });
 }
 
+// Interro décrite (#345, spec #338 §3) : quelques mots, sans photo. Leçon de révision sans Document source, marquée par sa
+// matière et ses mots ; le prof reçoit la mission, le contexte de la matière et la limite de 3 ou 4 Objectifs.
+async function nouvelleInterroDecrite(slug, { interro, dateControle, cadrage: brut }, maintenant) {
+  const mots = typeof interro?.mots === 'string' ? interro.mots.trim() : '';
+  if (!mots) throw new HttpError(400, 'Dis-moi en quelques mots ce que tu dois savoir');
+  if (mots.length > SUJET_MAX) throw new HttpError(400, `C'est un peu long (${SUJET_MAX} caractères au plus)`);
+  const profil = await store.lireEleve(slug);
+  if (!categoriesDuNiveau(profil.niveau).includes(interro.categorie)) throw new HttpError(400, 'Matière inconnue');
+  const cadrage = validerCadrage(brut, 'revision');
+  const controle = jourValide(dateControle) ? dateControle : null;
+  const [lecons, fichierPoint, bulletins, listes] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f]), ATTENDUS]);
+  const contexte = contexteInterro({ categorie: interro.categorie, fichierPoint, bulletins, listes, lecons, maintenant });
+  const lecon = await store.creerLecon(slug, { sujet: 'Révision', mode: 'revision', cadrage, dateControle: controle, interro: { categorie: interro.categorie, mots } });
+  const prompt = [
+    consigneInterroDecrite({ mots, niveau: profil.niveau, dateControle: controle, ...contexte }),
+    consignePremierTour('revision', cadrage, { document: false }),
+  ].join('\n');
+  return tourDeParole({ slug, id: lecon.id, prompt: promptCadrage(prompt, cadrage), affiche: `📝 Mon interro : ${mots}.`, premier: true, maintenant });
+}
+
 // Le prochain tour du prof reçoit le document et les Objectifs de la Leçon (mode inchangé).
 async function ajouterDocumentSource(slug, id, fichiers, maintenant) {
   const lecon = await store.lireLecon(slug, id); // 404 si absente
@@ -1682,6 +1702,7 @@ async function api(req, res, segments) {
       }
       if (m === 'POST') {
         const corps = await lireCorps(req, 40_000_000);
+        if (corps.interro && !corps.fichiers) return json(res, 201, await nouvelleInterroDecrite(slug, corps, maintenant));
         if (corps.fichiers) return json(res, 201, await nouvelleRevision(slug, corps, maintenant));
         if (typeof corps.attendu === 'string') {
           const { statut, lecon } = await leconDAttenduOuNouvelle(slug, corps.attendu, corps.cadrage, maintenant);

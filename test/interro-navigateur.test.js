@@ -37,11 +37,12 @@ const ouvrir = async (eleve, hash = '#/') => {
   await cdp.evaluer(`localStorage.setItem('pseudo', ${JSON.stringify(eleve)}); location.hash = ${JSON.stringify(hash)}; location.reload(); true`);
 };
 const toucher = (selecteur, texte) => cdp.evaluer(`[...document.querySelectorAll(${JSON.stringify(selecteur)})].find((b) => b.textContent.trim() === ${JSON.stringify(texte)}).click(); true`);
-const remplir = async (matiere, jour) => {
+const remplir = async (matiere, jour, { mots } = {}) => {
   await jusqua(() => cdp.evaluer(`!!document.querySelector('.interro-formulaire')`), 'écran affiché');
   await toucher('.interro-choix button', matiere);
   await toucher('.interro-choix button', jour);
-  await cdp.evaluer(`(() => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array([255, 216, 255, 217])], 'ma-lecon.jpg', { type: 'image/jpeg' }));
+  if (mots) await cdp.evaluer(`(() => { const c = document.getElementById('interro-mots'); c.value = ${JSON.stringify(mots)}; c.dispatchEvent(new Event('input')); return true; })()`);
+  else await cdp.evaluer(`(() => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array([255, 216, 255, 217])], 'ma-lecon.jpg', { type: 'image/jpeg' }));
     const c = document.getElementById('interro-fichiers'); c.files = t.files; c.dispatchEvent(new Event('change')); return true; })()`);
   await cdp.evaluer(`document.querySelector('.interro-formulaire > button').click(); true`);
   await jusqua(() => cdp.evaluer(`!document.querySelector('.interro-rattachement').hidden`), 'rattachement affiché');
@@ -100,4 +101,51 @@ test('« C’est autre chose » avec une photo crée une Leçon de révision dat
   const etat = await lu(ids[0]);
   assert.equal(etat.mode, 'revision');
   assert.equal(etat.dateControle, undefined, '« Je ne sais pas encore » : pas de date');
+});
+
+test('Des mots sans photo : « C’est autre chose » crée une Interro décrite marquée par sa matière et ses mots', { skip: raison, timeout: 60_000 }, async () => {
+  const connues = new Set(await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons')));
+  await ouvrir(slug, '#/interro');
+  await remplir('Sciences', 'demain', { mots: 'les volcans et les séismes' });
+  await toucher('.interro-rattachement button', "C'est autre chose");
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('dialog.cadrage')`), 'Cadrage posé');
+  for (let i = 0; i < 3 && await cdp.evaluer(`!!document.querySelector('dialog.cadrage')`); i++) {
+    await cdp.evaluer(`document.querySelector('dialog.cadrage .cadrage-choix button').click(); true`);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  let id;
+  await jusqua(async () => { id = (await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons'))).find((i) => !connues.has(i)); return Boolean(id); }, 'nouvelle Leçon créée');
+  const etat = await lu(id);
+  assert.deepEqual(etat.interro, { categorie: 'Sciences', mots: 'les volcans et les séismes' });
+  assert.equal(etat.mode, 'revision');
+  assert.equal(etat.dateControle, jourDans(1));
+  assert.equal(await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons', id, 'sources')).catch(() => null), null, 'pas de Document source');
+});
+
+test('Des mots, une Leçon existante choisie : elle reçoit la date, sans photo ni nouvelle Leçon', { skip: raison, timeout: 60_000 }, async () => {
+  const avant = (await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons'))).length;
+  const photosAvant = await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons', existante, 'sources')).catch(() => []);
+  await ouvrir(slug, '#/interro');
+  await remplir('Mathématiques', 'demain', { mots: 'les fractions' });
+  assert.equal(await cdp.evaluer(`document.querySelector('.interro-rattachement h3').textContent`), 'Ça ressemble à', 'les mots servent de titre au rattachement');
+  await toucher('.interro-rattachement button', 'Les fractions');
+  await jusqua(async () => (await lu(existante)).dateControle === jourDans(1), 'date posée');
+  assert.equal((await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons'))).length, avant);
+  assert.deepEqual(await fs.readdir(path.join(dossier, 'eleves', slug, 'lecons', existante, 'sources')).catch(() => []), photosAvant, 'aucune photo de plus');
+});
+
+test('Accueil : une Interro décrite sans date demande « tu connais la date ? » et propose la photo ; poser la date la fait disparaître', { skip: raison, timeout: 60_000 }, async () => {
+  const store = createStore(path.join(dossier, 'eleves'));
+  const l = await store.creerLecon(slugVide, { sujet: 'Révision', mode: 'revision', interro: { categorie: 'Sciences', mots: 'les volcans' } });
+  await fs.writeFile(path.join(dossier, 'eleves', slugVide, 'lecons', l.id, 'lesson.json'), JSON.stringify({ titre: 'Les volcans', categorie: 'Sciences', objectifs: ['Nommer les couches'] }));
+  await ouvrir(slugVide);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('.recommandation-date')`), 'recommandation affichée');
+  assert.match(await cdp.evaluer(`document.querySelector('.encadre-prof .recommandation strong').textContent`), /Ton interro sur Les volcans : tu connais la date \?/);
+  assert.equal(await cdp.evaluer(`document.querySelector('.recommandation-photo').textContent`), '📷 Ajoute la photo de ta leçon');
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true);
+  const jour = jourDans(3);
+  await cdp.evaluer(`(() => { const s = document.querySelector('.recommandation-date'); s.value = ${JSON.stringify(jour)}; s.dispatchEvent(new Event('change')); return true; })()`);
+  await jusqua(async () => JSON.parse(await fs.readFile(path.join(dossier, 'eleves', slugVide, 'lecons', l.id, 'etat.json'), 'utf8')).dateControle === jour, 'date posée');
+  await jusqua(() => cdp.evaluer(`!document.querySelector('.recommandation-date')`), 'plus de question sur la date');
+  assert.deepEqual(cdp.erreursPage, []);
 });

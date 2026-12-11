@@ -333,6 +333,19 @@ body:has(.seance) main { flex:1; min-height:0; width:100%; display:flex; flex-di
 .cadrage::backdrop { background:var(--voile); }
 .cadrage-etape { margin:0 3rem .35rem 0; font-size:.92rem; font-weight:700; color:var(--doux); }
 .cadrage h2 { margin:0 3rem 1rem 0; font-size:1.45rem; line-height:1.15; text-wrap:balance; }
+/* Préparer une interro (#344) : un seul formulaire, trois étapes, puis le rattachement. */
+.bouton-interro { display:inline-flex; align-items:center; min-height:2.75rem; margin:0 0 1rem; padding:.5rem .8rem; border-radius:10px; color:var(--accent); font-weight:700; text-decoration:none; }
+.bouton-interro:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.interro-formulaire, .interro-rattachement { max-width:36rem; margin-top:1rem; }
+.interro-formulaire h3, .interro-groupe h3 { margin:.4rem 0 0; }
+.interro-choix { display:flex; flex-wrap:wrap; gap:.5rem; }
+.interro-choix button { min-height:2.75rem; padding:.5rem 1rem; border-radius:12px; }
+.interro-choix button[aria-pressed="true"] { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--carte)); }
+.interro-formulaire > button { align-self:flex-start; min-height:2.75rem; padding-inline:1.4rem; border-radius:12px; }
+.interro-formulaire input[type=file] { width:100%; }
+.interro-formulaire p, .interro-rattachement p { margin:0; } .interro-formulaire p:empty { display:none; }
+.interro-rattachement h2 { margin:0 0 .3rem; }
+.interro-groupe { display:flex; flex-direction:column; gap:.5rem; margin-top:.9rem; }
 .cadrage-choix { display:flex; flex-direction:column; gap:.5rem; }
 .cadrage-choix button { min-height:2.75rem; padding:.6rem 1rem; border-radius:12px; text-align:left; }
 .cadrage .annuler { position:absolute; top:.9rem; right:.9rem; width:2.75rem; height:2.75rem; padding:0; }

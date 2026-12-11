@@ -690,6 +690,34 @@ test('photo ajoutée à une Leçon existante : rangée à la suite des sources, 
   assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'a.jpg', data: pdf }] })).status, 409);
 });
 
+test('Préparer une interro : la date de contrôle d\'une Leçon existante, remplacée par une nouvelle date future', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }], dateControle: '2999-01-10' });
+  const url = `/api/eleves/zoe-test/lecons/${lecon.id}/controle`;
+  const avant = (await appel('/api/eleves/zoe-test/lecons')).data.length;
+  const posee = await appel(url, 'POST', { dateControle: '2999-01-05' });
+  assert.equal(posee.status, 200);
+  assert.equal(posee.data.dateControle, '2999-01-05', 'la nouvelle date remplace l\'ancienne');
+  assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}`)).data.dateControle, '2999-01-05');
+  assert.equal((await appel('/api/eleves/zoe-test/lecons')).data.length, avant, 'aucune nouvelle Leçon');
+  for (const dateControle of ['2000-01-01', '2999-02-31', '', undefined]) assert.equal((await appel(url, 'POST', { dateControle })).status, 400, String(dateControle));
+  assert.equal((await appel('/api/eleves/zoe-test/lecons/inconnue/controle', 'POST', { dateControle: '2999-01-05' })).status, 404);
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/archivage`, 'POST');
+  assert.equal((await appel(url, 'POST', { dateControle: '2999-01-06' })).status, 409);
+});
+
+test('Préparer une interro : le rattachement d\'une matière, sans tour du prof', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }] });
+  assert.equal((await appel('/api/eleves/zoe-test/interro/rattachement')).status, 400);
+  assert.equal((await appel('/api/eleves/zoe-test/interro/rattachement?categorie=Inconnue')).status, 400);
+  const lancements = await fs.readdir(dossier);
+  const r = await appel(`/api/eleves/zoe-test/interro/rattachement?categorie=${encodeURIComponent('Français')}&titre=${encodeURIComponent('conjugaison')}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.data), ['meilleure', 'recentes', 'notions']);
+  assert.deepEqual(await fs.readdir(dossier), lancements, 'aucun claude lancé');
+});
+
 test('Maîtrise : pas encore évaluée, puis moyenne des 3 derniers scores et paliers', async () => {
   const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les fractions' });
   const maitrise = async () => (await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id).maitrise;

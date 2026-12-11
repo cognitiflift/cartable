@@ -662,6 +662,32 @@ test('révision :documents rangés dans sources/, formats refusés', async () =>
   assert.deepEqual(sources, ['01.pdf', '02.jpg']);
 });
 
+test('Interro décrite : des mots sans photo ouvrent une Leçon de révision sans Document source, calibrée par le prof', async () => {
+  const url = '/api/eleves/zoe-test/lecons';
+  const mots = 'les volcans et les séismes';
+  assert.equal((await appel(url, 'POST', { interro: { categorie: 'Sciences', mots: '   ' } })).status, 400);
+  assert.equal((await appel(url, 'POST', { interro: { categorie: 'Sciences', mots: 'x'.repeat(81) } })).status, 400);
+  assert.equal((await appel(url, 'POST', { interro: { categorie: 'Cuisine', mots } })).status, 400);
+
+  const creee = await appel(url, 'POST', { interro: { categorie: 'Sciences', mots }, dateControle: '2999-01-10' });
+  assert.equal(creee.status, 201);
+  const lecon = creee.data;
+  assert.equal(lecon.mode, 'revision');
+  assert.deepEqual(lecon.interro, { categorie: 'Sciences', mots });
+  assert.equal(lecon.categorie, 'Sciences');
+  assert.equal(lecon.dateControle, '2999-01-10');
+  assert.equal(lecon.sansDocument, true);
+  assert.equal(lecon.messages[0].texte, `📝 Mon interro : ${mots}.`);
+  await assert.rejects(fs.readdir(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'sources')), { code: 'ENOENT' });
+  const args = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(args, new RegExp(`Mission à écrire dans MISSION\\.md : « préparer ton interro sur ${mots}, comme on le voit en classe de Primaire 6, pour ton contrôle du 2999-01-10 »`));
+  assert.match(args, /3 ou 4 Objectifs au plus/);
+  assert.match(args, /Pré-test[^\n]*tiré du contexte de la mission/);
+  assert.doesNotMatch(args, /sources\//);
+  const liste = (await appel(url)).data.find((l) => l.id === lecon.id);
+  assert.equal(liste.interro.mots, mots);
+});
+
 test('photo ajoutée à une Leçon existante : rangée à la suite des sources, lue par le prof, mode inchangé, refus', async () => {
   const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
   const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }] });

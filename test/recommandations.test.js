@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { recommandations, vueEleve } from '../lib/recommandations.js';
-import { RECO_CONTROLE_JOURS, RECO_MARGE_URGENTE, OBJECTIFS_PAR_SEANCE, RAPPEL_VISE_AU_CONTROLE, RECOMMANDATIONS_MAX } from '../lib/veille.js';
+import { RECO_CONTROLE_JOURS, RECO_MARGE_URGENTE, OBJECTIFS_PAR_SEANCE, RAPPEL_VISE_AU_CONTROLE, RECOMMANDATIONS_MAX, INTERRO_SANS_DATE_JOURS } from '../lib/veille.js';
 
 const heure = (jour, h = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, h).getTime(); };
 const MAINTENANT = heure('2026-12-14'); // lundi
@@ -145,4 +145,45 @@ test('exemple de référence de la spec : Mathématiques (rang 1), Sciences (Lac
   const liste = recommandations({ lecons, suggestions: [s], soutenir: ['Sciences'], maintenant: MAINTENANT });
   assert.deepEqual(liste.map((r) => [r.cible, r.rang]), [['lecon:nombres', 1], ['lecon:sci', 2], ['lecon:texte', 3]]);
   assert.equal(vueEleve(liste)[1].libelle, 'Mélanges et corps purs : on le revoit ensemble ?');
+});
+
+// Interro décrite (#345)
+const interro = (id, extra = {}) => lecon(id, 'Sciences', { titre: 'Les volcans', sujet: 'Révision', objectifs: objectifs(false, false), creee: new Date(heure('2026-12-12')).toISOString(), interro: { categorie: 'Sciences', mots: 'les volcans' }, sansDocument: true, ...extra });
+
+test('Interro décrite sans date : « tu connais la date ? », rang 2, geste « date »', () => {
+  const [r] = recommandations({ lecons: [interro('v')], maintenant: MAINTENANT });
+  assert.deepEqual([r.cible, r.rang, r.action, r.libelle], ['lecon:v', 2, 'date', 'Ton interro sur Les volcans : tu connais la date ?']);
+});
+
+test('Interro décrite sans date : sans titre écrit par le prof, ce sont les mots de l’Élève qui la nomment', () => {
+  const [r] = recommandations({ lecons: [interro('v', { titre: 'Révision' })], maintenant: MAINTENANT });
+  assert.equal(r.libelle, 'Ton interro sur les volcans : tu connais la date ?');
+});
+
+test('la date posée, le besoin est fait : Interro datée = un contrôle comme les autres', () => {
+  const [r] = recommandations({ lecons: [interro('v', { dateControle: '2026-12-16', objectifs: objectifs(false, false, false) })], maintenant: MAINTENANT });
+  assert.deepEqual([r.rang, r.action, r.libelle], [1, 'continuer', 'Prépare ton contrôle de Sciences']);
+  const [loin] = recommandations({ lecons: [interro('v', { dateControle: '2026-12-18' })], maintenant: MAINTENANT });
+  assert.equal(loin.rang, 2); // marge de 3 jours, 1 séance : un contrôle sans urgence
+});
+
+test(`sans date au bout de ${INTERRO_SANS_DATE_JOURS} jours : une Leçon scolaire ordinaire (rang 3, Continuer)`, () => {
+  const vieille = new Date(heure('2026-11-30')).toISOString();
+  const [r] = recommandations({ lecons: [interro('v', { creee: vieille })], maintenant: MAINTENANT });
+  assert.deepEqual([r.rang, r.action, r.libelle], [3, 'continuer', 'Continue Les volcans']);
+  const jeune = new Date(heure('2026-12-01')).toISOString(); // 13 jours : encore une Interro décrite
+  assert.equal(recommandations({ lecons: [interro('v', { creee: jeune })], maintenant: MAINTENANT })[0].action, 'date');
+});
+
+test('une Leçon de révision sans Document source porte le lien « photo », qui ne prend aucune des places', () => {
+  const lecons = [
+    interro('a', { dateControle: '2026-12-16', objectifs: objectifs(false, false, false) }),
+    lecon('b', 'Mathématiques', { dateControle: '2026-12-17', objectifs: objectifs(false, false, false), creee: '2026-12-01T00:00:00Z' }),
+    lecon('c', 'Français', { dateControle: '2026-12-17', objectifs: objectifs(false, false, false) }),
+    lecon('d', 'Histoire', { dateControle: '2026-12-17', objectifs: objectifs(false, false, false) }),
+  ];
+  const liste = recommandations({ lecons, maintenant: MAINTENANT });
+  assert.equal(liste.length, RECOMMANDATIONS_MAX);
+  assert.deepEqual(liste.filter((r) => r.photo).map((r) => r.cible), ['lecon:a']);
+  assert.equal(vueEleve(liste).find((r) => r.lecon === 'a').photo, true);
 });

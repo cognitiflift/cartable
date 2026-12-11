@@ -98,7 +98,7 @@ _Avoid_: cours, chapitre
 Matière scolaire servant à classer les Leçons d'un Élève (français, sciences, numérique…).
 
 **Leçon de révision**:
-Leçon issue d'un **Document source** : l'agent propose à l'Élève de réviser puis évalue ses connaissances.
+Leçon issue d'un **Document source** ou d'une **Interro décrite** : l'agent propose à l'Élève de réviser puis évalue ses connaissances.
 
 **Leçon libre**:
 Leçon issue du souhait de l'Élève d'apprendre un sujet de son choix, ou d'une proposition de l'agent (Proposition « au programme » comprise). Sa mission peut toujours s'élargir, sauf si elle est aussi une Leçon scolaire (Leçon du Point, d'attendu, de Bilan).
@@ -109,6 +109,9 @@ Leçon libre ouverte depuis un attendu du Programme ; sa mission et son premier 
 **Leçon scolaire**:
 Leçon ouverte par l'école : un Document source (Leçon de révision), le Point de la semaine, un attendu du Programme, un Bilan de Matière à soutenir ou un Bilan d'épreuve. L'appli la reconnaît à son origine (mode révision, ou marque Point, attendu ou Bilan), sans nouveau mode ni champ ; les réponses au Cadrage n'y changent rien, et ni « Nouvelle leçon » ni une Proposition, « au programme » comprise, n'en font une. Sa mission est celle de l'école et ne s'élargit jamais : au bout de ses Objectifs (dernier quiz réussi), le prof félicite l'Élève en une phrase et lui dit que ses Questions reviendront dans les Révisions du jour, sans page ni piste ; l'appli propose « J'ai fini pour aujourd'hui », précédé de « Refaire un quiz » s'il y a un contrôle à venir. La suite annoncée en tête de page désigne toujours un Objectif pas encore atteint.
 _Avoid_: Leçon libre élargie, mission élargie (pour une Leçon scolaire)
+
+**Interro décrite**:
+Leçon de révision ouverte par quelques mots de l'Élève (« les fractions et les angles », 80 caractères au plus, comme le sujet d'une Nouvelle leçon) à la place de la photo, dans « Préparer une interro ». Sans **Document source**, marquée par sa matière (celle que l'Élève a choisie, que `matiereDe` lit) et ses mots, avec la date de contrôle si l'Élève l'a donnée. Le premier tour du prof reçoit les mots comme mission (à recadrer sur ce qui se fait à son Niveau de scolarité), le contexte de la matière (notions du Point des 4 dernières semaines avec leurs attendus, compétences du dernier Bulletin, Lacunes, Idées fausses récurrentes) et la limite de 3 ou 4 Objectifs, provisoires ; son Pré-test est tiré de ce contexte. L'appli dit une phrase fixe (« Je prépare ta leçon d'après ce que tu m'as dit. Ajoute la photo quand tu l'as, pour coller à ta classe. »), et **Réviser** repart des mots et des Objectifs tant qu'il n'y a pas de document. Sans date, elle donne la recommandation « tu connais la date ? » (rang 2), faite quand la date est posée ; au bout de 14 jours sans date, elle redevient une Leçon scolaire ordinaire. Datée, c'est un contrôle comme les autres. Une Leçon de révision sans Document source porte aussi, sous sa recommandation, le lien « 📷 Ajoute la photo de ta leçon », hors des 3 places.
 
 **Document source**:
 PDF ou image (JPEG…) d'une leçon scolaire fournie par l'Élève : scan ou photo de cahier manuscrit, ou de page imprimée. Donné à la création d'une Leçon de révision, ou ajouté plus tard à une Leçon existante (« 📷 Ajouter la photo de ma leçon », menu de la Leçon) : il est rangé à la suite des autres, la Leçon garde son mode, et au tour suivant le prof n'ajoute que les Objectifs que le document demande et que la Leçon ne couvre pas encore, sans en retirer aucun.

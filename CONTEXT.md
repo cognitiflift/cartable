@@ -111,7 +111,7 @@ Leçon ouverte par l'école : un Document source (Leçon de révision), le Point
 _Avoid_: Leçon libre élargie, mission élargie (pour une Leçon scolaire)
 
 **Document source**:
-PDF ou image (JPEG…) d'une leçon scolaire fournie par l'Élève : scan ou photo de cahier manuscrit, ou de page imprimée.
+PDF ou image (JPEG…) d'une leçon scolaire fournie par l'Élève : scan ou photo de cahier manuscrit, ou de page imprimée. Donné à la création d'une Leçon de révision, ou ajouté plus tard à une Leçon existante (« 📷 Ajouter la photo de ma leçon », menu de la Leçon) : il est rangé à la suite des autres, la Leçon garde son mode, et au tour suivant le prof n'ajoute que les Objectifs que le document demande et que la Leçon ne couvre pas encore, sans en retirer aucun.
 
 **Continuer**:
 Retourner dans une Leçon déjà commencée, même terminée. Pour une Leçon libre, l'appli affiche le titre de la page que l'agent a annoncée pour la suite.

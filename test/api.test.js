@@ -662,6 +662,34 @@ test('révision :documents rangés dans sources/, formats refusés', async () =>
   assert.deepEqual(sources, ['01.pdf', '02.jpg']);
 });
 
+test('photo ajoutée à une Leçon existante : rangée à la suite des sources, lue par le prof, mode inchangé, refus', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }] });
+  const avant = (await appel('/api/eleves/zoe-test/lecons')).data.length;
+  const lecture = () => fs.readdir(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'sources'));
+  assert.deepEqual(await lecture(), ['01.pdf']);
+
+  const refus = await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'virus.exe', data: pdf }] });
+  assert.equal(refus.status, 400);
+  assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [] })).status, 400);
+  assert.equal((await appel('/api/eleves/zoe-test/lecons/inconnue/sources', 'POST', { fichiers: [{ nom: 'a.jpg', data: pdf }] })).status, 404);
+
+  const ajout = await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'photo.JPG', data: pdf }, { nom: 'suite.pdf', data: pdf }] });
+  assert.equal(ajout.status, 201);
+  assert.equal(ajout.data.id, lecon.id);
+  assert.equal(ajout.data.mode, 'revision');
+  assert.deepEqual(await lecture(), ['01.pdf', '02.jpg', '03.pdf'], 'les anciennes sources ne sont pas écrasées');
+  assert.equal((await appel('/api/eleves/zoe-test/lecons')).data.length, avant, 'aucune nouvelle Leçon');
+  const args = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(args, /sources\/02\.jpg, sources\/03\.pdf/);
+  assert.match(args, /n'ajoute que les Objectifs|n'ajoute que ceux/);
+  const evenements = await fs.readFile(path.join(eleves, 'zoe-test', 'evenements.jsonl'), 'utf8').catch(() => '');
+  assert.match(evenements, /photo-lecon/);
+
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/archivage`, 'POST');
+  assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'a.jpg', data: pdf }] })).status, 409);
+});
+
 test('Maîtrise : pas encore évaluée, puis moyenne des 3 derniers scores et paliers', async () => {
   const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les fractions' });
   const maitrise = async () => (await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id).maitrise;

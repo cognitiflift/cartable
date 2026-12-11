@@ -88,3 +88,6 @@ export const texteBilan = (categorie) => ({
 // Titre de l'attente d'un tour du prof selon l'étape du tour (#330) : à l'étape `relit`, le prof corrige son quiz.
 export const TITRE_RELECTURE = 'Ton prof relit sa copie…';
 export const titreAttente = (etape, titre) => (etape === 'relit' ? TITRE_RELECTURE : titre);
+
+// Document source ajouté à une Leçon existante (#343), depuis le menu de la carte.
+export const PHOTO_LECON = { menu: '📷 Ajouter la photo de ma leçon' };

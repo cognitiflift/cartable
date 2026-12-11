@@ -19,7 +19,7 @@ import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
-  confirmationFichiers, messageSujet, FICHIERS_MANQUANTS, TITRE_RELECTURE, titreAttente,
+  confirmationFichiers, PHOTO_LECON, messageSujet, FICHIERS_MANQUANTS, TITRE_RELECTURE, titreAttente,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
@@ -1042,8 +1042,11 @@ function menuLecon(l, archiver) {
   const rejouer = l.versAcquis && h('button', { type: 'button', role: 'menuitem', className: 'secondaire', ariaDisabled: pretes ? undefined : 'true',
     onclick: () => { if (!pretes) return; fermer(); location.hash = `#/revisions/${encodeURIComponent(l.id)}`; } },
   REJOUER.menu, !pretes && h('small', {}, REJOUER.attente[l.versAcquis.etape] ?? REJOUER.attente.bientot));
-  const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, rejouer, archive);
-  const boite = h('div', { className: 'menu-lecon' }, bouton, liste);
+  // Ajouter la photo de sa leçon (#343) : le sélecteur de fichiers s'ouvre, puis le prof lit le document.
+  const photos = h('input', { type: 'file', accept: '.pdf,image/*', multiple: true, hidden: true, className: 'photo-lecon-champ', onchange: () => { if (photos.files.length) ajouterPhotoALecon(l, [...photos.files]); } });
+  const photo = h('button', { type: 'button', role: 'menuitem', className: 'secondaire ajouter-photo', onclick: () => { fermer(); photos.click(); } }, PHOTO_LECON.menu);
+  const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, rejouer, photo, archive);
+  const boite = h('div', { className: 'menu-lecon' }, bouton, photos, liste);
   const dehors = (e) => { if (!boite.isConnected) return retirer(); if (!boite.contains(e.target)) fermer(); };
   const touche = (e) => { if (e.key === 'Escape') { fermer(); bouton.focus(); } };
   const sorti = (e) => { if (e.relatedTarget && !boite.contains(e.relatedTarget)) fermer(); };
@@ -1062,6 +1065,31 @@ function menuLecon(l, archiver) {
     retirer();
   }
   return boite;
+}
+
+// Document source ajouté à une Leçon existante (#343) : le voile d'attente pendant le tour du prof, puis la Leçon.
+// Un échec (format refusé, prof déjà au travail) se dit dans la carte, avec de quoi revenir.
+async function ajouterPhotoALecon(l, fichiers) {
+  const slug = pseudoCourant();
+  const voile = voileAttente();
+  app.append(voile.element);
+  let actif = true;
+  const precedent = quitterEcran;
+  quitterEcran = () => { actif = false; voile.lever(); precedent(); };
+  voile.attendre({ sujet: l.titre, categorie: l.categorie, mode: l.mode, slug });
+  try {
+    const envoi = await Promise.all(fichiers.map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+    await api(`eleves/${slug}/lecons/${l.id}/sources`, { method: 'POST', body: { fichiers: envoi } });
+    if (actif) location.hash = `#/lecon/${l.id}`;
+  } catch (e) {
+    if (!actif) return;
+    voile.echouer({
+      message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+      reessayer: () => ajouterPhotoALecon(l, fichiers),
+      revenir: () => voile.element.remove(),
+      libelleRetour: 'Retour aux leçons',
+    });
+  }
 }
 
 // Confirmation en boîte de dialogue modale (#203), sur le modèle du Cadrage. Résout `true` (confirmer) ou `false`

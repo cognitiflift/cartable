@@ -7,7 +7,7 @@ import { resultatQuiz } from './lib/resultats.js';
 import { additionnerCouts, mesuresParTache } from './lib/cout.js';
 import { consigneDifficulte } from './lib/difficulte.js';
 import { creerTachesDeFond } from './lib/taches-de-fond.js';
-import { lancerAgent, definirLecteurReglages, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneCorrectionQuiz, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
+import { lancerAgent, definirLecteurReglages, consignesLecon, consignesPropositions, consignesVariantes, extraireChoix, actionRetourQuiz, promptDemarrageLibre, consigneRebond, choixElargir, consigneDernierQuiz, consignePremierTour, blocResultatsDuPoint, resultatsDeQuestionsDuPoint, consigneImagesRetirees, consigneQuestionsIgnorees, consigneSchemasAReprendre, consigneLongueursAReprendre, consigneQuestionsRepetees, consigneQuizMalFormes, consigneCorrectionQuiz, consigneQuestionsFragiles, consigneIdeesFausses, consigneQuestionsSignalees, consigneQuestionsPointRatees, estLeconScolaire, consigneNouveauDocument, questionsASignaler, consignePreparation, estAuBoutDeSaMission, aUnControleAVenir, CONSIGNE_REFAIRE_UN_QUIZ, REBONDS, preambuleRelais, resumeScore, RELAIS, DOSSIER_KIT } from './lib/agent.js';
 import { creerEtapesDuTour } from './lib/etapes-tour.js';
 import { MODELES, EFFORTS, etatDesReglages } from './lib/modele.js';
 import { messageDemarrage } from './lib/demarrage.js';
@@ -1093,6 +1093,20 @@ async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut },
   return tourDeParole({ slug, id: lecon.id, prompt: promptCadrage(prompt, cadrage), affiche, premier: true, maintenant });
 }
 
+// Le prochain tour du prof reçoit le document et les Objectifs de la Leçon (mode inchangé).
+async function ajouterDocumentSource(slug, id, fichiers, maintenant) {
+  const lecon = await store.lireLecon(slug, id); // 404 si absente
+  if (lecon.archivee) throw new HttpError(409, "Cette leçon est rangée : restaure-la d'abord");
+  if (enCours.has(cleLecon(slug, id))) throw new HttpError(409, "L'agent est déjà en train de répondre"); // avant d'écrire
+  const noms = await store.enregistrerSources(slug, id, fichiers);
+  if (noms.some((n) => EXTENSIONS_IMAGE.includes(path.extname(n)))) {
+    await noterEvenement(slug, { type: 'photo-lecon', date: new Date(maintenant).toISOString(), lecon: id });
+  }
+  const prompt = consigneNouveauDocument(noms, lecon.objectifs);
+  const affiche = `📷 Voici la photo de ma leçon${noms.length > 1 ? ' (plusieurs pages)' : ''}.`;
+  return tourDeParole({ slug, id, prompt, affiche, premier: false, maintenant });
+}
+
 // Fin de quiz : Retour de quiz instantané (ADR 0002), composé par l'appli sans tour du prof ; il porte l'action que
 // l'appli propose ensuite. Le score lui-même s'enregistre par /scores. Un Défi réussi termine la Leçon de révision
 // (date de fin posée une seule fois, jamais retirée) ; dans tous les cas, le Défi en cours prend fin avec ce Retour de
@@ -1669,6 +1683,10 @@ async function api(req, res, segments) {
       return json(res, 200, await rebond(slug, id, await lireCorps(req), maintenant));
     } else if (r3 === 'demarrage' && m === 'POST') {
       return json(res, 200, await demarrerLeconDuPoint(slug, id, maintenant));
+    } else if (r3 === 'sources' && m === 'POST') {
+      // Document source ajouté à une Leçon existante (#343) : mêmes formats et limites qu'à la création d'une Leçon de révision.
+      const { fichiers } = await lireCorps(req, 40_000_000);
+      return json(res, 201, await ajouterDocumentSource(slug, id, fichiers, maintenant));
     } else if (r3 === 'messages' && m === 'POST') {
       const { texte } = await lireCorps(req);
       if (typeof texte !== 'string' || !texte.trim()) throw new HttpError(400, 'Message vide');

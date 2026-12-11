@@ -126,7 +126,7 @@ test('Vue parent (#342) : recommandations du jour avec toutes leurs raisons, « 
   const ecarter = (ecartee) => appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible, libelle: 'Le COD', ecartee }, J2);
   assert.equal((await lire()).length, 1);
   const vue = (await parent(slug, J2)).recommandations;
-  assert.deepEqual(vue.aujourdhui.filter((r) => r.cible === cible).map((r) => [r.cible, r.raisons.toSorted()]), [[cible, ['Lacune : Le COD', 'Vu en classe lundi']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
+  assert.deepEqual(vue.aujourdhui.filter((r) => r.cible === cible).map((r) => [r.cible, r.raisons.toSorted()]), [[cible, ['Lacune : Le COD, relevée le 23/11 (1 sur 3)', 'Vu en classe lundi']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
   assert.deepEqual(vue.historique.filter((h) => h.cible === cible).map((h) => [h.cible, h.issue]), [[cible, null]]);
   const r = await ecarter(true);
   assert.equal(r.status, 200);

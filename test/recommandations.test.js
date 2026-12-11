@@ -187,3 +187,14 @@ test('une Leçon de révision sans Document source porte le lien « photo », qu
   assert.deepEqual(liste.filter((r) => r.photo).map((r) => r.cible), ['lecon:a']);
   assert.equal(vueEleve(liste).find((r) => r.lecon === 'a').photo, true);
 });
+
+test('raisons pour le parent : la Lacune dit sa date et son score, la Matière à soutenir est une raison, sans changer le signal', () => {
+  const l = { id: 'a', titre: 'Titre a', categorie: 'Sciences', mode: 'cours', objectifs: [{ texte: 'O', atteint: false }], questions: [], scores: [], versAcquis: { etape: 'quiz', restantes: 1, pretes: 0 }, planificateur: 'fsrs6', archivee: null };
+  const suggestion = { cle: 'k', semaine: '2026-W50', categorie: 'Sciences', notion: 'les mélanges', lecon: 'a', justes: 1, repondues: 4, date: new Date(2026, 11, 7, 10).toISOString() };
+  const maintenant = new Date(2026, 11, 8, 12).getTime();
+  const [r] = recommandations({ lecons: [l], suggestions: [suggestion], soutenir: ['Sciences'], maintenant });
+  assert.deepEqual(r.raisons.map((x) => x.texte), ['Lacune : les mélanges, relevée le 7/12 (1 sur 4)', 'Matière à soutenir']);
+  assert.equal(r.raison, null, 'rien de dicible à l’Élève');
+  const [sans] = recommandations({ lecons: [l], suggestions: [suggestion], soutenir: [], maintenant });
+  assert.equal(sans.signal, r.signal);
+});

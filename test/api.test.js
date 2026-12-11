@@ -2394,7 +2394,7 @@ test('Révisions du jour : les Questions dues de toutes les Leçons, mélangées
   // Le jour du quiz : rien n'est dû.
   const avant = await appel(url, 'GET', undefined, le(BANQUE_DATE));
   assert.equal(avant.status, 200);
-  assert.deepEqual(avant.data, { dues: 0, questions: [], controles: [] });
+  assert.deepEqual(avant.data, { dues: 0, questions: [] });
   // Le lendemain : les quatre Questions, deux par Leçon, jamais deux de suite de la même Leçon.
   const { data } = await appel(url, 'GET', undefined, le(LENDEMAIN));
   assert.equal(data.dues, 4);
@@ -2472,7 +2472,7 @@ test('Révisions du jour : une réponse est corrigée par le serveur et journali
   // Ratée : de nouveau due le lendemain. Sue : plusieurs jours plus tard.
   assert.equal(q2.prochaineRevision, '2026-11-04T12:00:00.000Z');
   assert.ok(Date.parse(q1.prochaineRevision) >= Date.parse('2026-11-06T12:00:00.000Z'), q1.prochaineRevision);
-  assert.deepEqual((await appel(url, 'GET', undefined, le(LENDEMAIN))).data, { dues: 0, questions: [], controles: [] });
+  assert.deepEqual((await appel(url, 'GET', undefined, le(LENDEMAIN))).data, { dues: 0, questions: [] });
   assert.deepEqual((await appel(url, 'GET', undefined, le('2026-11-04T12:00:00.000Z'))).data.questions.map((q) => q.id), ['q2']);
 
   // « Je ne sais pas » : faux, sans Confiance, comme dans le Kit.
@@ -2488,7 +2488,7 @@ test('Révisions du jour : après les Questions dues, « continuer » propose ce
   const url = `/api/eleves/${slug}/revisions`;
   await appel(url, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: 'q1', choisie: 0, sur: true }, le(LENDEMAIN));
   // q2 reste due : « continuer » ne la sert pas (elle est dans la série du jour), ni q1, répondue aujourd'hui.
-  assert.deepEqual((await appel(`${url}?suite=1`, 'GET', undefined, le(LENDEMAIN))).data, { dues: 1, questions: [], controles: [] });
+  assert.deepEqual((await appel(`${url}?suite=1`, 'GET', undefined, le(LENDEMAIN))).data, { dues: 1, questions: [] });
   // Le surlendemain, q2 répondue la veille et revue aujourd'hui : q1, pas encore due, peut être revue en plus.
   await appel(url, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: 'q2', choisie: 1, sur: true }, le('2026-11-04T09:00:00.000Z'));
   const suite = (await appel(`${url}?suite=1`, 'GET', undefined, le('2026-11-04T12:00:00.000Z'))).data;

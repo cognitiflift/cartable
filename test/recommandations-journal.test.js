@@ -89,6 +89,34 @@ test('faite : préparer un contrôle, par un quiz réussi ou par une Révision d
   assert.equal(affichage(journal, t(14), { lecons: [l] }, { evenements: [{ ...rev, lecon: 'autre' }] }).journal.liste[0].faiteLe, null);
 });
 
+test('faite : une Révision de la Leçon n’est faite qu’une fois finie (plus aucune Question à rejouer), pas à la première réponse', () => {
+  const t = (h) => heure('2026-12-14', h);
+  const l = controle('a', 'Mathématiques', '2026-12-16');
+  const { journal } = affichage(journalVide(), '2026-12-14', { lecons: [l] });
+  const rev = { type: 'revision', lecon: 'a', date: new Date(t(13)).toISOString(), juste: true };
+  const reste = { ...l, questions: [{ id: 'q1', pourAcquis: true }] };
+  assert.equal(affichage(journal, t(14), { lecons: [reste] }, { evenements: [rev] }).journal.liste[0].faiteLe, null, 'une Question reste à rejouer');
+  assert.ok(affichage(journal, t(14), { lecons: [{ ...l, questions: [{ id: 'q1', pourAcquis: false }] }] }, { evenements: [rev] }).journal.liste[0].faiteLe, 'finie');
+  assert.equal(affichage(journal, t(14), { lecons: [l] }).journal.liste[0].faiteLe, null, 'rien répondu : pas faite');
+});
+
+test('3 au plus, une par matière hors rang 1, même en cours de journée', () => {
+  const t = (h) => heure('2026-12-14', h);
+  // Les 3 sont faites : un rang 1 prend la place d’un ✓ au lieu d’en ajouter une 4e.
+  const lecons = [lecon('a', 'Français'), lecon('b', 'Sciences'), lecon('c', 'Histoire')];
+  const { journal } = affichage(journalVide(), '2026-12-14', { lecons });
+  const faits = lecons.map((l) => ({ ...l, scores: [score(t(13), 90)] }));
+  const fini = affichage(journal, t(14), { lecons: faits }).journal;
+  const urgent = affichage(fini, t(15), { lecons: [...faits, controle('m', 'Mathématiques', '2026-12-15')] }).journal;
+  assert.equal(urgent.liste.length, 3);
+  assert.ok(ids(urgent).includes('lecon:m'));
+  // Une place libre ne se remplit pas d’une 2e recommandation de la matière d’une entrée non faite.
+  const deux = [lecon('b', 'Sciences'), lecon('a', 'Français')]; // Français est la plus faible non faite
+  const matin = affichage(journalVide(), '2026-12-14', { lecons: deux }).journal;
+  const apres = affichage(matin, t(15), { lecons: [...deux, controle('f', 'Français', '2026-12-22')] }).journal; // rang 2 : meilleur que le rang 3
+  assert.equal(apres.liste.filter((e) => e.matiere === 'Français').length, 1, 'une seule Français');
+});
+
 test('faite : une Lacune se coche dès une Page de leçon terminée, même sous 80 %', () => {
   const l = lecon('a', 'Sciences');
   const s = { cle: 'k', semaine: '2026-W50', categorie: 'Sciences', notion: 'les mélanges', lecon: 'a', date: new Date(heure('2026-12-13')).toISOString() };

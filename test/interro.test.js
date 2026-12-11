@@ -41,7 +41,8 @@ test('en cas de doute entre deux Leçons, la meilleure est la première des cand
 });
 
 // Interro décrite (#345) : la consigne du premier tour, calculée par l'appli, sans Document source.
-import { consigneInterroDecrite, OBJECTIFS_INTERRO_MAX } from '../lib/interro.js';
+import { consigneInterroDecrite } from '../lib/interro.js';
+import { OBJECTIFS_INTERRO_MAX } from '../lib/veille.js';
 import { PHRASE_INTERRO_DECRITE } from '../public/interro-texte.js';
 
 const contexte = {

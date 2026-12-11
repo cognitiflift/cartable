@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ecarterCible, retablirCible, ecarteurDesCibles, vueParent, matieresSansDonnee } from '../lib/recommandations-parent.js';
+import { texteIssue, texteHistorique, SOURCES_RECOMMANDATION } from '../public/recommandations-parent-texte.js';
 import { journalVide, majJournal, recommandations, ciblesEnBesoin, ecarteurDuJournal } from '../lib/recommandations.js';
 
 const heure = (jour, h = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, h).getTime(); };
@@ -58,11 +59,12 @@ test('vueParent : celles du jour avec toutes leurs raisons, l’historique de 14
   assert.deepEqual(v.historique.map((h) => [h.cible, h.nom, h.issue, h.jours]), [
     ['lecon:a', 'Titre a', null, 2], ['lecon:z', 'Les verbes', 'faite', 1], ['lecon:y', 'lecon:y', 'expiree', 1]]);
   assert.deepEqual(v.ecartees, [{ cible: 'lecon:q', libelle: 'Titre q' }]);
+  assert.deepEqual([v.historiqueJours, v.semainesSansDonnee], [14, 4], 'les textes lisent les seuils de lib/veille.js');
   const ecartee = vueParent({ ...journal, ecartees: [{ cible: 'lecon:a', libelle: 'Titre a' }] }, { lecons: [l], maintenant: heure('2026-12-14', 18) });
   assert.deepEqual(ecartee.aujourdhui, [], 'écartée depuis : déjà partie de la liste du jour');
   // Journal d’un autre jour : rien « du jour ».
   assert.deepEqual(vueParent(journal, { lecons: [], maintenant: heure('2026-12-15') }).aujourdhui, []);
-  assert.deepEqual(vueParent(null, { lecons: [], maintenant: heure('2026-12-15') }), { aujourdhui: [], historique: [], ecartees: [] });
+  assert.deepEqual(vueParent(null, { lecons: [], maintenant: heure('2026-12-15') }), { aujourdhui: [], historique: [], ecartees: [], historiqueJours: 14, semainesSansDonnee: 4 });
 });
 
 test('matieresSansDonnee : seule une matière de la grille sans Point, contrôle ni Bulletin depuis 4 semaines est signalée', () => {
@@ -76,4 +78,22 @@ test('matieresSansDonnee : seule une matière de la grille sans Point, contrôle
   const bulletins = [{ date: new Date(heure('2026-12-01')).toISOString(), releve: { matieres: [{ categorie: 'Éveil' }] } }];
   assert.deepEqual(matieresSansDonnee({ grille, points, lecons, bulletins, maintenant }), ['Arts', 'Français']);
   assert.deepEqual(matieresSansDonnee({ grille: null, points, lecons, bulletins, maintenant }), []);
+});
+
+test('matieresSansDonnee : une Interro décrite datée compte dans la matière de l’interro', () => {
+  const grille = { periodes: [{ numero: 1, cases: { lundi: { type: 'cours', matieres: [{ categorie: 'Néerlandais' }, { categorie: 'Arts' }] } } }] };
+  const interro = { ...lecon('i', 'Français'), interro: { categorie: 'Néerlandais', mots: 'les couleurs' }, dateControle: '2026-12-20' };
+  assert.deepEqual(matieresSansDonnee({ grille, lecons: [interro], maintenant: heure('2026-12-15') }), ['Arts']);
+});
+
+test('issues dites au parent : « disparue » n’est pas « ignorée », seule l’expiration l’est', () => {
+  assert.equal(texteIssue('disparue'), 'plus d’actualité');
+  assert.match(texteIssue('expiree'), /ignorée/);
+  assert.doesNotMatch(texteIssue('disparue'), /ignor/);
+  assert.match(texteHistorique({ nom: 'A', issue: null, jours: 1, depuis: '2026-12-01' }), /1 jour affiché \(/);
+  assert.match(texteHistorique({ nom: 'A', issue: null, jours: 2, depuis: '2026-12-01' }), /2 jours affichés/);
+});
+
+test('SOURCES_RECOMMANDATION : un libellé pour chacune des 8 sources', () => {
+  for (const source of ['controle', 'interro', 'lacune', 'point', 'scolaire', 'bilan', 'chapitre', 'epingle']) assert.ok(SOURCES_RECOMMANDATION[source], source);
 });

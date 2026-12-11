@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alertesVeille, matieresRetention,
-  FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, LACUNE_ERREURS_MIN, LACUNE_REUSSITE_MAX, ENCARTS_MAX, SUGGESTION_SEMAINES } from '../lib/veille.js';
-import { estLacune, encartsDeLAccueil, issueDeSuggestion } from '../lib/suggestions.js';
+  FENETRE_SEMAINES, REPONSES_MIN, REUSSITE_MIN, LACUNE_ERREURS_MIN, LACUNE_REUSSITE_MAX, SUGGESTION_SEMAINES } from '../lib/veille.js';
+import { estLacune, issueDeSuggestion } from '../lib/suggestions.js';
 import { POINT_MINUTES_MAX } from '../lib/point-semaine.js';
 
 const MAINTENANT = Date.parse('2026-11-28T12:00:00Z');
@@ -64,19 +64,18 @@ test('rétention : une ou deux matières à tour de rôle, chacune environ une s
 
 
 test('Lacune (#297) : au moins 2 erreurs et moins de 60 % ; 1 erreur, ou 60 % pile, non ; seuils nommés', () => {
-  assert.deepEqual([LACUNE_ERREURS_MIN, LACUNE_REUSSITE_MAX, ENCARTS_MAX, SUGGESTION_SEMAINES], [2, 0.6, 2, 2]);
+  assert.deepEqual([LACUNE_ERREURS_MIN, LACUNE_REUSSITE_MAX, SUGGESTION_SEMAINES], [2, 0.6, 2]);
   assert.equal(estLacune({ justes: 2, repondues: 4 }), true);
   assert.equal(estLacune({ justes: 3, repondues: 4 }), false, '1 erreur');
   assert.equal(estLacune({ justes: 3, repondues: 5 }), false, '60 % pile');
   assert.equal(estLacune({ justes: 0, repondues: 0 }), false);
 });
 
-test('Leçon suggérée (#297) : active, suivie par une page terminée, expirée au bout de 2 semaines ; 2 encarts au plus', () => {
+test('Leçon suggérée (#297) : active, suivie par une page terminée, expirée au bout de 2 semaines', () => {
   const sug = (cle, date) => ({ cle, semaine: '2026-W48', categorie: 'Français', notion: cle, lecon: cle, date });
   const lecons = ['a', 'b', 'c'].map((id) => ({ id, scores: [] }));
   const maintenant = Date.parse('2026-12-01T10:00:00Z');
   const suggestions = [sug('a', '2026-11-24T10:00:00Z'), sug('b', '2026-11-26T10:00:00Z'), sug('c', '2026-11-25T10:00:00Z')];
-  assert.deepEqual(encartsDeLAccueil(suggestions, lecons, maintenant).map((s) => s.lecon), ['b', 'c'], 'les plus récentes, 2 au plus');
   assert.equal(issueDeSuggestion(suggestions[0], lecons[0], Date.parse('2026-12-08T10:00:00Z')), 'expiree');
   assert.equal(issueDeSuggestion(suggestions[0], lecons[0], Date.parse('2026-12-08T09:59:00Z')), null);
   const suivie = { id: 'a', scores: [{ page: '0001.html', date: '2026-11-30T10:00:00Z' }] };

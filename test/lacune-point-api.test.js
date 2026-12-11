@@ -88,7 +88,8 @@ async function pointAvecLacune(pseudo, notions, bonnes) {
   }
   return { slug, ids };
 }
-const accueil = async (slug, maintenant) => (await appel(`/api/eleves/${slug}/point`, 'GET', undefined, maintenant)).data.suggestions;
+// Les suggestions actives (sans issue) : la Lacune se lit dans le diagnostic de la Vue parent (plus d'encart sur l'accueil, ADR 0008).
+const accueil = async (slug, maintenant) => (await parent(slug, maintenant)).diagnostics.filter((d) => d.suggestion && !d.suggestion.issue);
 
 test('Lacune : 2 erreurs sur 4 (50 %) suggèrent la Leçon ; 1 erreur sur 4, ou 60 % pile, non', async () => {
   const a = await pointAvecLacune('Lac-Un', [['Français', 'Les structures de textes']], [2]);
@@ -139,11 +140,11 @@ test('Vue parent (#342) : recommandations du jour avec toutes leurs raisons, « 
   assert.equal(evenements[0].source, 'lacune', 'l’événement porte la source, pour l’indicateur');
 });
 
-test('Lacune : 3 notions en lacune, 2 encarts au plus, le plus récent d’abord ; Vue parent : issue « expirée » après 2 semaines', async () => {
+test('Lacune : 3 notions en lacune, 3 suggestions ; Vue parent : issue « expirée » après 2 semaines', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Max', [['Français', 'Le COD'], ['Sciences', 'Les mélanges'], ['Mathématiques', 'Les fractions']], [0, 0, 0]);
   const sug = await accueil(slug, J2);
-  assert.deepEqual(sug.map((s) => s.categorie), ['Mathématiques', 'Sciences'], 'les plus récents d’abord, 2 au plus');
-  assert.equal(sug[0].lecon, ids['Mathématiques']);
+  assert.deepEqual(sug.map((s) => s.categorie).sort(), ['Français', 'Mathématiques', 'Sciences']);
+  assert.equal(sug.find((s) => s.categorie === 'Mathématiques').lecon, ids['Mathématiques']);
   assert.deepEqual(await accueil(slug, PLUS_15_JOURS), [], 'plus rien 2 semaines après');
   const vue = await parent(slug, PLUS_15_JOURS);
   assert.deepEqual(vue.diagnostics.map((d) => d.suggestion?.issue), ['expiree', 'expiree', 'expiree']);

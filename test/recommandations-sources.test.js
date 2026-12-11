@@ -39,7 +39,7 @@ test('Bilan : déjà ouvert, plus de point de départ ; ses attendus ratés non 
 test('Bilan : une compétence « Non acquis » du Bulletin est une raison de plus, jamais dite, et un bonus', () => {
   const nonAcquis = { Mathématiques: ['Résoudre une équation'] };
   const [r] = reco({ soutenir: ['Mathématiques'], nonAcquis });
-  assert.deepEqual(r.raisons.map((x) => x.source).sort(), ['bilan', 'bulletin']);
+  assert.deepEqual(r.raisons.map((x) => x.source).sort(), ['bilan', 'bulletin', 'soutien']);
   assert.equal(r.raison, null);
   assert.deepEqual(Object.keys(vueEleve([r])[0]).sort(), ['action', 'cible', 'creation', 'lecon', 'libelle', 'raison']);
   assert.ok(!JSON.stringify(vueEleve([r])).includes('équation'));
@@ -80,7 +80,7 @@ test('Épreuve externe : la Leçon Bilan ouverte, avec sa date de contrôle, dit
 test('Épreuve externe et soutien sur la même matière : une seule recommandation, l’action de l’Épreuve', () => {
   const liste = reco({ epreuves: [{ ...CEB, disciplines: [CEB.disciplines[0]] }], soutenir: ['Mathématiques'] });
   assert.equal(liste.length, 1);
-  assert.deepEqual([liste[0].action, liste[0].raisons.map((x) => x.source).sort()], ['bilan-epreuve', ['bilan', 'controle']]);
+  assert.deepEqual([liste[0].action, liste[0].raisons.map((x) => x.source).sort()], ['bilan-epreuve', ['bilan', 'controle', 'soutien']]);
 });
 
 // ── Notion vue au Point ────────────────────────────────────────────────────────────────────────────────────────────────

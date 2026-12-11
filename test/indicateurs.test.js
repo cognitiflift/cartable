@@ -147,3 +147,11 @@ test('part des recommandations faites : par source, une recommandation par cible
   const vide = indicateurs([], { maintenant: a(10), du: '2026-10-01', au: '2026-10-10' }).recommandationsFaites;
   assert.deepEqual(vide, { total: { recommandations: 0, faites: 0, pourcentage: null }, parSource: [] });
 });
+
+test('part des recommandations faites : une recommandation dont le besoin a disparu n’entre pas dans la mesure, sauf si elle a été faite', () => {
+  const ev = (type, cible, source = 'lacune') => ({ type, date: iso(3), cible, lecon: cible.replace('lecon:', ''), source });
+  const evenements = [ev('recommandation-affichee', 'lecon:a'), ev('recommandation-disparue', 'lecon:a'),
+    ev('recommandation-affichee', 'lecon:b'), ev('recommandation-affichee', 'lecon:c'), ev('recommandation-faite', 'lecon:c'), ev('recommandation-disparue', 'lecon:c')];
+  const { recommandationsFaites: r } = indicateurs(evenements, { maintenant: a(10), du: '2026-10-01', au: '2026-10-10' });
+  assert.deepEqual(r.total, { recommandations: 2, faites: 1, pourcentage: 50 });
+});

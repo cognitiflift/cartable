@@ -19,7 +19,7 @@ import { validerCadrage, promptCadrage, QUESTIONS_CADRAGE, QUESTIONS_AVEC_SUJET,
 import { rapatrierImages, imagesASignaler } from './lib/images.js';
 import { maintenantDe } from './lib/horloge.js';
 import { serieDuPoint } from './lib/serie-point.js';
-import { revisionsDuJour, revisionDeLaLecon, controlesProches } from './lib/revisions.js';
+import { revisionsDuJour, revisionDeLaLecon } from './lib/revisions.js';
 import { vueParent } from './lib/parent.js';
 import { tendanceMatieres } from './lib/tendance.js';
 import { choisirVersionBadge, calquesBadgesActifs } from './lib/cartes-badge.js';
@@ -45,7 +45,7 @@ import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere,
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { recommandations, ciblesEnBesoin, ecarteurDuJournal, majJournal, vueJournal } from './lib/recommandations.js';
 import { ecarterCible, retablirCible, ecarteurDesCibles, vueParent as vueParentRecommandations, matieresSansDonnee, CIBLE_VALIDE } from './lib/recommandations-parent.js';
-import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
+import { nouvellesSuggestions, suggestionsAvecIssue, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
@@ -608,9 +608,9 @@ async function recommandationsDe(slug, maintenant) {
     const ecartee = ecarteurDesCibles(journal), lassee = ecarteurDuJournal(journal, maintenant);
     const candidates = recommandations({ ...entree, ecarter: (c) => ecartee(c) || lassee(c) });
     const existent = new Set([...ciblesEnBesoin(entree)].filter((cible) => !ecartee({ cible })));
-    const [apres, { affichees, faites }] = majJournal(journal, candidates, { maintenant, lecons, evenements, existent });
+    const [apres, { affichees, faites, disparues }] = majJournal(journal, candidates, { maintenant, lecons, evenements, existent });
     const source = (cible) => apres.liste.find((e) => e.cible === cible)?.source;
-    return [apres, { liste: apres.liste, noter: [...affichees.map((cible) => ['recommandation-affichee', cible, source(cible)]), ...faites.map((cible) => ['recommandation-faite', cible, source(cible)])] }];
+    return [apres, { liste: apres.liste, noter: [...affichees.map((cible) => ['recommandation-affichee', cible, source(cible)]), ...faites.map((cible) => ['recommandation-faite', cible, source(cible)]), ...disparues.map((cible) => ['recommandation-disparue', cible, source(cible)])] }];
   });
   const date = new Date(maintenant).toISOString();
   for (const [type, cible, source] of noter) await noterEvenement(slug, { type, date, cible, ...(cible.startsWith('lecon:') && { lecon: cible.slice(6) }), ...(source && { source }) });
@@ -633,7 +633,7 @@ async function etatEmploiDuTemps(slug) {
 }
 
 // Rubrique « Recommandations » de la Vue parent (#342) : celles du jour avec toutes leurs raisons, l'historique de 14 jours, les
-// cibles écartées, et les matières de la grille sans donnée de classe depuis 4 semaines. Lecture seule : le journal n'est écrit
+// cibles écartées, et les matières de la grille sans donnée de classe depuis SEMAINES_SANS_DONNEE semaines. Lecture seule : le journal n'est écrit
 // que par l'accueil de l'Élève.
 async function recommandationsParent(slug, { lecons, point, bulletins, maintenant }) {
   const [journal, edt] = await Promise.all([store.modifierRecommandations(slug, (j) => [j, j]), store.lireEmploiDuTemps(slug)]);
@@ -785,7 +785,6 @@ async function etatPoint(slug, maintenant) {
     aProposer: pointAProposer(fichier, semaine),
     soutenir: bulletins?.matieresASoutenir ?? [],
     categories,
-    suggestions: encartsDeLAccueil(fichier?.suggestions, lecons, maintenant).map((s) => ({ ...s, titreLecon: leconDe(s.lecon)?.titre ?? s.notion })),
     proposees: reponsesProposees(listes, profil.niveau, categories),
     // Le rapprochement notion → attendu (#282) reste côté serveur : l'Élève ne le voit pas.
     reperage: reperage && { etat: reperage.etat, matieres: (reperage.matieres ?? []).map(({ attendu: _a, ...m }) => m), absences: reperage.absences ?? [], doutesMatiere: reperage.doutesMatiere ?? [] },
@@ -1346,8 +1345,7 @@ async function api(req, res, segments) {
         return json(res, 200, { questions: questions.map((q) => avecAdresseDImage(slug, q)) });
       }
       const { dues, questions: serie } = revisionsDuJour(lecons, { maintenant, suite });
-      // `controles` : les contrôles des 3 prochains jours (#261), pour le bandeau en tête de l'accueil.
-      return json(res, 200, { dues, questions: serie.map((q) => avecAdresseDImage(slug, q)), controles: controlesProches(lecons, maintenant) });
+      return json(res, 200, { dues, questions: serie.map((q) => avecAdresseDImage(slug, q)) });
     }
     if (m === 'POST') {
       await store.lireEleve(slug);

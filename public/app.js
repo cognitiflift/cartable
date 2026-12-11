@@ -2510,7 +2510,7 @@ function ecranPreparerInterro(profil) {
       onclick: () => { choisir(valeur); erreur.textContent = ''; boutons.forEach((b, i) => b.setAttribute('aria-pressed', String(pressee(options[i].valeur)))); } }, libelle));
     return h('div', { className: 'interro-choix' }, boutons);
   };
-  const matieres = rangee(config.categories.map((c) => ({ libelle: c, valeur: c, style: styleLigne(c) })), (v) => choix.categorie === v, (v) => { choix.categorie = v; });
+  const matieres = rangee((config.categoriesParNiveau[profil.niveau] ?? config.categories).map((c) => ({ libelle: c, valeur: c, style: styleLigne(c) })), (v) => choix.categorie === v, (v) => { choix.categorie = v; });
   const jours = rangee([...joursProposes(enJour(new Date())).map((j) => ({ libelle: j.libelle, valeur: j.jour })), { libelle: SANS_DATE, valeur: null }],
     (v) => choix.jour === v, (v) => { choix.jour = v; });
   fichiers.onchange = () => {

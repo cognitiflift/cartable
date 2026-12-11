@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission, consigneQuestionsFragiles, EXEMPLE_COMPOSANT, EXEMPLES_RAPPEL_ACTIF, consigneCorrectionQuiz } from '../lib/agent.js';
+import { consignesPropositions, consignesLecon, extraireChoix, actionApresQuiz, actionRetourQuiz, promptDemarrageLibre, consignePremierTour, consigneRebond, preambuleRelais, REBONDS, DOSSIER_KIT, FORMATS_RAPPEL_ACTIF, consigneImagesRetirees, jetonRefuse, ideesFaussesRecurrentes, consigneIdeesFausses, choixElargir, missionAElargir, estLeconScolaire, estAuBoutDeSaMission, consigneQuestionsFragiles, EXEMPLE_COMPOSANT, EXEMPLES_RAPPEL_ACTIF, consigneCorrectionQuiz, consigneNouveauDocument, consigneRecalage } from '../lib/agent.js';
 import { questionsIgnorees } from '../public/kit/v1/quiz-logique.js';
 import { extraireFigure, textesDeTrous } from '../public/kit/v1/figure-logique.js';
 import fs from 'node:fs';
@@ -617,4 +617,16 @@ test('Interro décrite sans document : Réviser et Commencer repartent des mots 
   }
   // Avec un document ajouté depuis (#343), la révision redevient fidèle à ce document.
   assert.match(consigneRebond('reviser', { ...lecon, sansDocument: false }), /fidèle au Document source \(sources\//);
+});
+
+// Objectif retiré (#346) : le numéro exposé (`numero`) fait foi, pas la position dans la liste.
+test('Après un retrait d\'Objectif, les consignes numérotent par `numero` et non par position', () => {
+  const objectifs = [{ texte: 'Les volcans', numero: 1, atteint: true }, { texte: 'Les séismes', numero: 3, atteint: false, aConfirmer: true }];
+  assert.match(consigneNouveauDocument(['a.jpg'], objectifs), /1\. Les volcans ; 3\. Les séismes/);
+  assert.match(consigneRecalage(['a.jpg'], objectifs), /1\. Les volcans ; 3\. Les séismes/);
+  const lecon = { ...leconAvecResultats(), mode: 'revision', objectifs: [] };
+  const pretest = { ...lecon, objectifs, scores: [{ score: 50, pretest: true, page: 'p.html', date: '2026-10-01T10:00:00.000Z', questions: [{ id: 'q1', enonce: 'A ?', choisie: 'a', bonne: 'b', juste: false, bonus: false, objectifs: [3] }] }] };
+  const consigne = consigneRebond('revoir', pretest);
+  assert.match(consigne, /À confirmer : 3 \(/);
+  assert.doesNotMatch(consigne, /À confirmer : 2/);
 });

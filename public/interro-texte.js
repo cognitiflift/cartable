@@ -17,7 +17,7 @@ export const TEXTES_INTERRO = {
   photo: 'La photo de ta leçon',
   photoAide: 'Photos ou PDF de ta leçon (plusieurs pages possibles)',
   mots: 'Pas de photo ? Dis en quelques mots ce que tu dois savoir',
-  motsExemple: 'Par exemple : les fractions et les angles',
+  motsExemple: 'Ex. : les fractions, les angles',
   manqueMatiere: 'Choisis une matière',
   manqueJour: 'Dis-moi pour quand, ou touche « Je ne sais pas encore »',
   manquePhotoOuMots: 'Ajoute la photo de ta leçon, ou dis en quelques mots ce que tu dois savoir',

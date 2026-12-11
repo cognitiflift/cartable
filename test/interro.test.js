@@ -33,6 +33,14 @@ test('sans titre : pas de meilleure correspondance, les Leçons récentes les pl
   assert.deepEqual(r.notions, []);
 });
 
+test('sans titre (parcours photo) : une notion vue au Point qui ressemble à une Leçon donne la meilleure correspondance', () => {
+  const lecons = [lecon('a', 'Les fractions', 'Mathématiques'), lecon('b', 'Les décimaux', 'Mathématiques')];
+  const points = [{ semaine: '2026-W49', date: il(3), matieres: [{ categorie: 'Mathématiques', notion: 'Les fractions égales', etat: 'vu' }] }];
+  const r = rattachementInterro({ categorie: 'Mathématiques', lecons, fichierPoint: { points }, maintenant });
+  assert.equal(r.meilleure.id, 'a');
+  assert.deepEqual(r.recentes.map((l) => l.id), ['b']);
+});
+
 test('en cas de doute entre deux Leçons, la meilleure est la première des candidates', () => {
   const lecons = [lecon('a', 'Les fractions simples', 'Mathématiques'), lecon('b', 'Les fractions égales', 'Mathématiques')];
   const r = rattachementInterro({ categorie: 'Mathématiques', titre: 'fractions', lecons, fichierPoint: null, maintenant });

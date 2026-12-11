@@ -155,6 +155,12 @@ test('Interro décrite sans date : « tu connais la date ? », rang 2, geste « 
   assert.deepEqual([r.cible, r.rang, r.action, r.libelle], ['lecon:v', 2, 'date', 'Ton interro sur Les volcans : tu connais la date ?']);
 });
 
+test('Interro décrite sans date : ni titre utile ni mots (photo seule), la matière la nomme', () => {
+  const l = interro('v', { titre: 'Révision' });
+  const [r] = recommandations({ lecons: [{ ...l, interro: { ...l.interro, mots: '  ' } }], maintenant: MAINTENANT });
+  assert.equal(r.libelle, `Ton interro sur ${l.interro.categorie} : tu connais la date ?`);
+});
+
 test('Interro décrite sans date : sans titre écrit par le prof, ce sont les mots de l’Élève qui la nomment', () => {
   const [r] = recommandations({ lecons: [interro('v', { titre: 'Révision' })], maintenant: MAINTENANT });
   assert.equal(r.libelle, 'Ton interro sur les volcans : tu connais la date ?');

@@ -762,7 +762,7 @@ function bulletinParent(contexte) {
         if (!fichiers.files.length) { erreur.textContent = 'Choisis d’abord la photo ou le PDF du bulletin.'; return; }
         e.target.disabled = true;
         try {
-          const envoi = await Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+          const envoi = await encoderFichiers(fichiers.files);
           await api(url, { method: 'POST', body: { fichiers: envoi } });
           brouillon = null;
           await charger();
@@ -1048,7 +1048,7 @@ function menuLecon(l, archiver) {
     onclick: () => { if (!pretes) return; fermer(); location.hash = `#/revisions/${encodeURIComponent(l.id)}`; } },
   REJOUER.menu, !pretes && h('small', {}, REJOUER.attente[l.versAcquis.etape] ?? REJOUER.attente.bientot));
   // Ajouter la photo de sa leçon (#343) : le sélecteur de fichiers s'ouvre, puis le prof lit le document.
-  const photos = h('input', { type: 'file', accept: '.pdf,image/*', multiple: true, hidden: true, className: 'photo-lecon-champ', onchange: () => { if (photos.files.length) ajouterPhotoALecon(l, [...photos.files]); } });
+  const photos = champPhotos((fichiers) => ajouterPhotoALecon(l, fichiers), { className: 'photo-lecon-champ' });
   const photo = h('button', { type: 'button', role: 'menuitem', className: 'secondaire ajouter-photo', onclick: () => { fermer(); photos.click(); } }, PHOTO_LECON.menu);
   const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, rejouer, photo, archive);
   const boite = h('div', { className: 'menu-lecon' }, bouton, photos, liste);
@@ -1076,20 +1076,16 @@ function menuLecon(l, archiver) {
 // Un échec (format refusé, prof déjà au travail) se dit dans la carte, avec de quoi revenir.
 async function ajouterPhotoALecon(l, fichiers) {
   const slug = pseudoCourant();
-  const voile = voileAttente();
-  app.append(voile.element);
-  let actif = true;
-  const precedent = quitterEcran;
-  quitterEcran = () => { actif = false; voile.lever(); precedent(); };
+  const ecran = voileDeLEcran();
+  const { voile } = ecran;
   voile.attendre({ sujet: l.titre, categorie: l.categorie, mode: l.mode, slug });
   try {
-    const envoi = await Promise.all(fichiers.map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
-    await api(`eleves/${slug}/lecons/${l.id}/sources`, { method: 'POST', body: { fichiers: envoi } });
-    if (actif) location.hash = `#/lecon/${l.id}`;
+    await api(`eleves/${slug}/lecons/${l.id}/sources`, { method: 'POST', body: { fichiers: await encoderFichiers(fichiers) } });
+    if (ecran.actif) location.hash = `#/lecon/${l.id}`;
   } catch (e) {
-    if (!actif) return;
+    if (!ecran.actif) return;
     voile.echouer({
-      message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+      message: messageDEchec(e),
       reessayer: () => ajouterPhotoALecon(l, fichiers),
       revenir: () => voile.element.remove(),
       libelleRetour: 'Retour aux leçons',
@@ -1227,13 +1223,12 @@ async function ecranAccueil(profil) {
       ouvrir: (r) => ouvrirRecommandation(profil, r),
       jours: joursProposes(enJour(new Date())),
       // « Tu connais la date ? » (#345) : la date posée, sans tour du prof, et l'accueil se recalcule.
-      poserDate: async (id, jour) => { try { await api(`eleves/${profil.slug}/lecons/${id}/controle`, { method: 'POST', body: { dateControle: jour } }); } catch { /* la recommandation reste */ } ecranAccueil(profil); },
+      poserDate: async (id, jour) => { await api(`eleves/${profil.slug}/lecons/${id}/controle`, { method: 'POST', body: { dateControle: jour } }); ecranAccueil(profil); }, // un échec remonte à l'encadré, qui le dit
       // « 📷 Ajoute la photo de ta leçon » : le sélecteur de fichiers, puis le même envoi que le menu de la Leçon (#343).
       ajouterPhoto: (id) => {
         const l = lecons.find((x) => x.id === id);
         if (!l) return;
-        const champ = h('input', { type: 'file', accept: '.pdf,image/*', multiple: true, hidden: true, onchange: () => { if (champ.files.length) ajouterPhotoALecon(l, [...champ.files]); } });
-        champ.click();
+        champPhotos((fichiers) => ajouterPhotoALecon(l, fichiers)).click();
       },
     }), // en tête : ton prof te recommande (#339), accessoire, omis en échec
     h('a', { className: 'bouton-interro', href: '#/interro' }, TEXTES_INTERRO.bouton), // toujours là, même encadré caché (#344)
@@ -2144,6 +2139,24 @@ const enBase64 = (fichier) => new Promise((resolve, reject) => {
   lecteur.onerror = () => reject(new Error(`Lecture impossible : ${fichier.name}`));
   lecteur.readAsDataURL(fichier);
 });
+// Des fichiers prêts pour l'envoi : [{ nom, data }].
+const encoderFichiers = (fichiers) => Promise.all([...fichiers].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+// Une coupure du réseau ou une réponse illisible n'a pas de message en français : le module des textes en donne un.
+const messageDEchec = (e) => (e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message);
+// Le sélecteur de photos ou de PDF (caché ; on l'ouvre par `.click()`) ; `surChoix` reçoit les fichiers choisis.
+const champPhotos = (surChoix, attrs = {}) => {
+  const champ = h('input', { type: 'file', accept: '.pdf,image/*', multiple: true, hidden: true, ...attrs, onchange: () => { if (champ.files.length) surChoix([...champ.files]); } });
+  return champ;
+};
+// Le voile d'attente d'un écran, posé sur lui ; il se lève quand l'Élève quitte l'écran, et `actif` dit s'il y est encore.
+function voileDeLEcran() {
+  const voile = voileAttente();
+  app.append(voile.element);
+  const etat = { voile, actif: true };
+  const precedent = quitterEcran;
+  quitterEcran = () => { etat.actif = false; voile.lever(); precedent(); };
+  return etat;
+}
 
 // Cadrage posé par l'appli (ADR 0002), avant tout tour du prof : questions fixes, une à la fois, dans une carte en
 // boîte de dialogue modale (le reste de l'écran est inerte sous le voile). L'Élève touche une réponse (« Je ne sais
@@ -2258,22 +2271,19 @@ async function ouvrirRecommandation(profil, { action, creation }) {
 
 // Le voile d'attente pendant que le serveur crée une Leçon (POST lecons) puis l'ouverture de la Leçon.
 async function ouvrirCreation(profil, { corps, sujet, categorie, libelleRetour }) {
-  const voile = voileAttente();
-  app.append(voile.element);
-  let actif = true;
-  const precedent = quitterEcran;
-  quitterEcran = () => { actif = false; voile.lever(); precedent(); };
+  const ecran = voileDeLEcran();
+  const { voile } = ecran;
   await new Promise((fini) => {
     const envoyer = async () => {
       voile.attendre({ sujet, categorie, mode: 'libre', slug: profil.slug });
       try {
         const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: corps });
-        if (actif) location.hash = `#/lecon/${lecon.id}`;
+        if (ecran.actif) location.hash = `#/lecon/${lecon.id}`;
         fini();
       } catch (e) {
-        if (!actif) return fini();
+        if (!ecran.actif) return fini();
         voile.echouer({
-          message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+          message: messageDEchec(e),
           reessayer: envoyer,
           revenir: () => { voile.element.remove(); fini(); },
           libelleRetour,
@@ -2330,9 +2340,8 @@ function ecranNouvelleLecon(profil) {
       if (actif) location.hash = `#/lecon/${lecon.id}`;
     } catch (e) {
       if (!actif) return;
-      // Une coupure du réseau ou une réponse illisible n'a pas de message en français : le module des textes en donne un.
       voile.echouer({
-        message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+        message: messageDEchec(e),
         reessayer: () => preparer(demarrage, revenir),
         revenir,
       });
@@ -2509,7 +2518,7 @@ function ecranPreparerInterro(profil) {
     erreur.textContent = '';
   };
 
-  const lire = async () => Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+  const lire = () => encoderFichiers(fichiers.files);
   // Un envoi sous le voile d'attente : la carte d'attente, puis la Leçon ; en cas d'erreur, réessayer ou revenir à l'écran.
   const lancer = (envoyer, retour) => {
     const essayer = async () => {
@@ -2519,7 +2528,7 @@ function ecranPreparerInterro(profil) {
         if (actif) location.hash = `#/lecon/${lecon.id}`;
       } catch (e) {
         if (!actif) return;
-        voile.echouer({ message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message, reessayer: essayer, revenir: retour });
+        voile.echouer({ message: messageDEchec(e), reessayer: essayer, revenir: retour });
       }
     };
     return essayer();
@@ -2529,28 +2538,32 @@ function ecranPreparerInterro(profil) {
     if (choix.jour) await api(`${base}/controle`, { method: 'POST', body: { dateControle: choix.jour } });
     return motsDites() ? api(base) : api(`${base}/sources`, { method: 'POST', body: { fichiers: await lire() } }); // des mots : la date seule, sans tour du prof
   }, () => {});
-  const nouvelleLecon = async () => {
+  // `notion` : la notion du Point choisie au rattachement ; la Leçon la porte dans ses mots (avec ceux de l'Élève, s'il y en a).
+  const nouvelleLecon = async (notion) => {
     const cadrage = await cadrer('revision');
     if (!cadrage) return; // annulé : rien n'est envoyé
     lancer(async () => {
-      const corps = motsDites() ? { interro: { categorie: choix.categorie, mots: motsDites() } } : { fichiers: await lire() };
+      const decrite = motsDites();
+      const mots = [notion, decrite].filter(Boolean).join(' : ').slice(0, config.sujetMax);
+      // Avec une photo, la Leçon garde quand même la matière choisie (et la notion) ; sans photo, c'est une Interro décrite.
+      const corps = decrite ? { interro: { categorie: choix.categorie, mots } } : { interro: { categorie: choix.categorie, mots }, fichiers: await lire() };
       return api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { dateControle: choix.jour ?? undefined, ...corps, cadrage } });
     }, () => {});
   };
 
   const rattachement = h('section', { className: 'carte interro-rattachement', hidden: true, ariaLabel: T.rattachement });
-  const groupe = (titre, boutons) => boutons.length > 0 && h('div', { className: 'interro-groupe' }, h('h3', {}, titre), h('div', { className: 'cadrage-choix' }, boutons));
+  const groupe = (titre, boutons) => boutons.length > 0 ? h('div', { className: 'interro-groupe' }, h('h3', {}, titre), h('div', { className: 'cadrage-choix' }, boutons)) : null;
   const bouton = (libelle, onclick) => h('button', { type: 'button', className: 'secondaire', onclick }, libelle);
   const proposerRattachement = async () => {
     const q = new URLSearchParams({ categorie: choix.categorie, ...(motsDites() && { titre: motsDites() }) });
     const r = await api(`eleves/${profil.slug}/interro/rattachement?${q}`);
     const lecon = (l) => bouton(l.titre, () => dansUneLecon(l.id));
-    rattachement.replaceChildren(
+    rattachement.replaceChildren(...garder([
       h('h2', {}, T.rattachement), h('p', { className: 'doux' }, T.rattachementAide),
       groupe(T.groupes.meilleure, r.meilleure ? [lecon(r.meilleure)] : []),
       groupe(T.groupes.recentes, r.recentes.map(lecon)),
-      groupe(T.groupes.notions, r.notions.map((n) => bouton(n, nouvelleLecon))),
-      h('div', { className: 'interro-groupe' }, h('div', { className: 'cadrage-choix' }, bouton(T.autreChose, nouvelleLecon))));
+      groupe(T.groupes.notions, r.notions.map((n) => bouton(n, () => nouvelleLecon(n)))),
+      h('div', { className: 'interro-groupe' }, h('div', { className: 'cadrage-choix' }, bouton(T.autreChose, () => nouvelleLecon())))]));
     rattachement.hidden = false;
     rattachement.querySelector('h2').tabIndex = -1;
     rattachement.querySelector('h2').focus();

@@ -13,6 +13,7 @@ import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
 import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee, notesSaisons } from '/carte-parent-texte.js';
+import { recommandationsParent, texteRecommandationsFaites } from '/recommandations-parent-texte.js';
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond, profondeurDeLAjout } from '/carte-ligne-texte.js';
 import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
 import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
@@ -253,6 +254,8 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
+  // Recommandations du prof (#342) : celles du jour avec toutes leurs raisons, l'historique, les cibles écartées.
+  { titre: '🎯 Recommandations', bloc: 'aide', rendu: ({ recommandations }, contexte) => recommandationsParent(recommandations, contexte, { h, api, styleLigne }) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences, diagnostics }) => [tendanceParent(tendance ?? []), diagnosticsParent(diagnostics ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
@@ -324,7 +327,7 @@ const SECTIONS_PARENT = [
     h('p', {}, `Total (indicatif) : ${equivalentUsd(cout.total.coutUsd)} pour ${foisProf(cout.total.tours)} où le prof a répondu, Propositions comprises. L'abonnement se mesure en quota partagé, pas en argent dépensé.`),
     listeOuVide(cout.lecons.map((l) => h('li', {}, `${l.titre} : ${equivalentUsd(l.coutUsd)} (${foisProf(l.tours)})`)), 'Aucune Leçon.')] },
 // Indicateurs (#78) : sur les 4 dernières semaines, pour juger si l'appli aide à retenir et donne envie de revenir.
-  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier } }) => [
+  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier, recommandationsFaites } }) => [
     h('p', { className: 'doux' }, `Du ${new Date(`${periode.du}T12:00`).toLocaleDateString('fr-BE')} au ${new Date(`${periode.au}T12:00`).toLocaleDateString('fr-BE')}.`),
     h('p', {}, conclusionDesIndicateurs({ souvenir, retour, calibration })),
     h('details', { className: 'pour-les-curieux' }, h('summary', {}, 'Pour les curieux'),
@@ -349,6 +352,7 @@ const SECTIONS_PARENT = [
         ? `${revisionsDesJoursDus.pourcentage} % des jours (${revisionsDesJoursDus.faites} sur ${pluriel(revisionsDesJoursDus.jours, 'jour')})` : 'aucun jour de Questions dues.'),
       h('li', {}, 'Prédictions avant une partie de la page : ', predictions.faites
         ? `${pluriel(predictions.faites, 'faite')}, ${predictions.justes} juste${predictions.justes > 1 ? 's' : ''} (${predictions.pourcentage} %).` : 'aucune pour l’instant.'),
+      h('li', {}, 'Recommandations faites : ', texteRecommandationsFaites(recommandationsFaites)),
       h('li', {}, 'Cartes de ligne : ', texteDesCartes(cartes)),
       h('li', {}, 'Questions : ', `${pluriel(qs.signalees, 'signalée')}, ${pluriel(qs.retablies, 'rétablie')} sur la période ; ${pluriel(qs.suspectes, 'suspecte')} en ce moment.`),
       // #261 : vient-il sans réviser ? Révise-t-il avant ses contrôles ? Le prof écrit-il la bonne réponse en premier ?

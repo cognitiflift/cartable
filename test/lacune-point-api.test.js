@@ -114,6 +114,27 @@ test('Recommandations du prof : la Lacune est recommandée sans sa raison ; une 
   assert.deepEqual(evenements.map((e) => [e.type, e.cible]), [['recommandation-affichee', `lecon:${ids['Français']}`], ['recommandation-faite', `lecon:${ids['Français']}`]], 'une fois par jour et par cible');
 });
 
+test('Vue parent (#342) : recommandations du jour avec toutes leurs raisons, « Ne plus recommander » et « Rétablir »', async () => {
+  const { slug, ids } = await pointAvecLacune('Lac-Parent', [['Français', 'Le COD']], [1]);
+  const cible = `lecon:${ids['Français']}`;
+  const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations;
+  const ecarter = (ecartee) => appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible, libelle: 'Le COD', ecartee }, J2);
+  assert.equal((await lire()).length, 1);
+  const vue = (await parent(slug, J2)).recommandations;
+  assert.deepEqual(vue.aujourdhui.map((r) => [r.cible, r.raisons]), [[cible, ['Lacune : Le COD']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
+  assert.deepEqual(vue.historique.map((h) => [h.cible, h.issue]), [[cible, null]]);
+  const r = await ecarter(true);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.ecartees, [{ cible, libelle: 'Le COD' }]);
+  assert.deepEqual(await lire(), [], 'écartée : partie sans bruit de l’accueil');
+  assert.deepEqual((await parent(slug, J2)).recommandations.aujourdhui, []);
+  assert.equal((await appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible: 'n’importe quoi', ecartee: true }, J2)).status, 400);
+  assert.deepEqual((await ecarter(false)).data.ecartees, []);
+  assert.equal((await lire()).length, 1, 'rétablie : elle revient');
+  const evenements = (await fs.readFile(path.join(dossier, 'eleves', slug, 'evenements.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'recommandation-affichee');
+  assert.equal(evenements[0].source, 'lacune', 'l’événement porte la source, pour l’indicateur');
+});
+
 test('Lacune : 3 notions en lacune, 2 encarts au plus, le plus récent d’abord ; Vue parent : issue « expirée » après 2 semaines', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Max', [['Français', 'Le COD'], ['Sciences', 'Les mélanges'], ['Mathématiques', 'Les fractions']], [0, 0, 0]);
   const sug = await accueil(slug, J2);

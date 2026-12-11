@@ -438,7 +438,7 @@ button.supprimer-lecon:hover { background:none; color:var(--rouge); }
 .bloc-parent h4 { margin:0 0 .5rem; font:700 17px/1.3 var(--police-titre); }
 /* Sous-titres d'une section (Bilans, Bulletins enregistrés, alertes, tendance) : h5 au niveau du corps, voix Overpass. */
 .bloc-parent h5 { margin:.8rem 0 .4rem; font:700 17px/1.3 var(--police-titre); }
-.bloc-parent :is(.alerte-veille, .tendance-matiere) h5 { margin-top:0; }
+.bloc-parent :is(.alerte-veille, .reco-parent, .tendance-matiere) h5 { margin-top:0; }
 .bloc-parent .erreur:empty { display:none; }
 .bloc-parent ul { margin:.3rem 0; padding-left:1.2rem; }
 .bloc-parent ul ul { margin:.1rem 0 .3rem; }
@@ -981,8 +981,8 @@ button.cg-fermer, button.cg-gyro, button.cg-fermer:hover, button.cg-gyro:hover {
 .absences-point p { margin:0 0 .35rem; }
 /* Alertes de veille (#250) : une carte par alerte, au liseré de la Catégorie, comme la tendance. */
 .alertes-parent { display:grid; gap:.75rem; }
-.alerte-veille { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
-.alerte-veille p { margin:0 0 .6rem; }
+.alerte-veille, .reco-parent { background:var(--carte); border:1px solid var(--bord); border-top:4px solid var(--ligne); border-radius:12px; padding:.75rem 1rem; }
+.alerte-veille p, .reco-parent ul { margin:0 0 .6rem; }
 .alerte-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
 /* Programme (#280) : bouton en retrait sous les Leçons (comme « Apprendre quelque chose de nouveau ») ; une rangée par
    matière puis par attendu, en carte au filet `bord` et au rayon 14px comme les Leçons archivées (liseré haut de la ligne

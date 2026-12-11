@@ -88,7 +88,8 @@ async function pointAvecLacune(pseudo, notions, bonnes) {
   }
   return { slug, ids };
 }
-const accueil = async (slug, maintenant) => (await appel(`/api/eleves/${slug}/point`, 'GET', undefined, maintenant)).data.suggestions;
+// Les suggestions actives (sans issue) : la Lacune se lit dans le diagnostic de la Vue parent (plus d'encart sur l'accueil, ADR 0008).
+const accueil = async (slug, maintenant) => (await parent(slug, maintenant)).diagnostics.filter((d) => d.suggestion && !d.suggestion.issue);
 
 test('Lacune : 2 erreurs sur 4 (50 %) suggèrent la Leçon ; 1 erreur sur 4, ou 60 % pile, non', async () => {
   const a = await pointAvecLacune('Lac-Un', [['Français', 'Les structures de textes']], [2]);
@@ -103,11 +104,47 @@ test('Lacune : 2 erreurs sur 4 (50 %) suggèrent la Leçon ; 1 erreur sur 4, ou 
   assert.deepEqual(await accueil(c.slug, J2), [], '60 % pile : pas une lacune');
 });
 
-test('Lacune : 3 notions en lacune, 2 encarts au plus, le plus récent d’abord ; Vue parent : issue « expirée » après 2 semaines', async () => {
+test('Recommandations du prof : la Lacune est recommandée sans sa raison ; une page terminée la fait disparaître', async () => {
+  const { slug, ids } = await pointAvecLacune('Lac-Reco', [['Français', 'Le COD']], [1]);
+  // Le Point de la semaine a aussi vu la notion en classe (raison dite) ; la Lacune, elle, n'est jamais dite. Les Bilans des Matières à soutenir (#340) sont à part.
+  const lire = async () => ({ recommandations: (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.filter((r) => r.cible.startsWith('lecon:')) });
+  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: 'Vu en classe lundi', nouveau: false, faite: false }]);
+  const bilan = (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.find((r) => r.cible === 'bilan:Mathématiques');
+  assert.deepEqual([bilan.action, bilan.creation, bilan.raison, bilan.libelle], ['bilan', { bilan: 'Mathématiques' }, null, 'Ton point de départ en Mathématiques'], 'Matière à soutenir sans Bilan : jamais dit « soutien »');
+  await appel(`/api/eleves/${slug}/lecons/${ids['Français']}/scores`, 'POST', { score: 80, page: '0001-page.html' }, J2);
+  assert.deepEqual((await lire()).recommandations.map((r) => [r.cible, r.faite]), [[`lecon:${ids['Français']}`, true]], 'cochée ✓ jusqu’au lendemain');
+  await lire();
+  const evenements = (await fs.readFile(path.join(dossier, 'eleves', slug, 'evenements.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type.startsWith('recommandation') && e.cible.startsWith('lecon:'));
+  assert.deepEqual(evenements.map((e) => [e.type, e.cible]), [['recommandation-affichee', `lecon:${ids['Français']}`], ['recommandation-faite', `lecon:${ids['Français']}`]], 'une fois par jour et par cible');
+});
+
+test('Vue parent (#342) : recommandations du jour avec toutes leurs raisons, « Ne plus recommander » et « Rétablir »', async () => {
+  const { slug, ids } = await pointAvecLacune('Lac-Parent', [['Français', 'Le COD']], [1]);
+  const cible = `lecon:${ids['Français']}`;
+  // La notion vue au Point et le Bilan de la Matière à soutenir (#340) sont d'autres recommandations : seule celle de la Lacune compte ici.
+  const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.filter((r) => r.cible === cible);
+  const ecarter = (ecartee) => appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible, libelle: 'Le COD', ecartee }, J2);
+  assert.equal((await lire()).length, 1);
+  const vue = (await parent(slug, J2)).recommandations;
+  assert.deepEqual(vue.aujourdhui.filter((r) => r.cible === cible).map((r) => [r.cible, r.raisons.toSorted()]), [[cible, ['Lacune : Le COD, relevée le 23/11 (1 sur 3)', 'Vu en classe lundi']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
+  assert.deepEqual(vue.historique.filter((h) => h.cible === cible).map((h) => [h.cible, h.issue]), [[cible, null]]);
+  const r = await ecarter(true);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.ecartees, [{ cible, libelle: 'Le COD' }]);
+  assert.deepEqual(await lire(), [], 'écartée : partie sans bruit de l’accueil');
+  assert.deepEqual((await parent(slug, J2)).recommandations.aujourdhui.filter((r) => r.cible === cible), []);
+  assert.equal((await appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible: 'n’importe quoi', ecartee: true }, J2)).status, 400);
+  assert.deepEqual((await ecarter(false)).data.ecartees, []);
+  assert.equal((await lire()).length, 1, 'rétablie : elle revient');
+  const evenements = (await fs.readFile(path.join(dossier, 'eleves', slug, 'evenements.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'recommandation-affichee');
+  assert.equal(evenements[0].source, 'lacune', 'l’événement porte la source, pour l’indicateur');
+});
+
+test('Lacune : 3 notions en lacune, 3 suggestions ; Vue parent : issue « expirée » après 2 semaines', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Max', [['Français', 'Le COD'], ['Sciences', 'Les mélanges'], ['Mathématiques', 'Les fractions']], [0, 0, 0]);
   const sug = await accueil(slug, J2);
-  assert.deepEqual(sug.map((s) => s.categorie), ['Mathématiques', 'Sciences'], 'les plus récents d’abord, 2 au plus');
-  assert.equal(sug[0].lecon, ids['Mathématiques']);
+  assert.deepEqual(sug.map((s) => s.categorie).sort(), ['Français', 'Mathématiques', 'Sciences']);
+  assert.equal(sug.find((s) => s.categorie === 'Mathématiques').lecon, ids['Mathématiques']);
   assert.deepEqual(await accueil(slug, PLUS_15_JOURS), [], 'plus rien 2 semaines après');
   const vue = await parent(slug, PLUS_15_JOURS);
   assert.deepEqual(vue.diagnostics.map((d) => d.suggestion?.issue), ['expiree', 'expiree', 'expiree']);

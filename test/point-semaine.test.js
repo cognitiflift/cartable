@@ -592,3 +592,11 @@ test('Questions du Point : le contexte de l\'Élève et le Kit sont dans la cons
   assert.equal(lireQuiz(quiz).questions.length, 4);
   assert.deepEqual(quizDuPoint(quiz)?.questions.map((q) => q.id), ['q1', 'q2', 'q3']);
 });
+
+test('Questions du Point : les Objectifs sont numérotés par `numero` (un Objectif retiré laisse un trou)', async () => {
+  const { consigneQuestionsPoint } = await import('../lib/point-semaine.js');
+  const consigne = consigneQuestionsPoint({ categorie: 'FHGES', notion: 'Les calendriers', role: 'veille', objectifs: [{ texte: 'Lire un calendrier', numero: 1 }, { texte: 'Comparer deux ères', numero: 3 }] });
+  assert.match(consigne, /Objectif 1 : Lire un calendrier ; Objectif 3 : Comparer deux ères/);
+  // Des titres seuls (sans numero) restent numérotés par rang.
+  assert.match(consigneQuestionsPoint({ categorie: 'FHGES', notion: 'Les calendriers', role: 'veille', objectifs: ['Les calendriers'] }), /Objectif 1 : Les calendriers/);
+});

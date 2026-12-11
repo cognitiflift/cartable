@@ -55,3 +55,11 @@ test('Indicateurs : Questions signalées, rétablies (événements de la périod
   });
   assert.deepEqual(questionsSignalees, { signalees: 2, retablies: 1, suspectes: 1 });
 });
+
+test('Suspecte : après un retrait d\'Objectif, la Question désigne l\'Objectif par son numero, pas sa position', () => {
+  // L'Objectif 1 est retiré : le seul exposé est le 3 (Retenu) ; la Question couvre le 3.
+  const l = { ...lecon([question([fausse(2), fausse(3)], { contenu: { ...contenu, objectifs: [3] } })]), objectifs: [{ texte: 'Capitales', numero: 3, retenu: true }] };
+  assert.equal(questionsSuspectes([l]).length, 1);
+  const surRetire = { ...l, questions: [question([fausse(2), fausse(3)], { contenu: { ...contenu, objectifs: [1] } })] };
+  assert.deepEqual(questionsSuspectes([surRetire]), []);
+});

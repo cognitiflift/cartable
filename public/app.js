@@ -13,24 +13,26 @@ import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
 import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee, notesSaisons } from '/carte-parent-texte.js';
+import { recommandationsParent, texteRecommandationsFaites } from '/recommandations-parent-texte.js';
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond, profondeurDeLAjout } from '/carte-ligne-texte.js';
 import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
 import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
-  confirmationFichiers, messageSujet, FICHIERS_MANQUANTS, TITRE_RELECTURE, titreAttente,
+  confirmationFichiers, PHOTO_LECON, messageSujet, TITRE_RELECTURE, titreAttente,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
 import { svgProf } from '/prof-pixel.js';
-import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
+import { JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
+import { encadreRecommandations } from '/recommandations-texte.js';
 import { J_AI_FINI } from '/libelle-continuer.js';
-import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
+import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint, encartsLacune, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
@@ -39,6 +41,7 @@ import { TEXTES_REGLAGES } from '/reglages-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
 import { nomDuJour } from '/jours.js';
+import { joursProposes, SANS_DATE, TEXTES_INTERRO, PHRASE_INTERRO_DECRITE } from '/interro-texte.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -251,6 +254,8 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
+  // Recommandations du prof (#342) : celles du jour avec toutes leurs raisons, l'historique, les cibles écartées.
+  { titre: '🎯 Recommandations', bloc: 'aide', rendu: ({ recommandations }, contexte) => recommandationsParent(recommandations, contexte, { h, api, styleLigne }) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences, diagnostics }) => [tendanceParent(tendance ?? []), diagnosticsParent(diagnostics ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
@@ -322,7 +327,7 @@ const SECTIONS_PARENT = [
     h('p', {}, `Total (indicatif) : ${equivalentUsd(cout.total.coutUsd)} pour ${foisProf(cout.total.tours)} où le prof a répondu, Propositions comprises. L'abonnement se mesure en quota partagé, pas en argent dépensé.`),
     listeOuVide(cout.lecons.map((l) => h('li', {}, `${l.titre} : ${equivalentUsd(l.coutUsd)} (${foisProf(l.tours)})`)), 'Aucune Leçon.')] },
 // Indicateurs (#78) : sur les 4 dernières semaines, pour juger si l'appli aide à retenir et donne envie de revenir.
-  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier } }) => [
+  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier, recommandationsFaites } }) => [
     h('p', { className: 'doux' }, `Du ${new Date(`${periode.du}T12:00`).toLocaleDateString('fr-BE')} au ${new Date(`${periode.au}T12:00`).toLocaleDateString('fr-BE')}.`),
     h('p', {}, conclusionDesIndicateurs({ souvenir, retour, calibration })),
     h('details', { className: 'pour-les-curieux' }, h('summary', {}, 'Pour les curieux'),
@@ -347,6 +352,7 @@ const SECTIONS_PARENT = [
         ? `${revisionsDesJoursDus.pourcentage} % des jours (${revisionsDesJoursDus.faites} sur ${pluriel(revisionsDesJoursDus.jours, 'jour')})` : 'aucun jour de Questions dues.'),
       h('li', {}, 'Prédictions avant une partie de la page : ', predictions.faites
         ? `${pluriel(predictions.faites, 'faite')}, ${predictions.justes} juste${predictions.justes > 1 ? 's' : ''} (${predictions.pourcentage} %).` : 'aucune pour l’instant.'),
+      h('li', {}, 'Recommandations faites : ', texteRecommandationsFaites(recommandationsFaites)),
       h('li', {}, 'Cartes de ligne : ', texteDesCartes(cartes)),
       h('li', {}, 'Questions : ', `${pluriel(qs.signalees, 'signalée')}, ${pluriel(qs.retablies, 'rétablie')} sur la période ; ${pluriel(qs.suspectes, 'suspecte')} en ce moment.`),
       // #261 : vient-il sans réviser ? Révise-t-il avant ses contrôles ? Le prof écrit-il la bonne réponse en premier ?
@@ -756,7 +762,7 @@ function bulletinParent(contexte) {
         if (!fichiers.files.length) { erreur.textContent = 'Choisis d’abord la photo ou le PDF du bulletin.'; return; }
         e.target.disabled = true;
         try {
-          const envoi = await Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+          const envoi = await encoderFichiers(fichiers.files);
           await api(url, { method: 'POST', body: { fichiers: envoi } });
           brouillon = null;
           await charger();
@@ -1041,8 +1047,11 @@ function menuLecon(l, archiver) {
   const rejouer = l.versAcquis && h('button', { type: 'button', role: 'menuitem', className: 'secondaire', ariaDisabled: pretes ? undefined : 'true',
     onclick: () => { if (!pretes) return; fermer(); location.hash = `#/revisions/${encodeURIComponent(l.id)}`; } },
   REJOUER.menu, !pretes && h('small', {}, REJOUER.attente[l.versAcquis.etape] ?? REJOUER.attente.bientot));
-  const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, rejouer, archive);
-  const boite = h('div', { className: 'menu-lecon' }, bouton, liste);
+  // Ajouter la photo de sa leçon (#343) : le sélecteur de fichiers s'ouvre, puis le prof lit le document.
+  const photos = champPhotos((fichiers) => ajouterPhotoALecon(l, fichiers), { className: 'photo-lecon-champ' });
+  const photo = h('button', { type: 'button', role: 'menuitem', className: 'secondaire ajouter-photo', onclick: () => { fermer(); photos.click(); } }, PHOTO_LECON.menu);
+  const liste = h('div', { className: 'menu-lecon-liste', role: 'menu', ariaLabel: plusDActions(l.titre), hidden: true }, rejouer, photo, archive);
+  const boite = h('div', { className: 'menu-lecon' }, bouton, photos, liste);
   const dehors = (e) => { if (!boite.isConnected) return retirer(); if (!boite.contains(e.target)) fermer(); };
   const touche = (e) => { if (e.key === 'Escape') { fermer(); bouton.focus(); } };
   const sorti = (e) => { if (e.relatedTarget && !boite.contains(e.relatedTarget)) fermer(); };
@@ -1061,6 +1070,27 @@ function menuLecon(l, archiver) {
     retirer();
   }
   return boite;
+}
+
+// Document source ajouté à une Leçon existante (#343) : le voile d'attente pendant le tour du prof, puis la Leçon.
+// Un échec (format refusé, prof déjà au travail) se dit dans la carte, avec de quoi revenir.
+async function ajouterPhotoALecon(l, fichiers) {
+  const slug = pseudoCourant();
+  const ecran = voileDeLEcran();
+  const { voile } = ecran;
+  voile.attendre({ sujet: l.titre, categorie: l.categorie, mode: l.mode, slug });
+  try {
+    await api(`eleves/${slug}/lecons/${l.id}/sources`, { method: 'POST', body: { fichiers: await encoderFichiers(fichiers) } });
+    if (ecran.actif) location.hash = `#/lecon/${l.id}`;
+  } catch (e) {
+    if (!ecran.actif) return;
+    voile.echouer({
+      message: messageDEchec(e),
+      reessayer: () => ajouterPhotoALecon(l, fichiers),
+      revenir: () => voile.element.remove(),
+      libelleRetour: 'Retour aux leçons',
+    });
+  }
 }
 
 // Confirmation en boîte de dialogue modale (#203), sur le modèle du Cadrage. Résout `true` (confirmer) ou `false`
@@ -1169,41 +1199,9 @@ const blocErreur = (texte) => h('div', { className: 'bloc-erreur', role: 'alert'
 // L'accueil lit cinq choses, chacune pour son compte. Les Leçons et les Révisions sont l'essentiel : en échec, une erreur
 // avec « Réessayer » prend la place du bloc. Rythme, badges et moment sont accessoires : le bloc est omis ou dit en une phrase
 // qu'il n'a pas pu s'afficher, sans bloquer l'Élève.
-// Encart de l'accueil pour les Bilans à faire (#245) et l'Épreuve externe à venir (#248) : une carte simple en retrait,
-// comme celle du Point, qui mène à Nouvelle leçon où les Bilans attendent. Omis sans rien à dire ou en échec de lecture.
-function encartBilans(bilans, epreuves) {
-  const aFaire = (bilans ?? []).filter((b) => b.proposer).map((b) => b.categorie);
-  const e = (epreuves ?? []).find((x) => !x.retiree);
-  if (!aFaire.length && !e) return null;
-  const aFaireEpreuve = e ? e.disciplines.filter((d) => d.proposer).length : 0;
-  const t = e ? encartEpreuve(e, aFaireEpreuve > 0) : null;
-  return h('a', { className: 'carte encart-point encart-bilans', href: '#/nouvelle-lecon' },
-    h('span', { className: 'cartouche-type' }, e ? e.nom : 'Bilan'),
-    h('strong', {}, t ? t.titre : '🧭 Ton point de départ'),
-    t && h('span', { className: 'doux' }, t.detail),
-    aFaire.length > 0 && h('span', { className: 'doux' }, `${aFaire.length > 1 ? 'Des Bilans t’attendent' : 'Un Bilan t’attend'} en ${aFaire.join(', ')}.`),
-    h('span', { className: 'encart-action' }, 'Commencer →'));
-}
-
-// Contrôle proche (#261) : de J-3 au jour du contrôle, une carte simple en tête de l'accueil, le plus proche d'abord
-// (ordre du serveur). Avec des Questions dues, elle ouvre les Révisions du jour, qui servent déjà ces contrôles en
-// premier (ADR 0006) ; sans, elle félicite et ne mène nulle part. Omise en échec de lecture des Révisions.
-function encartsControles(controles) {
-  if (!controles?.length) return null;
-  // Une seule carte, pour ne pas repousser le bandeau du jour : le plus proche en titre, les suivants en lignes `doux`.
-  const [premier, ...suivants] = controles.map(texteControleProche);
-  const aReviser = !premier.pret || suivants.some((t) => !t.pret);
-  const contenu = [h('strong', {}, `📅 ${premier.titre}`), premier.detail && h('span', { className: 'doux' }, premier.detail),
-    ...suivants.map((t) => h('span', { className: 'doux encart-suivant' }, `Ensuite : ${t.titre}${t.pret ? ', tout est revu ✓' : ''}`)),
-    aReviser && h('span', { className: 'encart-action' }, [premier, ...suivants].find((t) => t.action).action)];
-  return h('div', { className: 'encarts-controles' }, aReviser
-    ? h('a', { className: 'carte encart-point encart-controle', href: '#/revisions' }, ...contenu)
-    : h('div', { className: 'carte encart-point encart-controle pret' }, ...contenu));
-}
-
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves'), programme: lire('programme') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), programme: lire('programme'), recommandations: lire('recommandations') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -1220,12 +1218,23 @@ async function ecranAccueil(profil) {
   const enTete = lecons.reduce((recente, l) => (l.derniereActivite > recente.derniereActivite ? l : recente), lecons[0]);
   const parCategorie = Object.groupBy(lecons.filter((l) => l !== enTete), (l) => l.categorie);
   montrer(
-    encartsControles(revisions?.controles), // en tête : un contrôle approche (#261)
+    encadreRecommandations(lectures.recommandations.valeur?.recommandations, {
+      h,
+      ouvrir: (r) => ouvrirRecommandation(profil, r),
+      jours: joursProposes(enJour(new Date())),
+      // « Tu connais la date ? » (#345) : la date posée, sans tour du prof, et l'accueil se recalcule.
+      poserDate: async (id, jour) => { await api(`eleves/${profil.slug}/lecons/${id}/controle`, { method: 'POST', body: { dateControle: jour } }); ecranAccueil(profil); }, // un échec remonte à l'encadré, qui le dit
+      // « 📷 Ajoute la photo de ta leçon » : le sélecteur de fichiers, puis le même envoi que le menu de la Leçon (#343).
+      ajouterPhoto: (id) => {
+        const l = lecons.find((x) => x.id === id);
+        if (!l) return;
+        champPhotos((fichiers) => ajouterPhotoALecon(l, fichiers)).click();
+      },
+    }), // en tête : ton prof te recommande (#339), accessoire, omis en échec
+    h('a', { className: 'bouton-interro', href: '#/interro' }, TEXTES_INTERRO.bouton), // toujours là, même encadré caché (#344)
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
-    encartsLacune(lectures.point.valeur, { h }), // Leçons suggérées après une lacune au Point (#297)
-    encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),
       // Une action en retrait, sauf quand le réseau est vide : c'est alors la seule chose à faire, et le seul bouton plein.
@@ -2130,6 +2139,24 @@ const enBase64 = (fichier) => new Promise((resolve, reject) => {
   lecteur.onerror = () => reject(new Error(`Lecture impossible : ${fichier.name}`));
   lecteur.readAsDataURL(fichier);
 });
+// Des fichiers prêts pour l'envoi : [{ nom, data }].
+const encoderFichiers = (fichiers) => Promise.all([...fichiers].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+// Une coupure du réseau ou une réponse illisible n'a pas de message en français : le module des textes en donne un.
+const messageDEchec = (e) => (e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message);
+// Le sélecteur de photos ou de PDF (caché ; on l'ouvre par `.click()`) ; `surChoix` reçoit les fichiers choisis.
+const champPhotos = (surChoix, attrs = {}) => {
+  const champ = h('input', { type: 'file', accept: '.pdf,image/*', multiple: true, hidden: true, ...attrs, onchange: () => { if (champ.files.length) surChoix([...champ.files]); } });
+  return champ;
+};
+// Le voile d'attente d'un écran, posé sur lui ; il se lève quand l'Élève quitte l'écran, et `actif` dit s'il y est encore.
+function voileDeLEcran() {
+  const voile = voileAttente();
+  app.append(voile.element);
+  const etat = { voile, actif: true };
+  const precedent = quitterEcran;
+  quitterEcran = () => { etat.actif = false; voile.lever(); precedent(); };
+  return etat;
+}
 
 // Cadrage posé par l'appli (ADR 0002), avant tout tour du prof : questions fixes, une à la fois, dans une carte en
 // boîte de dialogue modale (le reste de l'écran est inerte sous le voile). L'Élève touche une réponse (« Je ne sais
@@ -2228,25 +2255,38 @@ function voileAttente() {
 async function ouvrirAttendu(profil, a) {
   const cadrage = await cadrer('attendu', a.texte);
   if (!cadrage) return; // annulé : rien n'est envoyé
-  const voile = voileAttente();
-  app.append(voile.element);
-  let actif = true;
-  const precedent = quitterEcran;
-  quitterEcran = () => { actif = false; voile.lever(); precedent(); };
+  await ouvrirCreation(profil, { corps: { attendu: a.id, cadrage }, sujet: a.texte, categorie: a.categorie, libelleRetour: 'Retour au programme' });
+}
+
+// Une recommandation de l'accueil qui ouvre une Leçon (#340) : le Bilan d'une matière ou d'une Épreuve externe (sans Cadrage),
+// une Leçon d'attendu ou une Nouvelle leçon sur une notion (avec « Tu en sais déjà… »).
+async function ouvrirRecommandation(profil, { action, creation }) {
+  if (action === 'attendu') return ouvrirAttendu(profil, { id: creation.attendu, texte: creation.texte, categorie: creation.categorie });
+  const cadrage = action === 'notion' ? await cadrer('libre', creation.sujet) : null;
+  if (action === 'notion' && !cadrage) return;
+  const corps = action === 'notion' ? { sujet: creation.sujet, cadrage } : creation.epreuve ? { bilan: creation.bilan, epreuve: creation.epreuve } : { bilan: creation.bilan };
+  const sujet = action === 'notion' ? creation.sujet : texteBilan(creation.bilan).titre;
+  return ouvrirCreation(profil, { corps, sujet, categorie: creation.categorie ?? creation.bilan, libelleRetour: 'Retour à l’accueil' });
+}
+
+// Le voile d'attente pendant que le serveur crée une Leçon (POST lecons) puis l'ouverture de la Leçon.
+async function ouvrirCreation(profil, { corps, sujet, categorie, libelleRetour }) {
+  const ecran = voileDeLEcran();
+  const { voile } = ecran;
   await new Promise((fini) => {
     const envoyer = async () => {
-      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre', slug: profil.slug });
+      voile.attendre({ sujet, categorie, mode: 'libre', slug: profil.slug });
       try {
-        const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { attendu: a.id, cadrage } });
-        if (actif) location.hash = `#/lecon/${lecon.id}`;
+        const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: corps });
+        if (ecran.actif) location.hash = `#/lecon/${lecon.id}`;
         fini();
       } catch (e) {
-        if (!actif) return fini();
+        if (!ecran.actif) return fini();
         voile.echouer({
-          message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+          message: messageDEchec(e),
           reessayer: envoyer,
           revenir: () => { voile.element.remove(); fini(); },
-          libelleRetour: 'Retour au programme',
+          libelleRetour,
         });
       }
     };
@@ -2300,9 +2340,8 @@ function ecranNouvelleLecon(profil) {
       if (actif) location.hash = `#/lecon/${lecon.id}`;
     } catch (e) {
       if (!actif) return;
-      // Une coupure du réseau ou une réponse illisible n'a pas de message en français : le module des textes en donne un.
       voile.echouer({
-        message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
+        message: messageDEchec(e),
         reessayer: () => preparer(demarrage, revenir),
         revenir,
       });
@@ -2311,17 +2350,8 @@ function ecranNouvelleLecon(profil) {
 
   // Pas de validation native (bulle du navigateur, pas forcément en français) : l'appli dit ses messages, à côté du formulaire.
   const sujet = h('input', { id: 'sujet', placeholder: 'Ex. : les volcans, la conjugaison du futur…' });
-  const fichiers = h('input', { id: 'fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
-  const dateControle = h('input', { type: 'date' });
-  const erreurRevision = h('p', { className: 'erreur', role: 'alert' });
   const erreurSujet = h('p', { className: 'erreur', role: 'alert' });
-  // Après le choix des photos, l'écran confirme les pages prises.
-  const pagesChoisies = h('p', { className: 'doux', role: 'status' });
-  fichiers.onchange = () => {
-    pagesChoisies.textContent = fichiers.files.length ? confirmationFichiers([...fichiers.files].map((f) => f.name)) : '';
-    erreurRevision.textContent = '';
-  };
-  boutons.push(h('button', {}, "C'est parti"), h('button', {}, 'Réviser'));
+  boutons.push(h('button', {}, "C'est parti"));
 
   // Propositions préparées en arrière-plan : on les lit sans attendre l'agent, et on revient voir tant qu'elles se préparent.
   const idees = h('div', {});
@@ -2422,19 +2452,6 @@ function ecranNouvelleLecon(profil) {
   // Les deux autres voies sont repliées sous les Propositions : un bouton secondaire déplie son formulaire,
   // un seul à la fois, et le même bouton le replie.
   const voies = [
-    { id: 'voie-revision', libelle: '📄 Réviser une leçon de classe', champ: fichiers,
-      formulaire: h('form', { className: 'colonne', noValidate: true, onsubmit: (ev) => {
-        ev.preventDefault();
-        if (!fichiers.files.length) return (erreurRevision.textContent = FICHIERS_MANQUANTS);
-        erreurRevision.textContent = '';
-        demarrer({ cle: 'revision', mode: 'revision', envoi: async () => ({
-          dateControle: dateControle.value || undefined,
-          fichiers: await Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) }))),
-        }) });
-      } },
-      h('label', { htmlFor: 'fichiers' }, 'Photos ou PDF de ta leçon (plusieurs pages possibles)'), fichiers, pagesChoisies,
-      h('label', {}, 'Date du contrôle (facultatif)', h('br'), dateControle),
-      boutons[1], erreurRevision) },
     { id: 'voie-sujet', libelle: '💡 Un sujet à moi', champ: sujet,
       formulaire: h('form', { className: 'colonne', noValidate: true, onsubmit: (ev) => {
         ev.preventDefault();
@@ -2467,9 +2484,108 @@ function ecranNouvelleLecon(profil) {
       h('h2', {}, 'Une nouvelle ligne')),
     idees,
     h('div', { className: 'nouvelle-voies' },
-      h('div', { className: 'voies-boutons' }, voies.map((v) => v.bouton)),
+      h('div', { className: 'voies-boutons' }, voies.map((v) => v.bouton), h('a', { className: 'bouton-lien secondaire', href: '#/interro' }, TEXTES_INTERRO.bouton)),
       voies.map((v) => v.panneau)),
     voile.element);
+}
+
+// Préparer une interro (#344) : la matière, le jour et la photo de la leçon, puis où la ranger. Une Leçon existante
+// reçoit la date de contrôle et la photo ; une notion du Point ou « C'est autre chose » ouvre une Leçon de révision.
+function ecranPreparerInterro(profil) {
+  const T = TEXTES_INTERRO;
+  const choix = { categorie: null, jour: undefined }; // jour : undefined (pas choisi), null (« Je ne sais pas encore »), AAAA-MM-JJ
+  const fichiers = h('input', { id: 'interro-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
+  const pagesChoisies = h('p', { className: 'doux', role: 'status' });
+  // Quelques mots à la place de la photo (#345) : une Interro décrite. S'il y a une photo, elle seule compte.
+  const mots = h('input', { id: 'interro-mots', type: 'text', maxLength: config.sujetMax, autocomplete: 'off', placeholder: T.motsExemple });
+  const motsDites = () => (fichiers.files.length ? '' : mots.value.trim());
+  const erreur = h('p', { className: 'erreur', role: 'alert' });
+  const voile = voileAttente();
+  let actif = true;
+  quitterEcran = () => { actif = false; voile.lever(); };
+
+  // Une rangée de choix à un toucher : un seul est pressé.
+  const rangee = (options, pressee, choisir) => {
+    const boutons = options.map(({ libelle, valeur, style }) => h('button', { type: 'button', className: 'secondaire', ariaPressed: String(pressee(valeur)), style,
+      onclick: () => { choisir(valeur); erreur.textContent = ''; boutons.forEach((b, i) => b.setAttribute('aria-pressed', String(pressee(options[i].valeur)))); } }, libelle));
+    return h('div', { className: 'interro-choix' }, boutons);
+  };
+  const matieres = rangee((config.categoriesParNiveau[profil.niveau] ?? config.categories).map((c) => ({ libelle: c, valeur: c, style: styleLigne(c) })), (v) => choix.categorie === v, (v) => { choix.categorie = v; });
+  const jours = rangee([...joursProposes(enJour(new Date())).map((j) => ({ libelle: j.libelle, valeur: j.jour })), { libelle: SANS_DATE, valeur: null }],
+    (v) => choix.jour === v, (v) => { choix.jour = v; });
+  fichiers.onchange = () => {
+    pagesChoisies.textContent = fichiers.files.length ? confirmationFichiers([...fichiers.files].map((f) => f.name)) : '';
+    erreur.textContent = '';
+  };
+
+  const lire = () => encoderFichiers(fichiers.files);
+  // Un envoi sous le voile d'attente : la carte d'attente, puis la Leçon ; en cas d'erreur, réessayer ou revenir à l'écran.
+  const lancer = (envoyer, retour) => {
+    const essayer = async () => {
+      voile.attendre({ mode: 'revision', categorie: choix.categorie, slug: profil.slug });
+      try {
+        const lecon = await envoyer();
+        if (actif) location.hash = `#/lecon/${lecon.id}`;
+      } catch (e) {
+        if (!actif) return;
+        voile.echouer({ message: messageDEchec(e), reessayer: essayer, revenir: retour });
+      }
+    };
+    return essayer();
+  };
+  const dansUneLecon = (id) => lancer(async () => {
+    const base = `eleves/${profil.slug}/lecons/${id}`;
+    if (choix.jour) await api(`${base}/controle`, { method: 'POST', body: { dateControle: choix.jour } });
+    return motsDites() ? api(base) : api(`${base}/sources`, { method: 'POST', body: { fichiers: await lire() } }); // des mots : la date seule, sans tour du prof
+  }, () => {});
+  // `notion` : la notion du Point choisie au rattachement ; la Leçon la porte dans ses mots (avec ceux de l'Élève, s'il y en a).
+  const nouvelleLecon = async (notion) => {
+    const cadrage = await cadrer('revision');
+    if (!cadrage) return; // annulé : rien n'est envoyé
+    lancer(async () => {
+      const decrite = motsDites();
+      const mots = [notion, decrite].filter(Boolean).join(' : ').slice(0, config.sujetMax);
+      // Avec une photo, la Leçon garde quand même la matière choisie (et la notion) ; sans photo, c'est une Interro décrite.
+      const corps = decrite ? { interro: { categorie: choix.categorie, mots } } : { interro: { categorie: choix.categorie, mots }, fichiers: await lire() };
+      return api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { dateControle: choix.jour ?? undefined, ...corps, cadrage } });
+    }, () => {});
+  };
+
+  const rattachement = h('section', { className: 'carte interro-rattachement', hidden: true, ariaLabel: T.rattachement });
+  const groupe = (titre, boutons) => boutons.length > 0 ? h('div', { className: 'interro-groupe' }, h('h3', {}, titre), h('div', { className: 'cadrage-choix' }, boutons)) : null;
+  const bouton = (libelle, onclick) => h('button', { type: 'button', className: 'secondaire', onclick }, libelle);
+  const proposerRattachement = async () => {
+    const q = new URLSearchParams({ categorie: choix.categorie, ...(motsDites() && { titre: motsDites() }) });
+    const r = await api(`eleves/${profil.slug}/interro/rattachement?${q}`);
+    const lecon = (l) => bouton(l.titre, () => dansUneLecon(l.id));
+    rattachement.replaceChildren(...garder([
+      h('h2', {}, T.rattachement), h('p', { className: 'doux' }, T.rattachementAide),
+      groupe(T.groupes.meilleure, r.meilleure ? [lecon(r.meilleure)] : []),
+      groupe(T.groupes.recentes, r.recentes.map(lecon)),
+      groupe(T.groupes.notions, r.notions.map((n) => bouton(n, () => nouvelleLecon(n)))),
+      h('div', { className: 'interro-groupe' }, h('div', { className: 'cadrage-choix' }, bouton(T.autreChose, () => nouvelleLecon())))]));
+    rattachement.hidden = false;
+    rattachement.querySelector('h2').tabIndex = -1;
+    rattachement.querySelector('h2').focus();
+  };
+
+  const formulaire = h('form', { className: 'carte colonne interro-formulaire', noValidate: true, onsubmit: async (ev) => {
+    ev.preventDefault();
+    const manque = !choix.categorie ? T.manqueMatiere : choix.jour === undefined ? T.manqueJour : !fichiers.files.length && !mots.value.trim() ? T.manquePhotoOuMots : null;
+    erreur.textContent = manque ?? '';
+    if (manque) return;
+    try { await proposerRattachement(); } catch { erreur.textContent = T.echec; }
+  } },
+  h('h3', {}, `1. ${T.matiere}`), matieres,
+  h('h3', {}, `2. ${T.jour}`), jours,
+  h('h3', {}, `3. ${T.photo}`), h('label', { htmlFor: 'interro-fichiers' }, T.photoAide), fichiers, pagesChoisies,
+  h('label', { htmlFor: 'interro-mots' }, T.mots), mots,
+  h('button', {}, T.continuer), erreur);
+
+  document.title = `${T.titre} · Cartable`;
+  montrer(
+    h('div', { className: 'nouvelle-tete' }, retourAccueil(), h('h2', {}, T.titre)),
+    formulaire, rattachement, voile.element);
 }
 
 // Libellé du bouton de chaque Rebond ; le serveur ne reçoit que l'action.
@@ -2703,6 +2819,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   afficher();
   montrer(
     entete,
+    // Interro décrite sans photo (#345) : phrase fixe de l'appli, pas du prof.
+    lecon.interro && lecon.sansDocument && h('p', { className: 'doux interro-sans-photo', role: 'note' }, PHRASE_INTERRO_DECRITE),
     h('div', { className: 'seance' }, panneau, calque, fiche, revisions));
 }
 
@@ -2756,6 +2874,7 @@ async function afficherEcran() {
   if (page === 'profil') return await ecranProfil(profil);
   if (page === 'parent') return await ecranParent(profil);
   if (page === 'nouvelle-lecon') return ecranNouvelleLecon(profil);
+  if (page === 'interro') return ecranPreparerInterro(profil);
   if (page === 'lecon') return await ecranSession(profil, id, sousPage && decodeURIComponent(sousPage));
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));

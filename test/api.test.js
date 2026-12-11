@@ -186,6 +186,7 @@ fi
 [ -e '${dossier}/objectifs-dix' ] && echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["O1","O2","O3","O4","O5","O6","O7","O8","O9","O10"]}' > lesson.json
 [ -e '${dossier}/categorie-histoire' ] && echo '{"titre":"Les volcans","categorie":"Histoire"}' > lesson.json
 [ -e '${dossier}/ensuite' ] && echo '{"titre":"Les volcans","categorie":"Sciences","ensuite":"Les volcans endormis"}' > lesson.json
+[ -e '${dossier}/recalage' ] && cp '${dossier}/recalage' recalage.json
 echo '<h1>Volcans</h1>' > lessons/0001-volcans.html
 [ -e '${dossier}/images-page' ] && cp '${dossier}/images-page' lessons/0002-images.html
 [ -e '${dossier}/images-manifeste' ] && cp '${dossier}/images-manifeste' images.json
@@ -662,6 +663,141 @@ test('révision :documents rangés dans sources/, formats refusés', async () =>
   assert.deepEqual(sources, ['01.pdf', '02.jpg']);
 });
 
+test('Révision avec photo depuis l\'écran interro : la Leçon garde la matière choisie et la notion', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const url = '/api/eleves/zoe-test/lecons';
+  assert.equal((await appel(url, 'POST', { fichiers: [{ nom: 'p.pdf', data: pdf }], interro: { categorie: 'Cuisine', mots: '' } })).status, 400);
+  const creee = await appel(url, 'POST', { fichiers: [{ nom: 'p.pdf', data: pdf }], interro: { categorie: 'Sciences', mots: 'Les volcans' }, dateControle: '2999-01-10' });
+  assert.equal(creee.status, 201);
+  assert.deepEqual(creee.data.interro, { categorie: 'Sciences', mots: 'Les volcans' });
+  assert.equal(creee.data.categorie, 'Sciences');
+  assert.equal(creee.data.sansDocument, false);
+});
+
+test('Interro décrite : des mots sans photo ouvrent une Leçon de révision sans Document source, calibrée par le prof', async () => {
+  const url = '/api/eleves/zoe-test/lecons';
+  const mots = 'les volcans et les séismes';
+  assert.equal((await appel(url, 'POST', { interro: { categorie: 'Sciences', mots: '   ' } })).status, 400);
+  assert.equal((await appel(url, 'POST', { interro: { categorie: 'Sciences', mots: 'x'.repeat(81) } })).status, 400);
+  assert.equal((await appel(url, 'POST', { interro: { categorie: 'Cuisine', mots } })).status, 400);
+
+  const creee = await appel(url, 'POST', { interro: { categorie: 'Sciences', mots }, dateControle: '2999-01-10' });
+  assert.equal(creee.status, 201);
+  const lecon = creee.data;
+  assert.equal(lecon.mode, 'revision');
+  assert.deepEqual(lecon.interro, { categorie: 'Sciences', mots });
+  assert.equal(lecon.categorie, 'Sciences');
+  assert.equal(lecon.dateControle, '2999-01-10');
+  assert.equal(lecon.sansDocument, true);
+  assert.equal(lecon.messages[0].texte, `📝 Mon interro : ${mots}.`);
+  await assert.rejects(fs.readdir(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'sources')), { code: 'ENOENT' });
+  const args = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(args, new RegExp(`Mission à écrire dans MISSION\\.md : « préparer ton interro sur ${mots}, comme on le voit en classe de Primaire 6, pour ton contrôle du 2999-01-10 »`));
+  assert.match(args, /3 ou 4 Objectifs au plus/);
+  assert.match(args, /Pré-test[^\n]*tiré du contexte de la mission/);
+  assert.doesNotMatch(args, /sources\//);
+  const liste = (await appel(url)).data.find((l) => l.id === lecon.id);
+  assert.equal(liste.interro.mots, mots);
+});
+
+test('photo ajoutée à une Leçon existante : rangée à la suite des sources, lue par le prof, mode inchangé, refus', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }] });
+  const avant = (await appel('/api/eleves/zoe-test/lecons')).data.length;
+  const lecture = () => fs.readdir(path.join(eleves, 'zoe-test', 'lecons', lecon.id, 'sources'));
+  assert.deepEqual(await lecture(), ['01.pdf']);
+
+  const refus = await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'virus.exe', data: pdf }] });
+  assert.equal(refus.status, 400);
+  assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [] })).status, 400);
+  assert.equal((await appel('/api/eleves/zoe-test/lecons/inconnue/sources', 'POST', { fichiers: [{ nom: 'a.jpg', data: pdf }] })).status, 404);
+
+  const ajout = await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'photo.JPG', data: pdf }, { nom: 'suite.pdf', data: pdf }] });
+  assert.equal(ajout.status, 201);
+  assert.equal(ajout.data.id, lecon.id);
+  assert.equal(ajout.data.mode, 'revision');
+  assert.deepEqual(await lecture(), ['01.pdf', '02.jpg', '03.pdf'], 'les anciennes sources ne sont pas écrasées');
+  assert.equal((await appel('/api/eleves/zoe-test/lecons')).data.length, avant, 'aucune nouvelle Leçon');
+  const args = await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8');
+  assert.match(args, /sources\/02\.jpg, sources\/03\.pdf/);
+  assert.match(args, /n'ajoute que les Objectifs|n'ajoute que ceux/);
+  const evenements = await fs.readFile(path.join(eleves, 'zoe-test', 'evenements.jsonl'), 'utf8').catch(() => '');
+  assert.match(evenements, /photo-lecon/);
+
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/archivage`, 'POST');
+  assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'a.jpg', data: pdf }] })).status, 409);
+});
+
+test('Interro décrite : la première photo recale les Objectifs (retrait, ajout, atteint gardé) ; la deuxième n\'enlève rien', async () => {
+  const jpg = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { interro: { categorie: 'Sciences', mots: 'les volcans' }, dateControle: '2999-01-10' });
+  const url = `/api/eleves/zoe-test/lecons/${lecon.id}`;
+  await fs.writeFile(path.join(dossier, 'objectifs'), '');
+  await appel(`${url}/messages`, 'POST', { texte: 'ok' }); // le prof pose 3 Objectifs provisoires
+  await appel(`${url}/scores`, 'POST', { score: 100, page: '0001-volcans.html', objectifs: [1] });
+  assert.equal((await appel(url)).data.sansDocument, true);
+  // Il veut retirer le 1 (atteint : refusé) et le 2, et ajouter un Objectif.
+  await fs.writeFile(path.join(dossier, 'recalage'), JSON.stringify({ garder: [3], retirer: [1, 2], ajouter: ['Comparer deux volcans'] }));
+  const premiere = await appel(`${url}/sources`, 'POST', { fichiers: [{ nom: 'photo.jpg', data: jpg }] });
+  assert.equal(premiere.status, 201);
+  assert.match(await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8'), /recalage\.json/);
+  assert.deepEqual(premiere.data.objectifs.map((o) => [o.numero, o.texte, o.atteint]),
+    [[1, 'Nommer les parties d’un volcan', true], [3, 'Situer trois volcans', false], [4, 'Comparer deux volcans', false]]);
+  assert.equal(premiere.data.sansDocument, false);
+  // Deuxième photo : règle ordinaire, même si le prof écrit encore un recalage.
+  await fs.writeFile(path.join(dossier, 'recalage'), JSON.stringify({ retirer: [3, 4] }));
+  const seconde = await appel(`${url}/sources`, 'POST', { fichiers: [{ nom: 'suite.jpg', data: jpg }] });
+  assert.deepEqual(seconde.data.objectifs.map((o) => o.numero).slice(0, 2), [1, 3], 'rien de plus retiré, le 2 reste retiré');
+  assert.match(await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8'), /N'ajoute que les Objectifs/);
+  await fs.rm(path.join(dossier, 'recalage'));
+  await fs.rm(path.join(dossier, 'objectifs'));
+});
+
+test('Interro décrite : un recalage mal formé ne change rien ; une photo sur une autre Leçon garde la règle ordinaire', async () => {
+  const jpg = Buffer.from('%PDF-1.4 faux').toString('base64');
+  await fs.writeFile(path.join(dossier, 'objectifs'), '');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { interro: { categorie: 'Sciences', mots: 'les volcans' } });
+  await fs.writeFile(path.join(dossier, 'recalage'), '{ pas du json');
+  const r = await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'photo.jpg', data: jpg }] });
+  assert.equal(r.status, 201);
+  assert.deepEqual(r.data.objectifs.map((o) => o.numero), [1, 2, 3]);
+  const { data: autre } = await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les cartes' });
+  await fs.writeFile(path.join(dossier, 'recalage'), JSON.stringify({ retirer: [1, 2, 3] }));
+  const a = await appel(`/api/eleves/zoe-test/lecons/${autre.id}/sources`, 'POST', { fichiers: [{ nom: 'photo.jpg', data: jpg }] });
+  assert.deepEqual(a.data.objectifs.map((o) => o.numero), [1, 2, 3]);
+  assert.match(await fs.readFile(path.join(dossier, `args-${autre.id}`), 'utf8'), /N'ajoute que les Objectifs/);
+  await fs.rm(path.join(dossier, 'recalage'));
+  await fs.rm(path.join(dossier, 'objectifs'));
+});
+
+test('Préparer une interro : la date de contrôle d\'une Leçon existante, remplacée par une nouvelle date future', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }], dateControle: '2999-01-10' });
+  const url = `/api/eleves/zoe-test/lecons/${lecon.id}/controle`;
+  const avant = (await appel('/api/eleves/zoe-test/lecons')).data.length;
+  const posee = await appel(url, 'POST', { dateControle: '2999-01-05' });
+  assert.equal(posee.status, 200);
+  assert.equal(posee.data.dateControle, '2999-01-05', 'la nouvelle date remplace l\'ancienne');
+  assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}`)).data.dateControle, '2999-01-05');
+  assert.equal((await appel('/api/eleves/zoe-test/lecons')).data.length, avant, 'aucune nouvelle Leçon');
+  for (const dateControle of ['2000-01-01', '2999-02-31', '', undefined]) assert.equal((await appel(url, 'POST', { dateControle })).status, 400, String(dateControle));
+  assert.equal((await appel('/api/eleves/zoe-test/lecons/inconnue/controle', 'POST', { dateControle: '2999-01-05' })).status, 404);
+  await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/archivage`, 'POST');
+  assert.equal((await appel(url, 'POST', { dateControle: '2999-01-06' })).status, 409);
+});
+
+test('Préparer une interro : le rattachement d\'une matière, sans tour du prof', async () => {
+  const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
+  await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }] });
+  assert.equal((await appel('/api/eleves/zoe-test/interro/rattachement')).status, 400);
+  assert.equal((await appel('/api/eleves/zoe-test/interro/rattachement?categorie=Inconnue')).status, 400);
+  const lancements = await fs.readdir(dossier);
+  const r = await appel(`/api/eleves/zoe-test/interro/rattachement?categorie=${encodeURIComponent('Français')}&titre=${encodeURIComponent('conjugaison')}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.data), ['meilleure', 'recentes', 'notions']);
+  assert.deepEqual(await fs.readdir(dossier), lancements, 'aucun claude lancé');
+});
+
 test('Maîtrise : pas encore évaluée, puis moyenne des 3 derniers scores et paliers', async () => {
   const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les fractions' });
   const maitrise = async () => (await appel('/api/eleves/zoe-test/lecons')).data.find((l) => l.id === lecon.id).maitrise;
@@ -722,9 +858,9 @@ test('Niveau de Leçon : niveau 1 au départ, monte quand un quiz réussi couvre
   };
   assert.equal(lecon.niveauLecon, 1);
   assert.deepEqual(lecon.objectifs, [
-    { texte: 'Nommer les parties d’un volcan', atteint: false, retenu: false, aConfirmer: false },
-    { texte: 'Expliquer une éruption', atteint: false, retenu: false, aConfirmer: false },
-    { texte: 'Situer trois volcans', atteint: false, retenu: false, aConfirmer: false },
+    { texte: 'Nommer les parties d’un volcan', atteint: false, retenu: false, aConfirmer: false, numero: 1 },
+    { texte: 'Expliquer une éruption', atteint: false, retenu: false, aConfirmer: false, numero: 2 },
+    { texte: 'Situer trois volcans', atteint: false, retenu: false, aConfirmer: false, numero: 3 },
   ]);
   assert.equal((await resume()).niveauLecon, 1);
 
@@ -2269,7 +2405,7 @@ test('Révisions du jour : les Questions dues de toutes les Leçons, mélangées
   // Le jour du quiz : rien n'est dû.
   const avant = await appel(url, 'GET', undefined, le(BANQUE_DATE));
   assert.equal(avant.status, 200);
-  assert.deepEqual(avant.data, { dues: 0, questions: [], controles: [] });
+  assert.deepEqual(avant.data, { dues: 0, questions: [] });
   // Le lendemain : les quatre Questions, deux par Leçon, jamais deux de suite de la même Leçon.
   const { data } = await appel(url, 'GET', undefined, le(LENDEMAIN));
   assert.equal(data.dues, 4);
@@ -2347,7 +2483,7 @@ test('Révisions du jour : une réponse est corrigée par le serveur et journali
   // Ratée : de nouveau due le lendemain. Sue : plusieurs jours plus tard.
   assert.equal(q2.prochaineRevision, '2026-11-04T12:00:00.000Z');
   assert.ok(Date.parse(q1.prochaineRevision) >= Date.parse('2026-11-06T12:00:00.000Z'), q1.prochaineRevision);
-  assert.deepEqual((await appel(url, 'GET', undefined, le(LENDEMAIN))).data, { dues: 0, questions: [], controles: [] });
+  assert.deepEqual((await appel(url, 'GET', undefined, le(LENDEMAIN))).data, { dues: 0, questions: [] });
   assert.deepEqual((await appel(url, 'GET', undefined, le('2026-11-04T12:00:00.000Z'))).data.questions.map((q) => q.id), ['q2']);
 
   // « Je ne sais pas » : faux, sans Confiance, comme dans le Kit.
@@ -2363,7 +2499,7 @@ test('Révisions du jour : après les Questions dues, « continuer » propose ce
   const url = `/api/eleves/${slug}/revisions`;
   await appel(url, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: 'q1', choisie: 0, sur: true }, le(LENDEMAIN));
   // q2 reste due : « continuer » ne la sert pas (elle est dans la série du jour), ni q1, répondue aujourd'hui.
-  assert.deepEqual((await appel(`${url}?suite=1`, 'GET', undefined, le(LENDEMAIN))).data, { dues: 1, questions: [], controles: [] });
+  assert.deepEqual((await appel(`${url}?suite=1`, 'GET', undefined, le(LENDEMAIN))).data, { dues: 1, questions: [] });
   // Le surlendemain, q2 répondue la veille et revue aujourd'hui : q1, pas encore due, peut être revue en plus.
   await appel(url, 'POST', { lecon: lecon.id, page: '0002-volcans.html', id: 'q2', choisie: 1, sur: true }, le('2026-11-04T09:00:00.000Z'));
   const suite = (await appel(`${url}?suite=1`, 'GET', undefined, le('2026-11-04T12:00:00.000Z'))).data;

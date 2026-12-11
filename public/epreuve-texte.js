@@ -46,11 +46,6 @@ export const lignesDisciplines = (e, mots) => {
   }
   return lignes;
 };
-// Encart de l'accueil de l'Élève : l'épreuve et ses Bilans à faire, sans pression (ni compte à rebours en gros).
-export const encartEpreuve = (e, aFaire) => ({
-  titre: `🎓 ${e.nom} ${quand(e.joursAvant)}`,
-  detail: aFaire ? 'Un Bilan par matière t’attend dans «\u00a0Apprendre quelque chose de nouveau\u00a0».' : 'Tes Révisions du jour s’en occupent.',
-});
 export const NOTE_JOURS_EPREUVE = 'Le jour de chaque matière n’est pas encore publié : tout est préparé pour le premier jour.';
 export const NOTE_ANCIENNES_EPREUVES = 'Les épreuves des années précédentes (publiées par la FWB) peuvent servir de Documents source : ajoute-les comme une Leçon de révision.';
 export const RETIRER_EPREUVE = 'Retirer cette épreuve';

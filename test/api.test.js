@@ -186,6 +186,7 @@ fi
 [ -e '${dossier}/objectifs-dix' ] && echo '{"titre":"Les volcans","categorie":"Sciences","objectifs":["O1","O2","O3","O4","O5","O6","O7","O8","O9","O10"]}' > lesson.json
 [ -e '${dossier}/categorie-histoire' ] && echo '{"titre":"Les volcans","categorie":"Histoire"}' > lesson.json
 [ -e '${dossier}/ensuite' ] && echo '{"titre":"Les volcans","categorie":"Sciences","ensuite":"Les volcans endormis"}' > lesson.json
+[ -e '${dossier}/recalage' ] && cp '${dossier}/recalage' recalage.json
 echo '<h1>Volcans</h1>' > lessons/0001-volcans.html
 [ -e '${dossier}/images-page' ] && cp '${dossier}/images-page' lessons/0002-images.html
 [ -e '${dossier}/images-manifeste' ] && cp '${dossier}/images-manifeste' images.json
@@ -716,6 +717,48 @@ test('photo ajoutée à une Leçon existante : rangée à la suite des sources, 
   assert.equal((await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'a.jpg', data: pdf }] })).status, 409);
 });
 
+test('Interro décrite : la première photo recale les Objectifs (retrait, ajout, atteint gardé) ; la deuxième n\'enlève rien', async () => {
+  const jpg = Buffer.from('%PDF-1.4 faux').toString('base64');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { interro: { categorie: 'Sciences', mots: 'les volcans' }, dateControle: '2999-01-10' });
+  const url = `/api/eleves/zoe-test/lecons/${lecon.id}`;
+  await fs.writeFile(path.join(dossier, 'objectifs'), '');
+  await appel(`${url}/messages`, 'POST', { texte: 'ok' }); // le prof pose 3 Objectifs provisoires
+  await appel(`${url}/scores`, 'POST', { score: 100, page: '0001-volcans.html', objectifs: [1] });
+  assert.equal((await appel(url)).data.sansDocument, true);
+  // Il veut retirer le 1 (atteint : refusé) et le 2, et ajouter un Objectif.
+  await fs.writeFile(path.join(dossier, 'recalage'), JSON.stringify({ garder: [3], retirer: [1, 2], ajouter: ['Comparer deux volcans'] }));
+  const premiere = await appel(`${url}/sources`, 'POST', { fichiers: [{ nom: 'photo.jpg', data: jpg }] });
+  assert.equal(premiere.status, 201);
+  assert.match(await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8'), /recalage\.json/);
+  assert.deepEqual(premiere.data.objectifs.map((o) => [o.numero, o.texte, o.atteint]),
+    [[1, 'Nommer les parties d’un volcan', true], [3, 'Situer trois volcans', false], [4, 'Comparer deux volcans', false]]);
+  assert.equal(premiere.data.sansDocument, false);
+  // Deuxième photo : règle ordinaire, même si le prof écrit encore un recalage.
+  await fs.writeFile(path.join(dossier, 'recalage'), JSON.stringify({ retirer: [3, 4] }));
+  const seconde = await appel(`${url}/sources`, 'POST', { fichiers: [{ nom: 'suite.jpg', data: jpg }] });
+  assert.deepEqual(seconde.data.objectifs.map((o) => o.numero).slice(0, 2), [1, 3], 'rien de plus retiré, le 2 reste retiré');
+  assert.match(await fs.readFile(path.join(dossier, `args-${lecon.id}`), 'utf8'), /N'ajoute que les Objectifs/);
+  await fs.rm(path.join(dossier, 'recalage'));
+  await fs.rm(path.join(dossier, 'objectifs'));
+});
+
+test('Interro décrite : un recalage mal formé ne change rien ; une photo sur une autre Leçon garde la règle ordinaire', async () => {
+  const jpg = Buffer.from('%PDF-1.4 faux').toString('base64');
+  await fs.writeFile(path.join(dossier, 'objectifs'), '');
+  const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { interro: { categorie: 'Sciences', mots: 'les volcans' } });
+  await fs.writeFile(path.join(dossier, 'recalage'), '{ pas du json');
+  const r = await appel(`/api/eleves/zoe-test/lecons/${lecon.id}/sources`, 'POST', { fichiers: [{ nom: 'photo.jpg', data: jpg }] });
+  assert.equal(r.status, 201);
+  assert.deepEqual(r.data.objectifs.map((o) => o.numero), [1, 2, 3]);
+  const { data: autre } = await appel('/api/eleves/zoe-test/lecons', 'POST', { sujet: 'les cartes' });
+  await fs.writeFile(path.join(dossier, 'recalage'), JSON.stringify({ retirer: [1, 2, 3] }));
+  const a = await appel(`/api/eleves/zoe-test/lecons/${autre.id}/sources`, 'POST', { fichiers: [{ nom: 'photo.jpg', data: jpg }] });
+  assert.deepEqual(a.data.objectifs.map((o) => o.numero), [1, 2, 3]);
+  assert.match(await fs.readFile(path.join(dossier, `args-${autre.id}`), 'utf8'), /N'ajoute que les Objectifs/);
+  await fs.rm(path.join(dossier, 'recalage'));
+  await fs.rm(path.join(dossier, 'objectifs'));
+});
+
 test('Préparer une interro : la date de contrôle d\'une Leçon existante, remplacée par une nouvelle date future', async () => {
   const pdf = Buffer.from('%PDF-1.4 faux').toString('base64');
   const { data: lecon } = await appel('/api/eleves/zoe-test/lecons', 'POST', { fichiers: [{ nom: 'page1.pdf', data: pdf }], dateControle: '2999-01-10' });
@@ -804,9 +847,9 @@ test('Niveau de Leçon : niveau 1 au départ, monte quand un quiz réussi couvre
   };
   assert.equal(lecon.niveauLecon, 1);
   assert.deepEqual(lecon.objectifs, [
-    { texte: 'Nommer les parties d’un volcan', atteint: false, retenu: false, aConfirmer: false },
-    { texte: 'Expliquer une éruption', atteint: false, retenu: false, aConfirmer: false },
-    { texte: 'Situer trois volcans', atteint: false, retenu: false, aConfirmer: false },
+    { texte: 'Nommer les parties d’un volcan', atteint: false, retenu: false, aConfirmer: false, numero: 1 },
+    { texte: 'Expliquer une éruption', atteint: false, retenu: false, aConfirmer: false, numero: 2 },
+    { texte: 'Situer trois volcans', atteint: false, retenu: false, aConfirmer: false, numero: 3 },
   ]);
   assert.equal((await resume()).niveauLecon, 1);
 

@@ -13,6 +13,8 @@ export const TEXTES_INTERRO = {
   jour: 'Pour quand ?',
   photo: 'La photo de ta leçon',
   photoAide: 'Photos ou PDF de ta leçon (plusieurs pages possibles)',
+  manqueMatiere: 'Choisis une matière',
+  manqueJour: 'Dis-moi pour quand, ou touche « Je ne sais pas encore »',
   continuer: 'Continuer',
   rattachement: 'On la range où ?',
   rattachementAide: 'Si tu as déjà une leçon pour ça, on y ajoute ta photo. Sinon on en ouvre une nouvelle.',

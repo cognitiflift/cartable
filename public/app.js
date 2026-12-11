@@ -40,6 +40,7 @@ import { TEXTES_REGLAGES } from '/reglages-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
 import { nomDuJour } from '/jours.js';
+import { joursProposes, SANS_DATE, TEXTES_INTERRO } from '/interro-texte.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -1234,6 +1235,7 @@ async function ecranAccueil(profil) {
   const parCategorie = Object.groupBy(lecons.filter((l) => l !== enTete), (l) => l.categorie);
   montrer(
     encadreRecommandations(lectures.recommandations.valeur?.recommandations, { h }), // en tête : ton prof te recommande (#339), accessoire, omis en échec
+    h('a', { className: 'bouton-interro', href: '#/interro' }, TEXTES_INTERRO.bouton), // toujours là, même encadré caché (#344)
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
@@ -2323,17 +2325,8 @@ function ecranNouvelleLecon(profil) {
 
   // Pas de validation native (bulle du navigateur, pas forcément en français) : l'appli dit ses messages, à côté du formulaire.
   const sujet = h('input', { id: 'sujet', placeholder: 'Ex. : les volcans, la conjugaison du futur…' });
-  const fichiers = h('input', { id: 'fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
-  const dateControle = h('input', { type: 'date' });
-  const erreurRevision = h('p', { className: 'erreur', role: 'alert' });
   const erreurSujet = h('p', { className: 'erreur', role: 'alert' });
-  // Après le choix des photos, l'écran confirme les pages prises.
-  const pagesChoisies = h('p', { className: 'doux', role: 'status' });
-  fichiers.onchange = () => {
-    pagesChoisies.textContent = fichiers.files.length ? confirmationFichiers([...fichiers.files].map((f) => f.name)) : '';
-    erreurRevision.textContent = '';
-  };
-  boutons.push(h('button', {}, "C'est parti"), h('button', {}, 'Réviser'));
+  boutons.push(h('button', {}, "C'est parti"));
 
   // Propositions préparées en arrière-plan : on les lit sans attendre l'agent, et on revient voir tant qu'elles se préparent.
   const idees = h('div', {});
@@ -2434,19 +2427,6 @@ function ecranNouvelleLecon(profil) {
   // Les deux autres voies sont repliées sous les Propositions : un bouton secondaire déplie son formulaire,
   // un seul à la fois, et le même bouton le replie.
   const voies = [
-    { id: 'voie-revision', libelle: '📄 Réviser une leçon de classe', champ: fichiers,
-      formulaire: h('form', { className: 'colonne', noValidate: true, onsubmit: (ev) => {
-        ev.preventDefault();
-        if (!fichiers.files.length) return (erreurRevision.textContent = FICHIERS_MANQUANTS);
-        erreurRevision.textContent = '';
-        demarrer({ cle: 'revision', mode: 'revision', envoi: async () => ({
-          dateControle: dateControle.value || undefined,
-          fichiers: await Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) }))),
-        }) });
-      } },
-      h('label', { htmlFor: 'fichiers' }, 'Photos ou PDF de ta leçon (plusieurs pages possibles)'), fichiers, pagesChoisies,
-      h('label', {}, 'Date du contrôle (facultatif)', h('br'), dateControle),
-      boutons[1], erreurRevision) },
     { id: 'voie-sujet', libelle: '💡 Un sujet à moi', champ: sujet,
       formulaire: h('form', { className: 'colonne', noValidate: true, onsubmit: (ev) => {
         ev.preventDefault();
@@ -2479,9 +2459,97 @@ function ecranNouvelleLecon(profil) {
       h('h2', {}, 'Une nouvelle ligne')),
     idees,
     h('div', { className: 'nouvelle-voies' },
-      h('div', { className: 'voies-boutons' }, voies.map((v) => v.bouton)),
+      h('div', { className: 'voies-boutons' }, voies.map((v) => v.bouton), h('a', { className: 'bouton-lien secondaire', href: '#/interro' }, TEXTES_INTERRO.bouton)),
       voies.map((v) => v.panneau)),
     voile.element);
+}
+
+// Préparer une interro (#344) : la matière, le jour et la photo de la leçon, puis où la ranger. Une Leçon existante
+// reçoit la date de contrôle et la photo ; une notion du Point ou « C'est autre chose » ouvre une Leçon de révision.
+function ecranPreparerInterro(profil) {
+  const T = TEXTES_INTERRO;
+  const choix = { categorie: null, jour: undefined }; // jour : undefined (pas choisi), null (« Je ne sais pas encore »), AAAA-MM-JJ
+  const fichiers = h('input', { id: 'interro-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
+  const pagesChoisies = h('p', { className: 'doux', role: 'status' });
+  const erreur = h('p', { className: 'erreur', role: 'alert' });
+  const voile = voileAttente();
+  let actif = true;
+  quitterEcran = () => { actif = false; voile.lever(); };
+
+  // Une rangée de choix à un toucher : un seul est pressé.
+  const rangee = (options, pressee, choisir) => {
+    const boutons = options.map(({ libelle, valeur, style }) => h('button', { type: 'button', className: 'secondaire', ariaPressed: String(pressee(valeur)), style,
+      onclick: () => { choisir(valeur); erreur.textContent = ''; boutons.forEach((b, i) => b.setAttribute('aria-pressed', String(pressee(options[i].valeur)))); } }, libelle));
+    return h('div', { className: 'interro-choix' }, boutons);
+  };
+  const matieres = rangee(config.categories.map((c) => ({ libelle: c, valeur: c, style: styleLigne(c) })), (v) => choix.categorie === v, (v) => { choix.categorie = v; });
+  const jours = rangee([...joursProposes(enJour(new Date())).map((j) => ({ libelle: j.libelle, valeur: j.jour })), { libelle: SANS_DATE, valeur: null }],
+    (v) => choix.jour === v, (v) => { choix.jour = v; });
+  fichiers.onchange = () => {
+    pagesChoisies.textContent = fichiers.files.length ? confirmationFichiers([...fichiers.files].map((f) => f.name)) : '';
+    erreur.textContent = '';
+  };
+
+  const lire = async () => Promise.all([...fichiers.files].map(async (f) => ({ nom: f.name, data: await enBase64(f) })));
+  // Un envoi sous le voile d'attente : la carte d'attente, puis la Leçon ; en cas d'erreur, réessayer ou revenir à l'écran.
+  const lancer = (envoyer, retour) => {
+    const essayer = async () => {
+      voile.attendre({ mode: 'revision', categorie: choix.categorie, slug: profil.slug });
+      try {
+        const lecon = await envoyer();
+        if (actif) location.hash = `#/lecon/${lecon.id}`;
+      } catch (e) {
+        if (!actif) return;
+        voile.echouer({ message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message, reessayer: essayer, revenir: retour });
+      }
+    };
+    return essayer();
+  };
+  const dansUneLecon = (id) => lancer(async () => {
+    const base = `eleves/${profil.slug}/lecons/${id}`;
+    if (choix.jour) await api(`${base}/controle`, { method: 'POST', body: { dateControle: choix.jour } });
+    return api(`${base}/sources`, { method: 'POST', body: { fichiers: await lire() } });
+  }, () => {});
+  const nouvelleLecon = async () => {
+    const cadrage = await cadrer('revision');
+    if (!cadrage) return; // annulé : rien n'est envoyé
+    lancer(async () => api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { dateControle: choix.jour ?? undefined, fichiers: await lire(), cadrage } }), () => {});
+  };
+
+  const rattachement = h('section', { className: 'carte interro-rattachement', hidden: true, ariaLabel: T.rattachement });
+  const groupe = (titre, boutons) => boutons.length > 0 && h('div', { className: 'interro-groupe' }, h('h3', {}, titre), h('div', { className: 'cadrage-choix' }, boutons));
+  const bouton = (libelle, onclick) => h('button', { type: 'button', className: 'secondaire', onclick }, libelle);
+  const proposerRattachement = async () => {
+    const q = new URLSearchParams({ categorie: choix.categorie });
+    const r = await api(`eleves/${profil.slug}/interro/rattachement?${q}`);
+    const lecon = (l) => bouton(l.titre, () => dansUneLecon(l.id));
+    rattachement.replaceChildren(
+      h('h2', {}, T.rattachement), h('p', { className: 'doux' }, T.rattachementAide),
+      groupe(T.groupes.meilleure, r.meilleure ? [lecon(r.meilleure)] : []),
+      groupe(T.groupes.recentes, r.recentes.map(lecon)),
+      groupe(T.groupes.notions, r.notions.map((n) => bouton(n, nouvelleLecon))),
+      h('div', { className: 'interro-groupe' }, h('div', { className: 'cadrage-choix' }, bouton(T.autreChose, nouvelleLecon))));
+    rattachement.hidden = false;
+    rattachement.querySelector('h2').tabIndex = -1;
+    rattachement.querySelector('h2').focus();
+  };
+
+  const formulaire = h('form', { className: 'carte colonne interro-formulaire', noValidate: true, onsubmit: async (ev) => {
+    ev.preventDefault();
+    const manque = !choix.categorie ? T.manqueMatiere : choix.jour === undefined ? T.manqueJour : !fichiers.files.length ? FICHIERS_MANQUANTS : null;
+    erreur.textContent = manque ?? '';
+    if (manque) return;
+    try { await proposerRattachement(); } catch { erreur.textContent = T.echec; }
+  } },
+  h('h3', {}, `1. ${T.matiere}`), matieres,
+  h('h3', {}, `2. ${T.jour}`), jours,
+  h('h3', {}, `3. ${T.photo}`), h('label', { htmlFor: 'interro-fichiers' }, T.photoAide), fichiers, pagesChoisies,
+  h('button', {}, T.continuer), erreur);
+
+  document.title = `${T.titre} · Cartable`;
+  montrer(
+    h('div', { className: 'nouvelle-tete' }, retourAccueil(), h('h2', {}, T.titre)),
+    formulaire, rattachement, voile.element);
 }
 
 // Libellé du bouton de chaque Rebond ; le serveur ne reçoit que l'action.
@@ -2768,6 +2836,7 @@ async function afficherEcran() {
   if (page === 'profil') return await ecranProfil(profil);
   if (page === 'parent') return await ecranParent(profil);
   if (page === 'nouvelle-lecon') return ecranNouvelleLecon(profil);
+  if (page === 'interro') return ecranPreparerInterro(profil);
   if (page === 'lecon') return await ecranSession(profil, id, sousPage && decodeURIComponent(sousPage));
   if (page === 'apercu') return await ecranSession(profil, id, null, { apercu: true });
   if (page === 'revisions') return await ecranRevisions(profil, id && decodeURIComponent(id));

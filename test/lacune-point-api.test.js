@@ -103,6 +103,14 @@ test('Lacune : 2 erreurs sur 4 (50 %) suggèrent la Leçon ; 1 erreur sur 4, ou 
   assert.deepEqual(await accueil(c.slug, J2), [], '60 % pile : pas une lacune');
 });
 
+test('Recommandations du prof : la Lacune est recommandée sans sa raison ; une page terminée la fait disparaître', async () => {
+  const { slug, ids } = await pointAvecLacune('Lac-Reco', [['Français', 'Le COD']], [1]);
+  const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data;
+  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: null }]);
+  await appel(`/api/eleves/${slug}/lecons/${ids['Français']}/scores`, 'POST', { score: 80, page: '0001-page.html' }, J2);
+  assert.deepEqual((await lire()).recommandations, []);
+});
+
 test('Lacune : 3 notions en lacune, 2 encarts au plus, le plus récent d’abord ; Vue parent : issue « expirée » après 2 semaines', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Max', [['Français', 'Le COD'], ['Sciences', 'Les mélanges'], ['Mathématiques', 'Les fractions']], [0, 0, 0]);
   const sug = await accueil(slug, J2);

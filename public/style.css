@@ -590,12 +590,12 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .encart-point { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; margin:1rem 0 0; min-height:2.75rem; text-decoration:none; color:var(--texte); }
 .encart-action { margin-top:.2rem; color:var(--accent); font-weight:800; text-decoration:underline; text-underline-offset:3px; }
 .encart-point:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
-/* Contrôle proche (#261) : en tête de l'accueil ; contour de 2px accent comme les Révisions du jour quand il reste à revoir. */
-.encarts-lacune { display:grid; gap:.6rem; }
-.encarts-controles { margin:0 0 1rem; }
-.encarts-controles .encart-point { margin:0; }
-.encart-controle:not(.pret) { border:2px solid var(--accent); }
-.encart-controle.pret:hover { background:var(--carte); }
+/* Ton prof te recommande (#339) : en tête de l'accueil, une carte et une ligne-lien pleine largeur par recommandation. */
+.encadre-prof { margin:0 0 1rem; }
+.encadre-prof h2 { margin:0 0 .6rem; }
+.recommandations { display:grid; gap:.5rem; margin:0; padding:0; list-style:none; }
+.recommandation { display:flex; flex-direction:column; gap:.2rem; min-height:2.75rem; padding:.6rem .8rem; border:1px solid var(--bord); border-radius:12px; text-decoration:none; color:var(--texte); }
+.recommandation:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .point-matieres { display:grid; gap:.7rem; margin:.8rem 0; padding:0; list-style:none; }
 .point-matiere { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }
 .point-matiere > strong:first-child::before, .point-matiere-tete strong::before, .point-choix legend::before { content:""; display:inline-block; width:.75rem; height:.75rem; margin-right:.45rem; border-radius:50%; background:var(--ligne); }

@@ -216,8 +216,8 @@ test('Point de la semaine : doute sur la matière tranché par l’Élève, autr
   assert.equal(JSON.stringify(enregistre.cetteSemaine).includes('Retour éval'), false, '« Pas un cours » ne laisse aucune trace');
 });
 
-// Lacune (#297) : la suggestion enregistrée au Point devient un encart discret sur l'accueil, qui mène à la Leçon.
-test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers la Leçon, pas de défilement horizontal', { skip: raison, timeout: 60_000 }, async () => {
+// Lacune (#297, #339) : la suggestion enregistrée au Point devient une recommandation du prof sur l'accueil, qui mène à la Leçon.
+test('Lacune : recommandation « on le revoit ensemble ? » sur l’accueil, lien vers la Leçon, pas de défilement horizontal', { skip: raison, timeout: 60_000 }, async () => {
   const eleves = path.join(dossier, 'eleves');
   const lac = (await createStore(eleves).creerEleve({ pseudo: 'Cdp-Lacune', age: 12, niveau: 'Secondaire 1' })).slug;
   // Point confirmé par l'API, questions préparées par le faux prof, 4 réponses fausses : lacune.
@@ -232,13 +232,14 @@ test('Lacune : encart « on le revoit ensemble ? » sur l’accueil, lien vers l
   await jusqua(() => cdp.evaluer(`document.readyState === 'complete' && !!document.getElementById('app')`), 'page chargée');
   await cdp.evaluer(`localStorage.setItem('pseudo', ${JSON.stringify(lac)}); true`);
   await cdp.envoyer('Page.navigate', { url: `${base}?lacune=${Date.now()}#/` });
-  await jusqua(() => cdp.evaluer(`!!document.querySelector('a.encart-lacune')`), 'encart de lacune sur l’accueil');
-  assert.match(await cdp.evaluer(`document.querySelector('a.encart-lacune').textContent`), /Les structures de textes : on le revoit ensemble \?/);
-  assert.equal(await cdp.evaluer(`document.querySelector('a.encart-lacune').getAttribute('href')`), `#/lecon/${lecon.id}`);
+  await jusqua(() => cdp.evaluer(`!!document.querySelector('a.recommandation')`), 'encart de lacune sur l’accueil');
+  assert.match(await cdp.evaluer(`document.querySelector('a.recommandation').textContent`), /Les structures de textes : on le revoit ensemble \?/);
+  assert.equal(await cdp.evaluer(`document.querySelector('a.recommandation').getAttribute('href')`), `#/lecon/${lecon.id}`);
   assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal au téléphone');
-  assert.equal(await cdp.evaluer(`!/\\d\\s*%/.test(document.querySelector('a.encart-lacune').textContent)`), true, 'aucun pourcentage');
-  assert.match(await cdp.evaluer(`document.querySelector('a.encart-lacune .encart-action').textContent`), /Revoir/);
-  assert.doesNotMatch(await cdp.evaluer(`document.querySelector('a.encart-lacune .cartouche-type').textContent`), /Cette semaine/, 'distinct de l’encart du Point');
+  assert.equal(await cdp.evaluer(`!/\\d\\s*%/.test(document.querySelector('a.recommandation').textContent)`), true, 'aucun pourcentage');
+  assert.match(await cdp.evaluer(`document.querySelector('a.recommandation .encart-action').textContent`), /Continuer/);
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('.encart-lacune').length`), 0, 'plus d’encart de Lacune');
+  assert.equal(await cdp.evaluer(`document.querySelector('.encadre-prof').querySelectorAll('.doux').length`), 0, 'aucune raison de Lacune dite à l’Élève');
 });
 
 // Leçon ouverte par le Point (#298) : sa carte dit « Commencer », sans mot de Maîtrise ni Niveau ; une Leçon du chapitre

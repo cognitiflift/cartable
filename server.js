@@ -42,6 +42,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
+import { recommandations, vueEleve } from './lib/recommandations.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
@@ -583,6 +584,13 @@ async function etatBulletins(slug) {
   if (releve?.etat === 'en-cours' && !taches.travaille('bulletin', slug)) releve = { etat: 'echec' };
   const categories = categoriesDuNiveau(profil.niveau);
   return { ...vueBulletins(fichier), releve, categories, bilans: await bilansDe(slug), ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
+}
+
+// « Ton prof te recommande » (#339, ADR 0008) : calculé à chaque lecture par l'appli, sans tour du prof. Au client, seulement ce
+// que l'Élève peut lire : jamais la raison d'une Lacune, d'un Bulletin ou d'une Matière à soutenir (`raisons` reste ici).
+async function recommandationsDe(slug, maintenant) {
+  const [lecons, point, bulletins] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
+  return { recommandations: vueEleve(recommandations({ lecons, suggestions: point?.suggestions ?? [], soutenir: bulletins?.matieresASoutenir ?? [], maintenant })) };
 }
 
 // Emploi du temps (#267) : la grille active, le relevé en cours (comme le Bulletin : « en cours » sans tour qui
@@ -1599,6 +1607,8 @@ async function api(req, res, segments) {
     const programme = await programmeDe(slug, id, maintenant);
     if (!programme) throw new HttpError(404, 'Pas de programme pour cette matière');
     return json(res, 200, programme);
+  } else if (r2 === 'recommandations' && !id && m === 'GET') {
+    return json(res, 200, await recommandationsDe(slug, maintenant));
   } else if (r2 === 'bilans' && !id && m === 'GET') {
     return json(res, 200, await bilansDe(slug));
   } else if (r2 === 'epreuves' && !id && m === 'GET') {

@@ -25,12 +25,13 @@ import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
 import { pastilleRevisions } from '/pastille-revisions.js';
 import { svgProf } from '/prof-pixel.js';
-import { texteControleProche, JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
+import { JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
+import { encadreRecommandations } from '/recommandations-texte.js';
 import { J_AI_FINI } from '/libelle-continuer.js';
 import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
-import { ecranPoint, encartPoint, encartsLacune, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
+import { ecranPoint, encartPoint, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
 import { TEXTES_PROGRAMME } from '/programme-texte.js';
@@ -1185,25 +1186,9 @@ function encartBilans(bilans, epreuves) {
     h('span', { className: 'encart-action' }, 'Commencer →'));
 }
 
-// Contrôle proche (#261) : de J-3 au jour du contrôle, une carte simple en tête de l'accueil, le plus proche d'abord
-// (ordre du serveur). Avec des Questions dues, elle ouvre les Révisions du jour, qui servent déjà ces contrôles en
-// premier (ADR 0006) ; sans, elle félicite et ne mène nulle part. Omise en échec de lecture des Révisions.
-function encartsControles(controles) {
-  if (!controles?.length) return null;
-  // Une seule carte, pour ne pas repousser le bandeau du jour : le plus proche en titre, les suivants en lignes `doux`.
-  const [premier, ...suivants] = controles.map(texteControleProche);
-  const aReviser = !premier.pret || suivants.some((t) => !t.pret);
-  const contenu = [h('strong', {}, `📅 ${premier.titre}`), premier.detail && h('span', { className: 'doux' }, premier.detail),
-    ...suivants.map((t) => h('span', { className: 'doux encart-suivant' }, `Ensuite : ${t.titre}${t.pret ? ', tout est revu ✓' : ''}`)),
-    aReviser && h('span', { className: 'encart-action' }, [premier, ...suivants].find((t) => t.action).action)];
-  return h('div', { className: 'encarts-controles' }, aReviser
-    ? h('a', { className: 'carte encart-point encart-controle', href: '#/revisions' }, ...contenu)
-    : h('div', { className: 'carte encart-point encart-controle pret' }, ...contenu));
-}
-
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves'), programme: lire('programme') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves'), programme: lire('programme'), recommandations: lire('recommandations') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -1220,11 +1205,10 @@ async function ecranAccueil(profil) {
   const enTete = lecons.reduce((recente, l) => (l.derniereActivite > recente.derniereActivite ? l : recente), lecons[0]);
   const parCategorie = Object.groupBy(lecons.filter((l) => l !== enTete), (l) => l.categorie);
   montrer(
-    encartsControles(revisions?.controles), // en tête : un contrôle approche (#261)
+    encadreRecommandations(lectures.recommandations.valeur?.recommandations, { h }), // en tête : ton prof te recommande (#339), accessoire, omis en échec
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
-    encartsLacune(lectures.point.valeur, { h }), // Leçons suggérées après une lacune au Point (#297)
     encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),

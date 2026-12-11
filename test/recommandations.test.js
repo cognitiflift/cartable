@@ -124,14 +124,14 @@ test('sélection : 3 au plus, et une seule par matière sauf au rang 1', () => {
 test('une place au moins pour une Matière à soutenir qui a un besoin faisable', () => {
   const lecons = [
     lecon('a', 'Mathématiques', { dateControle: '2026-12-22' }), lecon('b', 'Français', { dateControle: '2026-12-22' }), lecon('c', 'Histoire', { dateControle: '2026-12-22' }),
-    quiz('s', 'Sciences', { point: { categorie: 'Sciences' } }),
+    quiz('s', 'Sciences', { bilan: { categorie: 'Sciences' } }), // son Bilan est ouvert : pas de « point de départ » à proposer
   ];
   assert.deepEqual(ids(recommandations({ lecons, maintenant: MAINTENANT })), ['lecon:a', 'lecon:b', 'lecon:c'], 'sans soutien : les trois contrôles');
   const avec = recommandations({ lecons, soutenir: ['Sciences'], maintenant: MAINTENANT });
   assert.equal(avec.length, 3);
   assert.ok(avec.some((r) => r.cible === 'lecon:s'), 'la place du soutien');
   // Un besoin non faisable ne prend pas la place : la Matière à soutenir n'a rien à proposer.
-  const sansRien = recommandations({ lecons: [...lecons.slice(0, 3), quiz('s', 'Sciences', { point: { categorie: 'Sciences' }, objectifs: objectifs(true), versAcquis: null })], soutenir: ['Sciences'], maintenant: MAINTENANT });
+  const sansRien = recommandations({ lecons: [...lecons.slice(0, 3), quiz('s', 'Sciences', { bilan: { categorie: 'Sciences' }, objectifs: objectifs(true), versAcquis: null })], soutenir: ['Sciences'], maintenant: MAINTENANT });
   assert.deepEqual(ids(sansRien), ['lecon:a', 'lecon:b', 'lecon:c']);
 });
 

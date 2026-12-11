@@ -105,29 +105,33 @@ test('Lacune : 2 erreurs sur 4 (50 %) suggèrent la Leçon ; 1 erreur sur 4, ou 
 
 test('Recommandations du prof : la Lacune est recommandée sans sa raison ; une page terminée la fait disparaître', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Reco', [['Français', 'Le COD']], [1]);
-  const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data;
-  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: null, nouveau: false, faite: false }]);
+  // Le Point de la semaine a aussi vu la notion en classe (raison dite) ; la Lacune, elle, n'est jamais dite. Les Bilans des Matières à soutenir (#340) sont à part.
+  const lire = async () => ({ recommandations: (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.filter((r) => r.cible.startsWith('lecon:')) });
+  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: 'Vu en classe lundi', nouveau: false, faite: false }]);
+  const bilan = (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.find((r) => r.cible === 'bilan:Mathématiques');
+  assert.deepEqual([bilan.action, bilan.creation, bilan.raison, bilan.libelle], ['bilan', { bilan: 'Mathématiques' }, null, 'Ton point de départ en Mathématiques'], 'Matière à soutenir sans Bilan : jamais dit « soutien »');
   await appel(`/api/eleves/${slug}/lecons/${ids['Français']}/scores`, 'POST', { score: 80, page: '0001-page.html' }, J2);
   assert.deepEqual((await lire()).recommandations.map((r) => [r.cible, r.faite]), [[`lecon:${ids['Français']}`, true]], 'cochée ✓ jusqu’au lendemain');
   await lire();
-  const evenements = (await fs.readFile(path.join(dossier, 'eleves', slug, 'evenements.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type.startsWith('recommandation'));
+  const evenements = (await fs.readFile(path.join(dossier, 'eleves', slug, 'evenements.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type.startsWith('recommandation') && e.cible.startsWith('lecon:'));
   assert.deepEqual(evenements.map((e) => [e.type, e.cible]), [['recommandation-affichee', `lecon:${ids['Français']}`], ['recommandation-faite', `lecon:${ids['Français']}`]], 'une fois par jour et par cible');
 });
 
 test('Vue parent (#342) : recommandations du jour avec toutes leurs raisons, « Ne plus recommander » et « Rétablir »', async () => {
   const { slug, ids } = await pointAvecLacune('Lac-Parent', [['Français', 'Le COD']], [1]);
   const cible = `lecon:${ids['Français']}`;
-  const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations;
+  // La notion vue au Point et le Bilan de la Matière à soutenir (#340) sont d'autres recommandations : seule celle de la Lacune compte ici.
+  const lire = async () => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.filter((r) => r.cible === cible);
   const ecarter = (ecartee) => appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible, libelle: 'Le COD', ecartee }, J2);
   assert.equal((await lire()).length, 1);
   const vue = (await parent(slug, J2)).recommandations;
-  assert.deepEqual(vue.aujourdhui.map((r) => [r.cible, r.raisons]), [[cible, ['Lacune : Le COD']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
-  assert.deepEqual(vue.historique.map((h) => [h.cible, h.issue]), [[cible, null]]);
+  assert.deepEqual(vue.aujourdhui.filter((r) => r.cible === cible).map((r) => [r.cible, r.raisons.toSorted()]), [[cible, ['Lacune : Le COD', 'Vu en classe lundi']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
+  assert.deepEqual(vue.historique.filter((h) => h.cible === cible).map((h) => [h.cible, h.issue]), [[cible, null]]);
   const r = await ecarter(true);
   assert.equal(r.status, 200);
   assert.deepEqual(r.data.ecartees, [{ cible, libelle: 'Le COD' }]);
   assert.deepEqual(await lire(), [], 'écartée : partie sans bruit de l’accueil');
-  assert.deepEqual((await parent(slug, J2)).recommandations.aujourdhui, []);
+  assert.deepEqual((await parent(slug, J2)).recommandations.aujourdhui.filter((r) => r.cible === cible), []);
   assert.equal((await appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible: 'n’importe quoi', ecartee: true }, J2)).status, 400);
   assert.deepEqual((await ecarter(false)).data.ecartees, []);
   assert.equal((await lire()).length, 1, 'rétablie : elle revient');

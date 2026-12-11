@@ -29,7 +29,7 @@ import { svgProf } from '/prof-pixel.js';
 import { JOURS_CONTROLE_PROCHE } from '/controle-proche-texte.js';
 import { encadreRecommandations } from '/recommandations-texte.js';
 import { J_AI_FINI } from '/libelle-continuer.js';
-import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, encartEpreuve, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
+import { annonceEpreuve, texteBilanEpreuve, introEpreuveParent, resultatsEpreuve, lignesDisciplines, dateCommune, NOTE_JOURS_EPREUVE, NOTE_ANCIENNES_EPREUVES, RETIRER_EPREUVE, REMETTRE_EPREUVE, EPREUVE_RETIREE, AUCUNE_EPREUVE } from '/epreuve-texte.js';
 import { libelleObjectif, libelleReparation, REGLAGE_OBJECTIF, MINUTES_PROPOSEES, MINUTES_DEFAUT, ANNONCE_OBJECTIF } from '/objectif-texte.js';
 import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { ecranPoint, encartPoint, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
@@ -1203,25 +1203,9 @@ const blocErreur = (texte) => h('div', { className: 'bloc-erreur', role: 'alert'
 // L'accueil lit cinq choses, chacune pour son compte. Les Leçons et les Révisions sont l'essentiel : en échec, une erreur
 // avec « Réessayer » prend la place du bloc. Rythme, badges et moment sont accessoires : le bloc est omis ou dit en une phrase
 // qu'il n'a pas pu s'afficher, sans bloquer l'Élève.
-// Encart de l'accueil pour les Bilans à faire (#245) et l'Épreuve externe à venir (#248) : une carte simple en retrait,
-// comme celle du Point, qui mène à Nouvelle leçon où les Bilans attendent. Omis sans rien à dire ou en échec de lecture.
-function encartBilans(bilans, epreuves) {
-  const aFaire = (bilans ?? []).filter((b) => b.proposer).map((b) => b.categorie);
-  const e = (epreuves ?? []).find((x) => !x.retiree);
-  if (!aFaire.length && !e) return null;
-  const aFaireEpreuve = e ? e.disciplines.filter((d) => d.proposer).length : 0;
-  const t = e ? encartEpreuve(e, aFaireEpreuve > 0) : null;
-  return h('a', { className: 'carte encart-point encart-bilans', href: '#/nouvelle-lecon' },
-    h('span', { className: 'cartouche-type' }, e ? e.nom : 'Bilan'),
-    h('strong', {}, t ? t.titre : '🧭 Ton point de départ'),
-    t && h('span', { className: 'doux' }, t.detail),
-    aFaire.length > 0 && h('span', { className: 'doux' }, `${aFaire.length > 1 ? 'Des Bilans t’attendent' : 'Un Bilan t’attend'} en ${aFaire.join(', ')}.`),
-    h('span', { className: 'encart-action' }, 'Commencer →'));
-}
-
 async function ecranAccueil(profil) {
   const lire = (chemin) => api(`eleves/${profil.slug}/${chemin}`);
-  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), bilans: lire('bilans'), epreuves: lire('epreuves'), programme: lire('programme'), recommandations: lire('recommandations') });
+  const lectures = await lireEnParallele({ lecons: lire('lecons'), revisions: lire('revisions'), rythme: lire('rythme'), badges: lire('badges'), moment: lire('moment'), archivees: lire('lecons?archivees=1'), point: lire('point'), programme: lire('programme'), recommandations: lire('recommandations') });
   const lecons = lectures.lecons.valeur ?? [];
   const archivees = lectures.archivees.valeur ?? []; // accessoire : en échec, la section est omise
   const { revisions: { valeur: revisions }, rythme: { valeur: rythme }, badges: { valeur: badges }, moment: { valeur: moment } } = lectures;
@@ -1240,6 +1224,7 @@ async function ecranAccueil(profil) {
   montrer(
     encadreRecommandations(lectures.recommandations.valeur?.recommandations, {
       h,
+      ouvrir: (r) => ouvrirRecommandation(profil, r),
       jours: joursProposes(enJour(new Date())),
       // « Tu connais la date ? » (#345) : la date posée, sans tour du prof, et l'accueil se recalcule.
       poserDate: async (id, jour) => { try { await api(`eleves/${profil.slug}/lecons/${id}/controle`, { method: 'POST', body: { dateControle: jour } }); } catch { /* la recommandation reste */ } ecranAccueil(profil); },
@@ -1255,7 +1240,6 @@ async function ecranAccueil(profil) {
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
     encartPoint(lectures.point.valeur, { h }), // Point de la semaine (#246) : accessoire, omis en échec
-    encartBilans(lectures.bilans.valeur, lectures.epreuves.valeur), // Bilans et Épreuve externe : accessoire aussi
     h('div', { className: 'lecons-tete' },
       h('h2', {}, 'Mes leçons'),
       // Une action en retrait, sauf quand le réseau est vide : c'est alors la seule chose à faire, et le seul bouton plein.
@@ -2258,6 +2242,22 @@ function voileAttente() {
 async function ouvrirAttendu(profil, a) {
   const cadrage = await cadrer('attendu', a.texte);
   if (!cadrage) return; // annulé : rien n'est envoyé
+  await ouvrirCreation(profil, { corps: { attendu: a.id, cadrage }, sujet: a.texte, categorie: a.categorie, libelleRetour: 'Retour au programme' });
+}
+
+// Une recommandation de l'accueil qui ouvre une Leçon (#340) : le Bilan d'une matière ou d'une Épreuve externe (sans Cadrage),
+// une Leçon d'attendu ou une Nouvelle leçon sur une notion (avec « Tu en sais déjà… »).
+async function ouvrirRecommandation(profil, { action, creation }) {
+  if (action === 'attendu') return ouvrirAttendu(profil, { id: creation.attendu, texte: creation.texte, categorie: creation.categorie });
+  const cadrage = action === 'notion' ? await cadrer('libre', creation.sujet) : null;
+  if (action === 'notion' && !cadrage) return;
+  const corps = action === 'notion' ? { sujet: creation.sujet, cadrage } : creation.epreuve ? { bilan: creation.bilan, epreuve: creation.epreuve } : { bilan: creation.bilan };
+  const sujet = action === 'notion' ? creation.sujet : texteBilan(creation.bilan).titre;
+  return ouvrirCreation(profil, { corps, sujet, categorie: creation.categorie ?? creation.bilan, libelleRetour: 'Retour à l’accueil' });
+}
+
+// Le voile d'attente pendant que le serveur crée une Leçon (POST lecons) puis l'ouverture de la Leçon.
+async function ouvrirCreation(profil, { corps, sujet, categorie, libelleRetour }) {
   const voile = voileAttente();
   app.append(voile.element);
   let actif = true;
@@ -2265,9 +2265,9 @@ async function ouvrirAttendu(profil, a) {
   quitterEcran = () => { actif = false; voile.lever(); precedent(); };
   await new Promise((fini) => {
     const envoyer = async () => {
-      voile.attendre({ sujet: a.texte, categorie: a.categorie, mode: 'libre', slug: profil.slug });
+      voile.attendre({ sujet, categorie, mode: 'libre', slug: profil.slug });
       try {
-        const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { attendu: a.id, cadrage } });
+        const lecon = await api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: corps });
         if (actif) location.hash = `#/lecon/${lecon.id}`;
         fini();
       } catch (e) {
@@ -2276,7 +2276,7 @@ async function ouvrirAttendu(profil, a) {
           message: e instanceof TypeError || e instanceof SyntaxError ? undefined : e.message,
           reessayer: envoyer,
           revenir: () => { voile.element.remove(); fini(); },
-          libelleRetour: 'Retour au programme',
+          libelleRetour,
         });
       }
     };

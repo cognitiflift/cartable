@@ -1,7 +1,10 @@
 // L'encadré « Ton prof te recommande » de l'accueil (#339, ADR 0008) : les recommandations calculées par le serveur
-// (lib/recommandations.js, route `recommandations`), une ligne chacune. `liste` : [{ cible, lecon, action, libelle, raison, photo? }].
-// Ni note, ni pourcentage, ni reproche ; la raison n'est là que quand l'Élève peut la lire.
+// (lib/recommandations.js, route `recommandations`), une ligne chacune. `liste` : [{ cible, lecon, action, libelle, raison, photo?, nouveau, faite }],
+// figée pour la journée (#341) : « Nouveau » jusqu'au lendemain pour une entrée apparue en cours de journée, ✓ pour une
+// recommandation faite. Ni note, ni pourcentage, ni reproche ; la raison n'est là que quand l'Élève peut la lire.
 export const TITRE_RECOMMANDATIONS = 'Ton prof te recommande';
+export const TEXTE_TOUT_FAIT = 'Tout ce que je t’ai conseillé est fait ✓';
+export const toutEstFait = (liste) => liste?.length > 0 && liste.every((r) => r.faite);
 
 export const TEXTES_ACTION = {
   continuer: { texte: 'Continuer →', lien: (id) => `#/lecon/${id}` },
@@ -20,15 +23,16 @@ export function encadreRecommandations(liste, { h, jours = [], poserDate = () =>
     h('h2', { id: 'titre-encadre-prof' }, TITRE_RECOMMANDATIONS),
     h('ul', { className: 'recommandations' }, liste.map((r) => {
       const { texte, lien } = TEXTES_ACTION[r.action] ?? TEXTES_ACTION.continuer;
-      const ligne = r.action === 'date'
+      const ligne = r.action === 'date' && !r.faite
         ? h('div', { className: 'recommandation' },
-          h('strong', {}, r.libelle),
+          h('strong', {}, r.libelle, r.nouveau && h('span', { className: 'recommandation-nouveau' }, 'Nouveau')),
           h('select', { className: 'recommandation-date', ariaLabel: TEXTES_INTERRO_DECRITE.date, onchange: (ev) => { if (ev.target.value) poserDate(r.lecon, ev.target.value); } },
             h('option', { value: '' }, TEXTES_INTERRO_DECRITE.choisir), ...jours.map((j) => h('option', { value: j.jour }, j.libelle))))
-        : h('a', { className: 'recommandation', href: lien(r.lecon) },
-          h('strong', {}, r.libelle),
+        : h('a', { className: `recommandation${r.faite ? ' faite' : ''}`, href: lien(r.lecon) },
+          h('strong', {}, r.libelle, !r.faite && r.nouveau && h('span', { className: 'recommandation-nouveau' }, 'Nouveau')),
           r.raison && h('span', { className: 'doux' }, r.raison),
-          h('span', { className: 'encart-action' }, texte));
-      return h('li', {}, ligne, r.photo && h('button', { type: 'button', className: 'secondaire recommandation-photo', onclick: () => ajouterPhoto(r.lecon) }, TEXTES_INTERRO_DECRITE.photo));
-    })));
+          r.faite ? h('span', { className: 'recommandation-fait' }, '✓ Fait') : h('span', { className: 'encart-action' }, texte));
+      return h('li', {}, ligne, r.photo && !r.faite && h('button', { type: 'button', className: 'secondaire recommandation-photo', onclick: () => ajouterPhoto(r.lecon) }, TEXTES_INTERRO_DECRITE.photo));
+    }),
+    toutEstFait(liste) && h('p', { className: 'doux tout-fait' }, TEXTE_TOUT_FAIT)));
 }

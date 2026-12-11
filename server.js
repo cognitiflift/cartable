@@ -43,7 +43,7 @@ import { MOMENTS, validerMoment, validerHeures, heuresDe, fichierIcal } from './
 import { totauxRecompenses, validerAjustementEtoiles } from './lib/recompenses.js';
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
-import { recommandations, vueEleve } from './lib/recommandations.js';
+import { recommandations, ciblesEnBesoin, ecarteurDuJournal, majJournal, vueJournal } from './lib/recommandations.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
@@ -587,11 +587,21 @@ async function etatBulletins(slug) {
   return { ...vueBulletins(fichier), releve, categories, bilans: await bilansDe(slug), ...(releve?.etat === 'pret' && { proposees: matieresProposees(releve.releve) }) };
 }
 
-// « Ton prof te recommande » (#339, ADR 0008) : calculé à chaque lecture par l'appli, sans tour du prof. Au client, seulement ce
-// que l'Élève peut lire : jamais la raison d'une Lacune, d'un Bulletin ou d'une Matière à soutenir (`raisons` reste ici).
+// « Ton prof te recommande » (#339, #341, ADR 0008) : calculé par l'appli, sans tour du prof, puis figé dans le journal du jour
+// (`recommandations.json`) : la route écrit. Au client, seulement ce que l'Élève peut lire : jamais la raison d'une Lacune, d'un
+// Bulletin ou d'une Matière à soutenir (`raisons` reste dans le journal). Événements : « affichée » une fois par jour et par
+// cible, « faite » une fois.
 async function recommandationsDe(slug, maintenant) {
-  const [lecons, point, bulletins] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
-  return { recommandations: vueEleve(recommandations({ lecons, suggestions: point?.suggestions ?? [], soutenir: bulletins?.matieresASoutenir ?? [], maintenant })) };
+  const [lecons, point, bulletins, evenements] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f]), store.lireEvenements(slug)]);
+  const entree = { lecons, suggestions: point?.suggestions ?? [], soutenir: bulletins?.matieresASoutenir ?? [], maintenant };
+  const { liste, noter } = await store.modifierRecommandations(slug, (journal) => {
+    const candidates = recommandations({ ...entree, ecarter: ecarteurDuJournal(journal, maintenant) });
+    const [apres, { affichees, faites }] = majJournal(journal, candidates, { maintenant, lecons, evenements, existent: ciblesEnBesoin(entree) });
+    return [apres, { liste: apres.liste, noter: [...affichees.map((cible) => ['recommandation-affichee', cible]), ...faites.map((cible) => ['recommandation-faite', cible])] }];
+  });
+  const date = new Date(maintenant).toISOString();
+  for (const [type, cible] of noter) await noterEvenement(slug, { type, date, cible, lecon: cible.replace(/^lecon:/, '') });
+  return { recommandations: vueJournal(liste) };
 }
 
 // Emploi du temps (#267) : la grille active, le relevé en cours (comme le Bulletin : « en cours » sans tour qui

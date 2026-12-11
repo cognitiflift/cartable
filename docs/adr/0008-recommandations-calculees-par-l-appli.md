@@ -15,4 +15,17 @@ Raison : un tour du prof pour trier des données que l'appli a déjà serait len
 
 Options écartées : demander au prof de choisir et de formuler les recommandations (attente, tokens, résultat qui varie d'un affichage à l'autre) ; garder un encart par source, chacun avec sa règle (l'Élève continue de trier seul) ; une note de priorité montrée à l'Élève (contraire à « sans note ni reproche »).
 
-Premier volet. Le second (liste figée dans la journée, entrée d'une nouvelle recommandation par un rang strictement meilleur) complète cet ADR avec le journal du jour.
+## Second volet : la liste est figée dans la journée (#341)
+
+Recalculée à chaque affichage, la liste bougerait sous les yeux de l'Élève : une recommandation cochée disparaîtrait au profit d'une autre, et la mesure (« a-t-il fait ce qu'on lui a conseillé ? ») n'aurait pas de point fixe. Un **journal du jour** (`recommandations.json`, Espace personnel, écrit un à un comme les autres fichiers) fige donc la liste au premier affichage du jour local de l'Élève.
+
+- **Entrée.** Une nouvelle candidate n'entre en cours de journée que si son rang est strictement meilleur que celui de la plus faible recommandation non faite : elle la remplace et porte « Nouveau » jusqu'au lendemain. À rang égal, elle attend le lendemain. Une place libre ne s'ouvre qu'à un besoin de rang 1 ou de rang meilleur que la plus faible.
+- **Faite.** Compté depuis l'apparition : un quiz de page réussi (80 % ou plus, hors Pré-test) pour Continuer et pour un contrôle (une réponse à la Révision de la Leçon compte aussi) ; une Page de leçon terminée pour une Lacune. Le ✓ reste jusqu'au lendemain. Tout fait : « Tout ce que je t'ai conseillé est fait ✓ », la liste ne se remplit pas, seul un besoin de rang 1 peut encore entrer.
+- **Disparu autrement** (soutien décoché, Leçon archivée ou supprimée, date retirée) : la recommandation part sans bruit, sans reproche.
+- **Lassitude et expiration.** Affichée 3 jours sans être faite, une recommandation ne passe plus qu'un jour sur deux, sauf au rang 1 ; elle expire 14 jours après sa première apparition et ne revient que sur un nouveau signal (nouvelle date de contrôle, nouvelle Lacune). Seuils dans `lib/veille.js`, hypothèses à mesurer.
+- **Historique.** Le journal garde 14 jours de fiches `{ cible, jours affichés, issue }` (issue : faite, disparue, expirée) : la source de l'historique que lit #342.
+- **Mesure.** Événements « recommandation affichée » (une fois par jour et par cible) et « recommandation faite » (une fois), idempotents grâce au journal.
+
+Raison : la stabilité dans la journée rend la liste lisible et la mesure possible ; l'entrée par un rang strictement meilleur laisse passer l'urgence (un contrôle qui se rapproche) sans faire danser la liste pour un simple départage. La route de lecture écrit donc le journal ; le calcul, lui, reste pur (`lib/recommandations.js`).
+
+Options écartées : recalculer à chaque affichage (liste mouvante, pas de ✓ possible) ; figer sans jamais laisser entrer une urgence (un contrôle ajouté à 9 h attendrait demain) ; faire entrer toute candidate dans une place libre (la liste se remplit de rang 3, contre « mieux vaut rien que du remplissage »).

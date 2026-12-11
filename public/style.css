@@ -612,6 +612,10 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .recommandation-photo { min-height:2.75rem; margin-top:.3rem; padding:.4rem .8rem; border-radius:12px; }
 .interro-formulaire input[type=text] { width:100%; min-height:2.75rem; padding:.4rem .6rem; border:1px solid var(--bord); border-radius:10px; background:var(--carte); color:var(--texte); font:inherit; }
 .interro-sans-photo { margin:0 0 .6rem; }
+.recommandation-nouveau { display:inline-block; margin-left:.5rem; padding:.05rem .45rem; border-radius:999px; background:var(--nouveau); color:var(--sur-nouveau); font-size:.78rem; font-weight:800; vertical-align:middle; }
+.recommandation-fait { margin-top:.2rem; color:var(--vert); font-weight:800; }
+.recommandation.faite strong { color:var(--doux); }
+.tout-fait { margin:.6rem 0 0; font-weight:700; }
 .recommandation:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .point-matieres { display:grid; gap:.7rem; margin:.8rem 0; padding:0; list-style:none; }
 .point-matiere { padding:.7rem .9rem; border:1px solid var(--bord); border-radius:14px; background:var(--carte); }

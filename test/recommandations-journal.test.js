@@ -178,3 +178,13 @@ test('historique de 14 jours : les fiches closes plus anciennes sont retirées',
   j = affichage(j, '2026-12-16', { lecons: [] }).journal;
   assert.deepEqual(j.suivi, []);
 });
+
+test('Interro décrite (#345) : « tu connais la date ? » est faite quand la date est posée, et garde son ✓ le jour même', () => {
+  const interro = (extra = {}) => lecon('v', 'Sciences', { mode: 'revision', titre: 'Les volcans', sujet: 'Révision', creee: new Date(heure('2026-12-12')).toISOString(), interro: { categorie: 'Sciences', mots: 'les volcans' }, sansDocument: true, ...extra });
+  const matin = affichage(journalVide(), heure('2026-12-14', 9), { lecons: [interro()] });
+  assert.deepEqual(vueJournal(matin.journal.liste).map((e) => [e.action, e.faite, e.photo]), [['date', false, true]]);
+  const soir = affichage(matin.journal, heure('2026-12-14', 18), { lecons: [interro({ dateControle: '2026-12-18' })] });
+  const premiere = vueJournal(soir.journal.liste).find((e) => e.action === 'date');
+  assert.equal(premiere.faite, true);
+  assert.deepEqual(soir.faites, ['lecon:v']);
+});

@@ -13,13 +13,14 @@ import { etapesCoupDEnvoi, SECOUSSE, ECLAIR } from '/coup-d-envoi.js';
 import { gainsDuJour } from '/gains-du-jour.js';
 import { libelleRegenererBadge, notesRegenerationBadge, badgeRegenerationAbandonnee, NOTE_ABANDON_BADGE, INTRO_BADGES, reperesBadge, noteBadge, titreVersionsBadge, libelleVersionBadge, origineVersion, libellePalierApercu, libelleChoisirBadge, libelleBadgeParent } from '/carte-parent-badge-texte.js';
 import { INTRO_CARTES, VIDE_CARTES, reperesCarte, noteCarte, titreVersions, libelleVersion, noteStyleVersion, OPTIONS_STYLE, libelleChoixStyle, libelleChoisir, libelleRegenerer, libelleRegenerationEnCours, libelleRegenererCarte, VERSION_EN_COMPOSITION, notesRegeneration, regenerationAbandonnee, notesSaisons } from '/carte-parent-texte.js';
+import { recommandationsParent, texteRecommandationsFaites } from '/recommandations-parent-texte.js';
 import { cleCategorieCarte, objectifsDeCarte, libelleCarteLigne, dosCarteLigne, calquesDeCarte, profondeursDuFond, profondeurDeLAjout } from '/carte-ligne-texte.js';
 import { TEXTES_CARTE_GRANDE } from '/carte-grande-texte.js';
 import { DUREE_RESPIRATION, respiration, inclinaisonGyro, versLaCible, gyroscope } from '/carte-inclinaison.js';
 import { conclusionDesIndicateurs } from '/conclusion-parent.js';
 import {
   sectionIdees, ECHEC_LECTURE, cartoucheProposition, colonnesPropositions, questionCadrage, carteAttente, carteErreur, texteBilan,
-  confirmationFichiers, PHOTO_LECON, messageSujet, FICHIERS_MANQUANTS, TITRE_RELECTURE, titreAttente,
+  confirmationFichiers, PHOTO_LECON, messageSujet, TITRE_RELECTURE, titreAttente,
 } from '/nouvelle-lecon-texte.js';
 import { RAISONS_SIGNALEMENT } from '/kit/v1/quiz-logique.js';
 import { ErreurApi, chargerProfil, avecAttente, lireEnParallele, suivreEtape } from '/chargement.js';
@@ -40,7 +41,7 @@ import { TEXTES_REGLAGES } from '/reglages-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
 import { PREREQUIS_ACQUIS } from '/bulletin-texte.js';
 import { nomDuJour } from '/jours.js';
-import { joursProposes, SANS_DATE, TEXTES_INTERRO } from '/interro-texte.js';
+import { joursProposes, SANS_DATE, TEXTES_INTERRO, PHRASE_INTERRO_DECRITE } from '/interro-texte.js';
 import { plusDActions, ARCHIVER, SUPPRIMER, SECTION_ARCHIVEES, restaurerNom, supprimerNom, ECHEC_ARCHIVAGE } from '/archivage-texte.js';
 
 const app = document.getElementById('app');
@@ -253,6 +254,8 @@ const SECTIONS_PARENT = [
   { titre: '🧠 Objectifs Retenus', bloc: 'retient', rendu: ({ objectifs }) => listeOuVide(objectifs.retenus.map((o) => avecLecon(o.texte, o)), 'Aucun Objectif Retenu pour l’instant.') },
   // Soutien à l'autonomie (#158) : des questions ouvertes à poser, tirées des Objectifs Retenus récents, sans tour du prof.
   { titre: '🔭 À surveiller', bloc: 'aide', rendu: ({ alertes }, contexte) => alertesParent(alertes, contexte) },
+  // Recommandations du prof (#342) : celles du jour avec toutes leurs raisons, l'historique, les cibles écartées.
+  { titre: '🎯 Recommandations', bloc: 'aide', rendu: ({ recommandations }, contexte) => recommandationsParent(recommandations, contexte, { h, api, styleLigne }) },
   { titre: '📈 Matières à soutenir : semaine par semaine', bloc: 'aide', rendu: ({ tendance, absences, diagnostics }) => [tendanceParent(tendance ?? []), diagnosticsParent(diagnostics ?? []), absencesParent(absences ?? [])] },
   { titre: '📒 Bulletin et Matières à soutenir', bloc: 'aide', rendu: (_agregats, contexte) => bulletinParent(contexte) },
   // Programme de l'Élève par matière, et les épingles « Choisi pour toi » (#284) : proposer sans imposer.
@@ -324,7 +327,7 @@ const SECTIONS_PARENT = [
     h('p', {}, `Total (indicatif) : ${equivalentUsd(cout.total.coutUsd)} pour ${foisProf(cout.total.tours)} où le prof a répondu, Propositions comprises. L'abonnement se mesure en quota partagé, pas en argent dépensé.`),
     listeOuVide(cout.lecons.map((l) => h('li', {}, `${l.titre} : ${equivalentUsd(l.coutUsd)} (${foisProf(l.tours)})`)), 'Aucune Leçon.')] },
 // Indicateurs (#78) : sur les 4 dernières semaines, pour juger si l'appli aide à retenir et donne envie de revenir.
-  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier } }) => [
+  { titre: '📈 Indicateurs', bloc: 'reglages', replie: true, rendu: ({ indicateurs: { periode, planificateur, souvenir, retour, attente, retenu30, calibration, jeNeSaisPas, reussiteParRebond, revisionsDesJoursDus, predictions, questionsSignalees: qs, cartes, visitesSansSuite: visites, revisionsAvantControles: avantControles, bonneEnPremier: enPremier, recommandationsFaites } }) => [
     h('p', { className: 'doux' }, `Du ${new Date(`${periode.du}T12:00`).toLocaleDateString('fr-BE')} au ${new Date(`${periode.au}T12:00`).toLocaleDateString('fr-BE')}.`),
     h('p', {}, conclusionDesIndicateurs({ souvenir, retour, calibration })),
     h('details', { className: 'pour-les-curieux' }, h('summary', {}, 'Pour les curieux'),
@@ -349,6 +352,7 @@ const SECTIONS_PARENT = [
         ? `${revisionsDesJoursDus.pourcentage} % des jours (${revisionsDesJoursDus.faites} sur ${pluriel(revisionsDesJoursDus.jours, 'jour')})` : 'aucun jour de Questions dues.'),
       h('li', {}, 'Prédictions avant une partie de la page : ', predictions.faites
         ? `${pluriel(predictions.faites, 'faite')}, ${predictions.justes} juste${predictions.justes > 1 ? 's' : ''} (${predictions.pourcentage} %).` : 'aucune pour l’instant.'),
+      h('li', {}, 'Recommandations faites : ', texteRecommandationsFaites(recommandationsFaites)),
       h('li', {}, 'Cartes de ligne : ', texteDesCartes(cartes)),
       h('li', {}, 'Questions : ', `${pluriel(qs.signalees, 'signalée')}, ${pluriel(qs.retablies, 'rétablie')} sur la période ; ${pluriel(qs.suspectes, 'suspecte')} en ce moment.`),
       // #261 : vient-il sans réviser ? Révise-t-il avant ses contrôles ? Le prof écrit-il la bonne réponse en premier ?
@@ -1218,7 +1222,20 @@ async function ecranAccueil(profil) {
   const enTete = lecons.reduce((recente, l) => (l.derniereActivite > recente.derniereActivite ? l : recente), lecons[0]);
   const parCategorie = Object.groupBy(lecons.filter((l) => l !== enTete), (l) => l.categorie);
   montrer(
-    encadreRecommandations(lectures.recommandations.valeur?.recommandations, { h, ouvrir: (r) => ouvrirRecommandation(profil, r) }), // en tête : ton prof te recommande (#339), accessoire, omis en échec
+    encadreRecommandations(lectures.recommandations.valeur?.recommandations, {
+      h,
+      ouvrir: (r) => ouvrirRecommandation(profil, r),
+      jours: joursProposes(enJour(new Date())),
+      // « Tu connais la date ? » (#345) : la date posée, sans tour du prof, et l'accueil se recalcule.
+      poserDate: async (id, jour) => { try { await api(`eleves/${profil.slug}/lecons/${id}/controle`, { method: 'POST', body: { dateControle: jour } }); } catch { /* la recommandation reste */ } ecranAccueil(profil); },
+      // « 📷 Ajoute la photo de ta leçon » : le sélecteur de fichiers, puis le même envoi que le menu de la Leçon (#343).
+      ajouterPhoto: (id) => {
+        const l = lecons.find((x) => x.id === id);
+        if (!l) return;
+        const champ = h('input', { type: 'file', accept: '.pdf,image/*', multiple: true, hidden: true, onchange: () => { if (champ.files.length) ajouterPhotoALecon(l, [...champ.files]); } });
+        champ.click();
+      },
+    }), // en tête : ton prof te recommande (#339), accessoire, omis en échec
     h('a', { className: 'bouton-interro', href: '#/interro' }, TEXTES_INTERRO.bouton), // toujours là, même encadré caché (#344)
     recapitulatifSemaine(profil, rythme?.recapitulatif),
     bandeauDuJour(profil, { calendrier: badges?.calendrier, rythme, revisions, moment }),
@@ -2470,6 +2487,9 @@ function ecranPreparerInterro(profil) {
   const choix = { categorie: null, jour: undefined }; // jour : undefined (pas choisi), null (« Je ne sais pas encore »), AAAA-MM-JJ
   const fichiers = h('input', { id: 'interro-fichiers', type: 'file', multiple: true, accept: '.pdf,image/*' });
   const pagesChoisies = h('p', { className: 'doux', role: 'status' });
+  // Quelques mots à la place de la photo (#345) : une Interro décrite. S'il y a une photo, elle seule compte.
+  const mots = h('input', { id: 'interro-mots', type: 'text', maxLength: config.sujetMax, autocomplete: 'off', placeholder: T.motsExemple });
+  const motsDites = () => (fichiers.files.length ? '' : mots.value.trim());
   const erreur = h('p', { className: 'erreur', role: 'alert' });
   const voile = voileAttente();
   let actif = true;
@@ -2507,19 +2527,22 @@ function ecranPreparerInterro(profil) {
   const dansUneLecon = (id) => lancer(async () => {
     const base = `eleves/${profil.slug}/lecons/${id}`;
     if (choix.jour) await api(`${base}/controle`, { method: 'POST', body: { dateControle: choix.jour } });
-    return api(`${base}/sources`, { method: 'POST', body: { fichiers: await lire() } });
+    return motsDites() ? api(base) : api(`${base}/sources`, { method: 'POST', body: { fichiers: await lire() } }); // des mots : la date seule, sans tour du prof
   }, () => {});
   const nouvelleLecon = async () => {
     const cadrage = await cadrer('revision');
     if (!cadrage) return; // annulé : rien n'est envoyé
-    lancer(async () => api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { dateControle: choix.jour ?? undefined, fichiers: await lire(), cadrage } }), () => {});
+    lancer(async () => {
+      const corps = motsDites() ? { interro: { categorie: choix.categorie, mots: motsDites() } } : { fichiers: await lire() };
+      return api(`eleves/${profil.slug}/lecons`, { method: 'POST', body: { dateControle: choix.jour ?? undefined, ...corps, cadrage } });
+    }, () => {});
   };
 
   const rattachement = h('section', { className: 'carte interro-rattachement', hidden: true, ariaLabel: T.rattachement });
   const groupe = (titre, boutons) => boutons.length > 0 && h('div', { className: 'interro-groupe' }, h('h3', {}, titre), h('div', { className: 'cadrage-choix' }, boutons));
   const bouton = (libelle, onclick) => h('button', { type: 'button', className: 'secondaire', onclick }, libelle);
   const proposerRattachement = async () => {
-    const q = new URLSearchParams({ categorie: choix.categorie });
+    const q = new URLSearchParams({ categorie: choix.categorie, ...(motsDites() && { titre: motsDites() }) });
     const r = await api(`eleves/${profil.slug}/interro/rattachement?${q}`);
     const lecon = (l) => bouton(l.titre, () => dansUneLecon(l.id));
     rattachement.replaceChildren(
@@ -2535,7 +2558,7 @@ function ecranPreparerInterro(profil) {
 
   const formulaire = h('form', { className: 'carte colonne interro-formulaire', noValidate: true, onsubmit: async (ev) => {
     ev.preventDefault();
-    const manque = !choix.categorie ? T.manqueMatiere : choix.jour === undefined ? T.manqueJour : !fichiers.files.length ? FICHIERS_MANQUANTS : null;
+    const manque = !choix.categorie ? T.manqueMatiere : choix.jour === undefined ? T.manqueJour : !fichiers.files.length && !mots.value.trim() ? T.manquePhotoOuMots : null;
     erreur.textContent = manque ?? '';
     if (manque) return;
     try { await proposerRattachement(); } catch { erreur.textContent = T.echec; }
@@ -2543,6 +2566,7 @@ function ecranPreparerInterro(profil) {
   h('h3', {}, `1. ${T.matiere}`), matieres,
   h('h3', {}, `2. ${T.jour}`), jours,
   h('h3', {}, `3. ${T.photo}`), h('label', { htmlFor: 'interro-fichiers' }, T.photoAide), fichiers, pagesChoisies,
+  h('label', { htmlFor: 'interro-mots' }, T.mots), mots,
   h('button', {}, T.continuer), erreur);
 
   document.title = `${T.titre} · Cartable`;
@@ -2782,6 +2806,8 @@ async function ecranSession(profil, id, pageDemandee = null, { apercu = false } 
   afficher();
   montrer(
     entete,
+    // Interro décrite sans photo (#345) : phrase fixe de l'appli, pas du prof.
+    lecon.interro && lecon.sansDocument && h('p', { className: 'doux interro-sans-photo', role: 'note' }, PHRASE_INTERRO_DECRITE),
     h('div', { className: 'seance' }, panneau, calque, fiche, revisions));
 }
 

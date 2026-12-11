@@ -28,7 +28,7 @@ import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
 import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine } from './lib/rythme.js';
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal } from './lib/jour.js';
-import { rattachementInterro } from './lib/interro.js';
+import { rattachementInterro, contexteInterro, consigneInterroDecrite } from './lib/interro.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations, historiqueRevision } from './lib/preparation.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
@@ -44,6 +44,7 @@ import { totauxRecompenses, validerAjustementEtoiles } from './lib/recompenses.j
 import { validerReleve, matieresProposees, enregistrerBulletin, basculerMatiere, categoriesDuNiveau, vueBulletins, consignesBulletin, competencesEvaluees, estNonAcquis } from './lib/bulletin.js';
 import { validerGrille, grilleVide, enregistrerGrille, grilleActive, vueEmploiDuTemps, consignesEmploiDuTemps } from './lib/emploi-du-temps.js';
 import { recommandations, ciblesEnBesoin, ecarteurDuJournal, majJournal, vueJournal } from './lib/recommandations.js';
+import { ecarterCible, retablirCible, ecarteurDesCibles, vueParent as vueParentRecommandations, matieresSansDonnee, CIBLE_VALIDE } from './lib/recommandations-parent.js';
 import { nouvellesSuggestions, suggestionsAvecIssue, encartsDeLAccueil, questionsDeLaSuggestion, cleSuggestion, suggestionsNonTransmises, suggestionTransmise, avecSuggestions } from './lib/suggestions.js';
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
@@ -603,12 +604,16 @@ async function recommandationsDe(slug, maintenant) {
     epreuves: epreuvesAVenir(sessions, profil, maintenant), chapitres: alertes.chapitres, epingles, attendus: attendusDuReperage(listes, niveau, Object.keys(listes[niveau] ?? {})), nonAcquis,
     grille: grilleActive(emploiDuTemps), quotaEpuise: quotaEpuise(slug, maintenant) };
   const { liste, noter } = await store.modifierRecommandations(slug, (journal) => {
-    const candidates = recommandations({ ...entree, ecarter: ecarteurDuJournal(journal, maintenant) });
-    const [apres, { affichees, faites }] = majJournal(journal, candidates, { maintenant, lecons, evenements, existent: ciblesEnBesoin(entree) });
-    return [apres, { liste: apres.liste, noter: [...affichees.map((cible) => ['recommandation-affichee', cible]), ...faites.map((cible) => ['recommandation-faite', cible])] }];
+    // Cibles écartées par le parent (#342) : jamais recommandées, et sorties sans bruit de la liste du jour.
+    const ecartee = ecarteurDesCibles(journal), lassee = ecarteurDuJournal(journal, maintenant);
+    const candidates = recommandations({ ...entree, ecarter: (c) => ecartee(c) || lassee(c) });
+    const existent = new Set([...ciblesEnBesoin(entree)].filter((cible) => !ecartee({ cible })));
+    const [apres, { affichees, faites }] = majJournal(journal, candidates, { maintenant, lecons, evenements, existent });
+    const source = (cible) => apres.liste.find((e) => e.cible === cible)?.source;
+    return [apres, { liste: apres.liste, noter: [...affichees.map((cible) => ['recommandation-affichee', cible, source(cible)]), ...faites.map((cible) => ['recommandation-faite', cible, source(cible)])] }];
   });
   const date = new Date(maintenant).toISOString();
-  for (const [type, cible] of noter) await noterEvenement(slug, { type, date, cible, ...(cible.startsWith('lecon:') && { lecon: cible.slice(6) }) });
+  for (const [type, cible, source] of noter) await noterEvenement(slug, { type, date, cible, ...(cible.startsWith('lecon:') && { lecon: cible.slice(6) }), ...(source && { source }) });
   return { recommandations: vueJournal(liste) };
 }
 
@@ -625,6 +630,22 @@ async function etatEmploiDuTemps(slug) {
   let releve = fichier?.releve ?? null;
   if (releve?.etat === 'en-cours' && !taches.travaille('emploiDuTemps', slug)) releve = { etat: 'echec' };
   return { ...vueEmploiDuTemps(fichier), releve, categories: categoriesDuNiveau(profil.niveau) };
+}
+
+// Rubrique « Recommandations » de la Vue parent (#342) : celles du jour avec toutes leurs raisons, l'historique de 14 jours, les
+// cibles écartées, et les matières de la grille sans donnée de classe depuis 4 semaines. Lecture seule : le journal n'est écrit
+// que par l'accueil de l'Élève.
+async function recommandationsParent(slug, { lecons, point, bulletins, maintenant }) {
+  const [journal, edt] = await Promise.all([store.modifierRecommandations(slug, (j) => [j, j]), store.lireEmploiDuTemps(slug)]);
+  return { ...vueParentRecommandations(journal, { lecons, maintenant }),
+    sansDonnee: matieresSansDonnee({ grille: grilleActive(edt), points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [], maintenant }) };
+}
+
+// « Ne plus recommander » (ecartee: true) ou « Rétablir » (false) une cible : { cible, libelle, ecartee } ; l'accueil n'en parle plus.
+async function ecarterRecommandation(slug, corps, maintenant) {
+  const { cible, libelle, ecartee } = corps ?? {};
+  if (typeof cible !== 'string' || !CIBLE_VALIDE.test(cible) || typeof ecartee !== 'boolean') throw new HttpError(400, 'Cible ou choix invalide');
+  await store.modifierRecommandations(slug, (j) => [ecartee ? ecarterCible(j, { cible, libelle: typeof libelle === 'string' ? libelle : cible, maintenant }) : retablirCible(j, cible), null]);
 }
 
 // Bilans (#245) : pour chaque Matière à soutenir, s'il est à proposer, la Leçon Bilan déjà ouverte, et `repli` quand le
@@ -1117,6 +1138,26 @@ async function nouvelleRevision(slug, { fichiers, dateControle, cadrage: brut },
   return tourDeParole({ slug, id: lecon.id, prompt: promptCadrage(prompt, cadrage), affiche, premier: true, maintenant });
 }
 
+// Interro décrite (#345, spec #338 §3) : quelques mots, sans photo. Leçon de révision sans Document source, marquée par sa
+// matière et ses mots ; le prof reçoit la mission, le contexte de la matière et la limite de 3 ou 4 Objectifs.
+async function nouvelleInterroDecrite(slug, { interro, dateControle, cadrage: brut }, maintenant) {
+  const mots = typeof interro?.mots === 'string' ? interro.mots.trim() : '';
+  if (!mots) throw new HttpError(400, 'Dis-moi en quelques mots ce que tu dois savoir');
+  if (mots.length > SUJET_MAX) throw new HttpError(400, `C'est un peu long (${SUJET_MAX} caractères au plus)`);
+  const profil = await store.lireEleve(slug);
+  if (!categoriesDuNiveau(profil.niveau).includes(interro.categorie)) throw new HttpError(400, 'Matière inconnue');
+  const cadrage = validerCadrage(brut, 'revision');
+  const controle = jourValide(dateControle) ? dateControle : null;
+  const [lecons, fichierPoint, bulletins, listes] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f]), ATTENDUS]);
+  const contexte = contexteInterro({ categorie: interro.categorie, fichierPoint, bulletins, listes, lecons, maintenant });
+  const lecon = await store.creerLecon(slug, { sujet: 'Révision', mode: 'revision', cadrage, dateControle: controle, interro: { categorie: interro.categorie, mots } });
+  const prompt = [
+    consigneInterroDecrite({ mots, niveau: profil.niveau, dateControle: controle, ...contexte }),
+    consignePremierTour('revision', cadrage, { document: false }),
+  ].join('\n');
+  return tourDeParole({ slug, id: lecon.id, prompt: promptCadrage(prompt, cadrage), affiche: `📝 Mon interro : ${mots}.`, premier: true, maintenant });
+}
+
 // Le prochain tour du prof reçoit le document et les Objectifs de la Leçon (mode inchangé).
 async function ajouterDocumentSource(slug, id, fichiers, maintenant) {
   const lecon = await store.lireLecon(slug, id); // 404 si absente
@@ -1494,6 +1535,10 @@ async function api(req, res, segments) {
   } else if (r2 === 'parent' && id === 'epingles' && !r3 && m === 'PUT') {
     // Épingle « Choisi pour toi » posée ou retirée : { categorie, id, epingle } → la matière à jour.
     return json(res, 200, await basculerEpingleDe(slug, await lireCorps(req), maintenant));
+  } else if (r2 === 'parent' && id === 'recommandations' && !r3 && m === 'PUT') {
+    await ecarterRecommandation(slug, await lireCorps(req), maintenant);
+    const [lecons, point, bulletins] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f]), store.modifierBulletins(slug, (f) => [f, f])]);
+    return json(res, 200, await recommandationsParent(slug, { lecons, point, bulletins, maintenant }));
   } else if (r2 === 'parent' && id === 'alertes' && !r3) {
     // « Ignorer » une alerte de veille (#250) : { cle } ; elle revient à la prochaine erreur dans la matière ou la Leçon.
     if (m === 'POST') {
@@ -1513,7 +1558,7 @@ async function api(req, res, segments) {
       const tendance = tendanceMatieres({ matieres: bulletins?.matieresASoutenir ?? [], points: pointsDe(point), lecons, bulletins: bulletins?.bulletins ?? [] });
       // Veille (#250) : Matières à surveiller et Chapitres en difficulté ; rien ne bascule sans le parent.
       const alertes = alertesVeille({ lecons, soutenir: bulletins?.matieresASoutenir ?? [], ignorees: bulletins?.alertesIgnorees ?? {}, maintenant });
-      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsAvecSuggestions(diagnosticsDuPoint(pointsDe(point), lecons), point?.suggestions, lecons, maintenant) });
+      return json(res, 200, { ...vueParent(lecons, { couts, maintenant, evenements, badges, cartes, objectif: await objectifDe(slug) }), epreuves: await epreuvesDe(slug, maintenant), tendance, alertes, recommandations: await recommandationsParent(slug, { lecons, point, bulletins, maintenant }), absences: absencesDesPoints(pointsDe(point)), diagnostics: diagnosticsAvecSuggestions(diagnosticsDuPoint(pointsDe(point), lecons), point?.suggestions, lecons, maintenant) });
     }
   } else if (r2 === 'indicateurs' && !id) {
     // Indicateurs (#78) : calculés sur la période demandée à partir des événements datés, jamais de tour du prof.
@@ -1670,6 +1715,7 @@ async function api(req, res, segments) {
       }
       if (m === 'POST') {
         const corps = await lireCorps(req, 40_000_000);
+        if (corps.interro && !corps.fichiers) return json(res, 201, await nouvelleInterroDecrite(slug, corps, maintenant));
         if (corps.fichiers) return json(res, 201, await nouvelleRevision(slug, corps, maintenant));
         if (typeof corps.attendu === 'string') {
           const { statut, lecon } = await leconDAttenduOuNouvelle(slug, corps.attendu, corps.cadrage, maintenant);

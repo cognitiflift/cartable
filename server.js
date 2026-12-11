@@ -28,6 +28,7 @@ import { regleObjectif, tempsActifParJour } from './lib/temps-actif.js';
 import { activiteParJour, joursTravailles, meilleureSerie, objectifDuJour, reparationDeSerie, serieDeJours, recapitulatifSemaine } from './lib/rythme.js';
 import { VARIANTES_PAR_QUESTION } from './lib/variantes.js';
 import { jourValide, minuitDu, jourLocal } from './lib/jour.js';
+import { rattachementInterro } from './lib/interro.js';
 import { pagePrevue, preparationUtilisable, bilanPreparations, historiqueRevision } from './lib/preparation.js';
 import { fusionnerCartes, ajouterCoutCarte, retournerCarte, reglerSon, reprendreCompositions, vueCartes, prochaineAComposer, commencerComposition, terminerComposition, echouerComposition, generiquesEpuisees, choisirVersion, demanderRegeneration, demanderRegenerationsAuto, prochaineARegenerer, prochaineAutoARegenerer, derniersStyles, commencerRegeneration, terminerRegeneration, echouerRegeneration } from './lib/cartes.js';
 import { demanderRegenerationBadge, prochainBadgeARegenerer, commencerRegenerationBadge, terminerRegenerationBadge, echouerRegenerationBadge, reprendreRegenerationsBadge, ajouterCoutBadge } from './lib/cartes-badge.js';
@@ -1623,6 +1624,13 @@ async function api(req, res, segments) {
     return json(res, 200, programme);
   } else if (r2 === 'recommandations' && !id && m === 'GET') {
     return json(res, 200, await recommandationsDe(slug, maintenant));
+  } else if (r2 === 'interro' && id === 'rattachement' && m === 'GET') {
+    // Préparer une interro (#344) : où ranger la photo de la matière choisie, sans tour du prof.
+    const demande = new URL(req.url, 'http://x').searchParams;
+    const categorie = demande.get('categorie');
+    if (!categoriesDuNiveau((await store.lireEleve(slug)).niveau).includes(categorie)) throw new HttpError(400, 'Matière inconnue');
+    const [lecons, fichierPoint] = await Promise.all([store.leconsLues(slug, { maintenant }), store.modifierPoint(slug, (f) => [f, f])]);
+    return json(res, 200, rattachementInterro({ categorie, titre: demande.get('titre') ?? '', lecons, fichierPoint, maintenant }));
   } else if (r2 === 'bilans' && !id && m === 'GET') {
     return json(res, 200, await bilansDe(slug));
   } else if (r2 === 'epreuves' && !id && m === 'GET') {
@@ -1683,6 +1691,13 @@ async function api(req, res, segments) {
       return json(res, 200, await rebond(slug, id, await lireCorps(req), maintenant));
     } else if (r3 === 'demarrage' && m === 'POST') {
       return json(res, 200, await demarrerLeconDuPoint(slug, id, maintenant));
+    } else if (r3 === 'controle' && m === 'POST') {
+      // Date de contrôle d'une Leçon existante (#344) : une date à venir, qui remplace l'ancienne.
+      const { dateControle } = await lireCorps(req);
+      if (!jourValide(dateControle) || dateControle < jourLocal(maintenant)) throw new HttpError(400, 'Choisis un jour à venir');
+      const lecon = await store.lireLecon(slug, id); // 404 si absente
+      if (lecon.archivee) throw new HttpError(409, "Cette leçon est rangée : restaure-la d'abord");
+      return json(res, 200, await occuper(slug, id, () => store.definirDateControle(slug, id, dateControle)));
     } else if (r3 === 'sources' && m === 'POST') {
       // Document source ajouté à une Leçon existante (#343) : mêmes formats et limites qu'à la création d'une Leçon de révision.
       const { fichiers } = await lireCorps(req, 40_000_000);

@@ -142,6 +142,14 @@ test('attendu épinglé sans Leçon : « Choisi pour toi », Leçon d’attendu,
   assert.deepEqual(reco({ epingles: { Sciences: ['inconnu'] }, attendus }), [], 'attendu hors liste');
 });
 
+test('attendu en cours dans un Bilan (#351) : épingle et notion vue mènent à ce Bilan, « Continuer »', () => {
+  const attendus = { Sciences: [{ id: 's-01', texte: 'Distinguer mélange et corps pur' }] };
+  const b = lecon('bil', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: 'Distinguer mélange et corps pur' }], rates: [1] }, objectifs: [{ texte: 'Distinguer mélange et corps pur', atteint: false, retenu: false }], versAcquis: null });
+  assert.equal(reco({ epingles: { Sciences: ['s-01'] }, attendus, lecons: [b] }).some((r) => r.cible === 'attendu:s-01'), false);
+  const [r] = reco({ lecons: [b], points: [point(2, { categorie: 'Sciences', notion: 'les mélanges', attendu: 's-01' })], attendus });
+  assert.deepEqual([r.cible, r.action], ['lecon:bil', 'continuer']);
+});
+
 // ── Rang 4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('rang 4 : une Leçon scolaire sans signal de classe depuis 4 semaines', () => {
   const rang = (extra, points = []) => reco({ lecons: [scolaire('a', 'Français', { creee: MAINTENANT - 29 * JOUR, ...extra })], points })[0].rang;

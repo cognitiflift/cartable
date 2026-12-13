@@ -12,7 +12,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua, attendre } fro
 
 const raison = raisonNavigateur();
 
-let dossier, environnement, base, cdp, slug, slugSansListe, slugVu;
+let dossier, environnement, base, cdp, slug, slugSansListe, slugVu, slugPoint, idContinuer;
 
 // Attendus de la vraie liste de Sciences de S1 (attendus/secondaire-1/sciences.json).
 const ECOSYSTEME = 'Décrire un écosystème : biotope, biocénose et relations entre vivants (prédation, parasitisme, coopération, compétition)';
@@ -46,6 +46,20 @@ before(async () => {
     { categorie: 'Sciences', notion: 'Les mélanges et corps purs', questions: false, attendu: 's1-sciences-10', creneaux: [{ jour: 'lundi', periodes: [1] }] },
     { categorie: 'FHGES', notion: 'Les cartes', questions: false },
   ] }] }));
+  // « Faire le point » (#352) : Sciences sans Bilan, Mathématiques avec un Bilan en cours, Français avec un Bilan dont le quiz date d'hier.
+  slugPoint = (await store.creerEleve({ pseudo: 'Point-Nav', age: 12, niveau: 'Secondaire 1' })).slug;
+  const bilan = async (categorie, { rates, hier = false } = {}) => {
+    const l = await store.creerLecon(slugPoint, { sujet: `Bilan de ${categorie}`, mode: 'libre', bilan: { categorie, niveau: 'Secondaire 1', attendus: [], repli: false, perimetre: 'matiere' } });
+    const dir = path.join(eleves, slugPoint, 'lecons', l.id);
+    await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: l.sujet, categorie, objectifs: [] }));
+    const etat = JSON.parse(await fs.readFile(path.join(dir, 'etat.json'), 'utf8'));
+    if (rates) etat.bilan.rates = rates;
+    if (hier) etat.scores = [{ score: 50, objectifs: [], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }];
+    await fs.writeFile(path.join(dir, 'etat.json'), JSON.stringify(etat));
+    return l.id;
+  };
+  idContinuer = await bilan('Mathématiques');
+  await bilan('Français', { rates: [], hier: true });
   environnement = await ouvrirEnvironnement({ dossier });
   ({ base, cdp } = environnement);
   await cdp.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -134,5 +148,32 @@ test('Programme : « Vu en classe » en tête de Sciences avec le jour du Point,
   await cdp.evaluer(`location.hash = '#/programme/FHGES'; true`);
   await jusqua(() => cdp.evaluer(`location.hash === '#/programme/FHGES' && document.querySelector('.programme h2')?.textContent === 'FHGES'`), 'vue FHGES');
   assert.equal(await cdp.evaluer(`!!document.querySelector('.programme-vu')`), false, 'pas de « Vu en classe » sans attendu relié');
+  assert.deepEqual(cdp.erreursPage, []);
+});
+
+test('Programme : « Faire le point » sous la matière, trois libellés selon l’état, sans défilement horizontal', { skip: raison, timeout: 60_000 }, async () => {
+  await ouvrirAccueil(slugPoint);
+  const libelle = async (categorie) => {
+    await cdp.evaluer(`location.hash = '#/programme/${categorie}'; true`);
+    await jusqua(() => cdp.evaluer(`document.querySelector('.programme h2')?.textContent === '${categorie}'`), `vue ${categorie}`);
+    return cdp.evaluer(`(() => {
+      const b = document.querySelector('.programme-point');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      const resume = document.querySelector('.programme-resume').getBoundingClientRect();
+      const premier = document.querySelector('.programme-theme').getBoundingClientRect();
+      return { texte: b.textContent, haut: r.height >= 44, sousLeResume: r.top >= resume.bottom, avantLesAttendus: r.bottom <= premier.top, large: document.documentElement.scrollWidth <= innerWidth };
+    })()`);
+  };
+  for (const [categorie, texte] of [['Sciences', 'Faire le point'], ['Mathématiques', 'Continuer'], ['Français', 'Refaire le point']]) {
+    const b = await libelle(categorie);
+    assert.equal(b?.texte, texte, categorie);
+    assert.deepEqual([b.haut, b.sousLeResume, b.avantLesAttendus, b.large], [true, true, true, true], `${categorie} : touchable, sous le résumé, sans défilement horizontal`);
+    assert.doesNotMatch(await cdp.evaluer(`document.getElementById('app').textContent`), /bilan|test|évaluation|examen/i, 'jamais le mot « Bilan » côté Élève');
+  }
+  // « Continuer » ouvre le point en cours.
+  await libelle('Mathématiques');
+  await cdp.evaluer(`document.querySelector('.programme-point').click(); true`);
+  await jusqua(() => cdp.evaluer(`location.hash === '#/lecon/${idContinuer}'`), 'point en cours ouvert');
   assert.deepEqual(cdp.erreursPage, []);
 });

@@ -70,7 +70,7 @@ test('Bilan : créé par l’API, quiz des attendus, attendus ratés devenus Obj
   const [premier] = lecon.bilan.attendus;
   assert.ok(premier?.texte, 'attendus lus dans attendus/');
   assert.match(await fs.readFile(path.join(dossier, 'dernier-prompt'), 'utf8'), /Mission à écrire dans MISSION\.md : « combler les attendus ratés »/);
-  assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).status, 400, 'un seul Bilan par matière');
+  assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).status, 409, 'pas de 2e Bilan tant que le premier est en cours');
 
   // Quiz : a1 raté, a2 juste.
   const corps = { score: 50, page: '0001-bilan.html', objectifs: [], questions: [

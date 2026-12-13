@@ -30,6 +30,10 @@ export const TEXTES_PROGRAMME = {
   retourMatieres: '← Mes matières',
   vuEnClasse: 'Vu en classe',
   choisis: 'Choisi pour toi',
+  // « Faire le point » (#352) : jamais le mot « Bilan » côté Élève.
+  fairePoint: 'Faire le point',
+  continuerPoint: 'Continuer',
+  refairePoint: 'Refaire le point',
   // Vue parent (#284) : rubrique Programme et épingles « Choisi pour toi ».
   epingler: '📌 Épingler',
   retirerEpingle: 'Retirer l’épingle',
@@ -44,3 +48,6 @@ export const TEXTES_PROGRAMME = {
 
 // Nom accessible du bouton d'épingle : sans emoji, avec l'attendu qu'il touche (plusieurs boutons pareils par matière).
 export const libelleEpingle = ({ texte, epingle }) => `${epingle ? 'Retirer l’épingle' : 'Épingler'} : ${texte}`;
+
+// Libellé du bouton de la matière d'après l'état du point (`point.etat`) ; null (pas de bouton) le jour même du quiz.
+export const libellePoint = (etat) => ({ faire: TEXTES_PROGRAMME.fairePoint, continuer: TEXTES_PROGRAMME.continuerPoint, refaire: TEXTES_PROGRAMME.refairePoint })[etat] ?? null;

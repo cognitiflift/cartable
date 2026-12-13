@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
-import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
+import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
 const listes = {
@@ -63,6 +63,22 @@ test('Objectifs du Bilan : les textes des attendus ratés, dans l’ordre', () =
 test('Bilans à proposer : une Matière à soutenir sans Leçon Bilan', () => {
   const lecons = [{ bilan: { categorie: 'Français' } }, { mode: 'libre' }];
   assert.deepEqual(bilansAProposer(['Français', 'Mathématiques'], lecons), ['Mathématiques']);
+});
+
+test('Bilans à proposer : un Bilan d’épreuve ne compte pas comme Bilan de la matière', () => {
+  const lecons = [{ bilan: { categorie: 'Français', epreuve: 'ceb-2027' } }, { bilan: { categorie: 'Mathématiques', perimetre: 'matiere' } }];
+  assert.deepEqual(bilansAProposer(['Français', 'Mathématiques'], lecons), ['Français']);
+});
+
+test('périmètre d’un Bilan : lu tel quel, ou déduit de l’épreuve pour un ancien Bilan', () => {
+  assert.equal(perimetreDuBilan({ categorie: 'Français', perimetre: 'theme', theme: 'Verbes' }), 'theme');
+  assert.equal(perimetreDuBilan({ categorie: 'Français', perimetre: 'matiere' }), 'matiere');
+  assert.equal(perimetreDuBilan({ categorie: 'Français' }), 'matiere');
+  assert.equal(perimetreDuBilan({ categorie: 'Français', epreuve: 'ceb-2027' }), 'epreuve');
+  assert.equal(perimetreDuBilan({ categorie: 'Français', perimetre: 'epreuve', epreuve: 'ceb-2027' }), 'epreuve');
+  assert.equal(estBilanDeMatiere({ bilan: { categorie: 'Français' } }), true);
+  assert.equal(estBilanDeMatiere({ bilan: { categorie: 'Français', epreuve: 'x' } }), false);
+  assert.equal(estBilanDeMatiere({ mode: 'libre' }), false);
 });
 
 test('consignes du Bilan : liste numérotée, ids a<n>, et repli sur le bulletin dit au prof', () => {

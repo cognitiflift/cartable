@@ -49,7 +49,7 @@ import { nouvellesSuggestions, suggestionsAvecIssue, questionsDeLaSuggestion, cl
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
-import { attendusDuBilan, bilansAProposer, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
+import { attendusDuBilan, bilansAProposer, estBilanDeMatiere, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { creerAttribution } from './lib/attribution.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -655,7 +655,7 @@ async function bilansDe(slug) {
   const matieres = fichier?.matieresASoutenir ?? [];
   const aProposer = bilansAProposer(matieres, lecons);
   return matieres.map((categorie) => {
-    const lecon = lecons.find((l) => l.bilan?.categorie === categorie);
+    const lecon = lecons.find((l) => estBilanDeMatiere(l) && l.bilan.categorie === categorie);
     return { categorie, repli: attendusDuBilan(listes, profil.niveau, categorie).repli, proposer: aProposer.includes(categorie), ...(lecon && { lecon: lecon.id, fait: Array.isArray(lecon.bilan.rates) }) };
   });
 }
@@ -708,7 +708,7 @@ async function nouveauBilan(slug, categorie, maintenant) {
   const matiere = fichier.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === categorie) ?? null;
   const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, matiere, { prerequisAcquis: profil.prerequisAcquis });
   const sujet = `Bilan de ${categorie}`;
-  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli } });
+  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli, perimetre: 'matiere' } });
   const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
   return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
 }
@@ -1011,7 +1011,7 @@ async function nouveauBilanEpreuve(slug, categorie, idEpreuve, maintenant) {
   const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, null, { prerequisAcquis: profil.prerequisAcquis });
   const dateControle = controleDiscipline(epreuve, categorie);
   const sujet = `Bilan ${epreuve.nom} : ${discipline.nom}`;
-  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', dateControle, bilan: { categorie, niveau: profil.niveau, attendus, repli, epreuve: epreuve.id } });
+  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', dateControle, bilan: { categorie, niveau: profil.niveau, attendus, repli, perimetre: 'epreuve', epreuve: epreuve.id } });
   const prompt = [
     consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere: null, mission: missionEpreuve(epreuve.nom) }),
     `[Ce Bilan prépare l'épreuve externe ${epreuve.nom} (${discipline.nom}), le ${dateControle}.${repli ? ` Il n'y a pas de bulletin : appuie-toi sur les attendus de fin de ${profil.niveau} du référentiel du tronc commun pour cette discipline.` : ''} Pose des questions dans l'esprit des épreuves des années précédentes.]`,

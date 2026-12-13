@@ -29,6 +29,11 @@ test('Bilan : une Matière à soutenir sans Bilan, « Ton point de départ », r
   assert.ok(!JSON.stringify(vueEleve([r])).toLowerCase().includes('soutien'), 'ni raison ni libellé ne parlent de soutien');
 });
 
+test('Bilan : un Bilan d’épreuve seul ne retire pas « Ton point de départ »', () => {
+  const epreuve = lecon('e', 'Mathématiques', { bilan: { categorie: 'Mathématiques', epreuve: 'ceb-2027', perimetre: 'epreuve' } });
+  assert.ok(ids(reco({ soutenir: ['Mathématiques'], lecons: [epreuve] })).includes('bilan:Mathématiques'));
+});
+
 test('Bilan : déjà ouvert, plus de point de départ ; ses attendus ratés non atteints sont à continuer (rang 3)', () => {
   const bilan = lecon('b', 'Mathématiques', { bilan: { categorie: 'Mathématiques', rates: [1] }, objectifs: objectifs(false, true) });
   const [r, ...autres] = reco({ soutenir: ['Mathématiques'], lecons: [bilan] });

@@ -50,7 +50,7 @@ import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
 import { attendusDuBilan, bilansAProposer, estBilanDeMatiere, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
-import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
+import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconAOuvrir, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { creerAttribution } from './lib/attribution.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
 
@@ -722,7 +722,7 @@ async function leconDAttenduOuNouvelle(slug, idAttendu, brut, maintenant) {
   const [profil, bulletins, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug, { maintenant }), ATTENDUS]);
   const attendu = attenduDeLId(listes, idAttendu);
   if (!attendu || attendu.niveau !== profil.niveau) throw new HttpError(400, "Cet attendu n'est pas dans ton programme");
-  const existante = leconDAttendu(lecons, idAttendu);
+  const existante = leconAOuvrir(lecons, idAttendu);
   if (existante) return { statut: 200, lecon: await store.lireLecon(slug, existante.id, { maintenant }) };
   // Vérifié après les lectures et sans `await` jusqu'au `set` : un toucher arrivé pendant ces lectures voit la création.
   if (attendusEnCreation.has(cle)) return { statut: 200, lecon: await attendusEnCreation.get(cle) };

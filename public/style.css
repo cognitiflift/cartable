@@ -1006,6 +1006,7 @@ button.cg-fermer, button.cg-gyro, button.cg-fermer:hover, button.cg-gyro:hover {
 button.programme-attendu { width:100%; text-align:left; font-weight:400; }
 a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .programme-resume { font-variant-numeric:tabular-nums; }
+.programme-point { min-height:2.75rem; margin-top:.8rem; }
 .programme-theme { margin-top:1.4rem; }
 .programme-theme h3 { margin:0; }
 .programme-attendu { align-items:flex-start; }

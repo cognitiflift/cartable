@@ -2,10 +2,10 @@
 // d'abord, chacune avec son résumé), puis, pour une matière, tous ses attendus par thème dans l'ordre du référentiel.
 // Chaque attendu est une rangée pleine largeur : sa station (dessinée par `station`, sans nouveau dessin), son texte
 // entier, son état en mots. Ni note, ni pourcentage, ni comparaison.
-// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu } de public/app.js (pas
+// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu, ouvrirPoint } de public/app.js (pas
 // d'import circulaire).
 
-import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, texteResume, texteVuLe } from './programme-texte.js';
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libellePoint, texteResume, texteVuLe } from './programme-texte.js';
 
 export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
 
@@ -63,6 +63,23 @@ const toucherAttendu = (ouvrirAttendu) => async (attendu) => {
 const sectionAttendus = (titre, attendus, outils, classe = '') => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
   outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((attendu) => outils.h('li', {}, rangeeEleve(attendu, outils)))));
 
+// Bouton « Faire le point » (#352) sous le résumé de la matière : 'faire', 'continuer' (ouvre le point en cours) ou
+// 'refaire' (une nouvelle Leçon, l'ancienne reste) ; aucun le jour même du quiz. Désactivé pendant l'appel.
+const boutonPoint = ({ point, categorie }, { h, ouvrirPoint }) => {
+  const libelle = libellePoint(point?.etat);
+  if (!libelle) return null;
+  const bouton = h('button', { type: 'button', className: 'secondaire programme-point', onclick: async () => {
+    if (point.etat === 'continuer' && point.lecon) { location.hash = `#/lecon/${point.lecon}`; return; }
+    bouton.disabled = true;
+    try {
+      await ouvrirPoint(categorie);
+    } finally {
+      bouton.disabled = false;
+    }
+  } }, libelle);
+  return bouton;
+};
+
 async function vueMatiere(profil, categorie, outilsApp) {
   const toucher = toucherAttendu(outilsApp.ouvrirAttendu);
   const outils = { ...outilsApp, toucher: (attendu) => toucher({ ...attendu, categorie }) }; // la carte d'attente prend sa couleur
@@ -73,6 +90,7 @@ async function vueMatiere(profil, categorie, outilsApp) {
     h('div', { className: 'programme', style: styleLigne(p.categorie) },
       h('h2', {}, p.categorie),
       h('p', { className: 'doux programme-resume' }, texteResume(p.resume)),
+      boutonPoint(p, outils),
       sectionAttendus(TEXTES_PROGRAMME.vuEnClasse, p.vuEnClasse, outils, 'programme-vu'),
       sectionAttendus(TEXTES_PROGRAMME.choisis, p.choisis, outils, 'programme-choisis'),
       p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils))));

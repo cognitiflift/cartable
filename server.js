@@ -49,7 +49,7 @@ import { nouvellesSuggestions, suggestionsAvecIssue, questionsDeLaSuggestion, cl
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
-import { attendusDuBilan, bilansAProposer, estBilanDeMatiere, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
+import { attendusDuBilan, bilansAProposer, estBilanDeMatiere, bilansDeMatiere, peutCreerBilan, etatBoutonBilan, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { creerAttribution } from './lib/attribution.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -71,6 +71,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 const EXTENSIONS_IMAGE = ['.jpg', '.jpeg', '.png', '.webp']; // Documents source qui sont des photos (le reste : PDF)
 const enCours = new Set(); // Leçons (cleLecon) dont l'agent travaille : un seul agent par Leçon à la fois
 const attendusEnCreation = new Map(); // `${slug}/${idAttendu}` → création en cours d'une Leçon d'attendu (double toucher)
+const bilansEnCreation = new Map(); // `${slug}/bilan:${catégorie}` → création en cours d'un Bilan de matière (double toucher, #352)
 const propositionsARelancer = new Set(); // élèves dont une séance a avancé pendant la génération : une relance à la fin
 const variantesARelancer = new Map(); // élève → Leçons dont des Questions ont pu devenir à varier pendant ce tour
 // Hors des tâches de fond (lib/taches-de-fond.js) : sa boucle attend qu'aucune Séance ne travaille.
@@ -668,7 +669,10 @@ async function lireProgramme(slug, maintenant) {
   const { niveau } = profil;
   let epingles = epinglesSansRetenus({ epingles: profil.epingles, listes, niveau, lecons });
   if (epingles !== profil.epingles) ({ epingles } = await store.modifierProfil(slug, { epingles }));
-  const matiere = (categorie, points) => programmeDeMatiere({ listes, niveau, categorie, lecons, epingles, points, maintenant });
+  const matiere = (categorie, points) => {
+    const programme = programmeDeMatiere({ listes, niveau, categorie, lecons, epingles, points, maintenant });
+    return programme && { ...programme, point: etatBoutonBilan(lecons, categorie, maintenant) }; // bouton « Faire le point » (#352)
+  };
   return { niveau, epingles, soutenir: fichier?.matieresASoutenir ?? [], lecons, listes, matiere };
 }
 
@@ -699,18 +703,34 @@ async function basculerEpingleDe(slug, { categorie, id, epingle }, maintenant) {
   return programmeDeMatiere({ ...p, categorie, epingles, maintenant });
 }
 
-// Nouvelle Leçon Bilan d'une Matière à soutenir (#245) : Leçon libre sans document ni Cadrage, dont le premier quiz
-// porte sur les attendus du niveau d'avant (sauf Prérequis acquis, #279) puis du sien, et sur les compétences en échec du
-// dernier bulletin.
-async function nouveauBilan(slug, categorie, maintenant) {
+// Nouvelle Leçon Bilan de matière (#245, #352) : Leçon libre sans document ni Cadrage, dont le premier quiz porte sur les
+// attendus du niveau d'avant (sauf Prérequis acquis, #279) puis du sien, et sur les compétences en échec du dernier
+// bulletin. Toute matière qui a une liste d'attendus au niveau de l'Élève (une Matière à soutenir sans liste s'appuie sur
+// son bulletin) ; 409 tant que le Bilan précédent est en cours ou avant le lendemain de son quiz. Un 2e appel pendant la
+// création reçoit la même Leçon : { statut: 201 | 200, lecon }. `perimetre` : 'matiere' (le seul pour l'instant ; #353).
+async function nouveauBilan(slug, categorie, maintenant, perimetre = 'matiere') {
+  const cle = `${slug}/bilan:${categorie}`;
   const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug), ATTENDUS]);
-  if (!bilansAProposer(fichier?.matieresASoutenir ?? [], lecons).includes(categorie)) throw new HttpError(400, "Ce Bilan n'est pas proposé");
-  const matiere = fichier.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === categorie) ?? null;
-  const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, matiere, { prerequisAcquis: profil.prerequisAcquis });
-  const sujet = `Bilan de ${categorie}`;
-  const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli, perimetre: 'matiere' } });
-  const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
-  return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
+  if (!listes?.[profil.niveau]?.[categorie] && !(fichier?.matieresASoutenir ?? []).includes(categorie)) throw new HttpError(400, "Cette matière n'a pas de liste d'attendus pour ton niveau");
+  // Vérifié après les lectures et sans `await` jusqu'au `set` : une demande arrivée pendant ces lectures voit la création.
+  if (bilansEnCreation.has(cle)) return { statut: 200, lecon: await bilansEnCreation.get(cle) };
+  const refus = peutCreerBilan(bilansDeMatiere(lecons, categorie), maintenant).refus;
+  if (refus === 'en-cours') throw new HttpError(409, 'Ton point est déjà en cours : continue-le.');
+  if (refus) throw new HttpError(409, 'Tu pourras refaire le point demain.');
+  const creation = (async () => {
+    const matiere = fichier?.bulletins?.at(-1)?.releve?.matieres?.find((m) => m.categorie === categorie) ?? null;
+    const { attendus, repli } = attendusDuBilan(listes, profil.niveau, categorie, matiere, { prerequisAcquis: profil.prerequisAcquis });
+    const sujet = `Bilan de ${categorie}`;
+    const lecon = await store.creerLecon(slug, { sujet, mode: 'libre', bilan: { categorie, niveau: profil.niveau, attendus, repli, perimetre } });
+    const prompt = consignesBilan({ categorie, niveau: profil.niveau, attendus, repli, matiere });
+    return tourDeParole({ slug, id: lecon.id, prompt, affiche: sujet, premier: true, maintenant });
+  })();
+  bilansEnCreation.set(cle, creation);
+  try {
+    return { statut: 201, lecon: await creation };
+  } finally {
+    bilansEnCreation.delete(cle);
+  }
 }
 
 // Toucher un attendu du Programme (#281) : rouvre sa Leçon d'attendu non archivée (200) ou en crée une (201), Leçon
@@ -1731,7 +1751,10 @@ async function api(req, res, segments) {
           return json(res, statut, lecon);
         }
         if (typeof corps.bilan === 'string' && typeof corps.epreuve === 'string') return json(res, 201, await nouveauBilanEpreuve(slug, corps.bilan, corps.epreuve, maintenant));
-        if (typeof corps.bilan === 'string') return json(res, 201, await nouveauBilan(slug, corps.bilan, maintenant));
+        if (typeof corps.bilan === 'string') {
+          const { statut, lecon } = await nouveauBilan(slug, corps.bilan, maintenant);
+          return json(res, statut, lecon);
+        }
         if (corps.proposition !== undefined) return json(res, 201, await nouvelleDepuisProposition(slug, corps.proposition, corps.cadrage, maintenant));
         const sujet = typeof corps.sujet === 'string' ? corps.sujet.trim() : '';
         if (!sujet) throw new HttpError(400, 'Dis-moi ce que tu veux apprendre');

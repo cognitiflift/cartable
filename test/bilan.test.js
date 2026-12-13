@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
-import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
+import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
 const listes = {
@@ -143,4 +143,63 @@ test('Bilan en repli : les compétences du bulletin sont numérotées a<n>, plus
   const rates = attendusRates(attendus.length, [{ id: 'a1-1', juste: true }, { id: 'a1-2', juste: false }, { id: 'a2-1', juste: true }]);
   assert.deepEqual(rates, [1]);
   assert.match(consigneSuiteBilan({ bilan: { attendus, rates }, objectifs: [] }), /"objectifs": \["Restituer des savoirs \(les éléments de la carte\)"\]/);
+});
+
+// « Faire le point » (#352) : état du bouton d'une matière, d'après ses Bilans de matière non archivés.
+const bilanDe = (id, { creee = '2026-11-20T10:00:00.000Z', rates, objectifs = [], scores = [], archivee = null, bilan = {} } = {}) =>
+  ({ id, creee, archivee, objectifs, scores, bilan: { categorie: 'Sciences', ...(rates && { rates }), ...bilan } });
+const MAINTENANT = new Date(2026, 10, 29, 10, 0).getTime();
+const quizLe = (jour, heure = 22) => ({ date: new Date(2026, 10, jour, heure, 30).toISOString(), score: 50 });
+
+test('Faire le point : les Bilans de matière non archivés d’une Catégorie, du plus récent au plus ancien', () => {
+  const lecons = [
+    bilanDe('vieux', { creee: '2026-11-01T10:00:00.000Z' }),
+    bilanDe('recent', { creee: '2026-11-25T10:00:00.000Z' }),
+    bilanDe('archive', { archivee: '2026-11-26T10:00:00.000Z' }),
+    bilanDe('theme', { bilan: { perimetre: 'theme' } }),
+    bilanDe('epreuve', { bilan: { epreuve: 'e1' } }),
+    bilanDe('autre', { bilan: { categorie: 'Français' } }),
+    { id: 'libre', creee: '2026-11-26T10:00:00.000Z', objectifs: [] },
+  ];
+  assert.deepEqual(bilansDeMatiere(lecons, 'Sciences').map((l) => l.id), ['recent', 'vieux']);
+});
+
+test('Bilan en cours : quiz pas fait, ou un Objectif pas atteint', () => {
+  assert.equal(bilanEnCours(bilanDe('a')), true, 'quiz pas fait');
+  assert.equal(bilanEnCours(bilanDe('b', { rates: [1], objectifs: [{ texte: 'x', atteint: false }] })), true);
+  assert.equal(bilanEnCours(bilanDe('c', { rates: [1], objectifs: [{ texte: 'x', atteint: true }, { texte: 'y', atteint: false }] })), true);
+  assert.equal(bilanEnCours(bilanDe('d', { rates: [1], objectifs: [{ texte: 'x', atteint: true }] })), false);
+  assert.equal(bilanEnCours(bilanDe('e', { rates: [] })), false, 'aucun attendu raté, aucun Objectif');
+});
+
+test('Bouton : faire sans Bilan, continuer tant que le dernier est en cours, rien le jour du quiz, refaire dès le lendemain', () => {
+  assert.deepEqual(etatBoutonBilan([], 'Sciences', MAINTENANT), { etat: 'faire', lecon: null });
+  const enCours = bilanDe('b1');
+  assert.deepEqual(etatBoutonBilan([enCours], 'Sciences', MAINTENANT), { etat: 'continuer', lecon: 'b1' });
+  const fini = (jour, heure) => bilanDe('b1', { rates: [1], scores: [quizLe(jour, heure)], objectifs: [{ texte: 'x', atteint: true }] });
+  const lecons = (jour, heure) => [fini(jour, heure)];
+  assert.equal(etatBoutonBilan(lecons(29, 8), 'Sciences', MAINTENANT).etat, 'rien', 'le jour même');
+  assert.equal(etatBoutonBilan(lecons(28, 23), 'Sciences', new Date(2026, 10, 29, 0, 5).getTime()).etat, 'refaire', 'lendemain local, juste après minuit');
+  assert.equal(etatBoutonBilan(lecons(28, 22), 'Sciences', new Date(2026, 10, 28, 23, 59).getTime()).etat, 'rien', 'avant minuit');
+  assert.equal(etatBoutonBilan(lecons(20, 10), 'Sciences', MAINTENANT).etat, 'refaire');
+  // Le Bilan précédent compte pour le lendemain, un ancien Bilan fini ne cache pas le nouveau en cours.
+  const nouveau = bilanDe('b2', { creee: '2026-11-29T09:00:00.000Z' });
+  assert.deepEqual(etatBoutonBilan([fini(20, 10), nouveau], 'Sciences', MAINTENANT), { etat: 'continuer', lecon: 'b2' });
+  // Un Bilan archivé n'est plus compté.
+  assert.equal(etatBoutonBilan([{ ...enCours, archivee: '2026-11-27T10:00:00.000Z' }], 'Sciences', MAINTENANT).etat, 'faire');
+  // Les Bilans d'un autre périmètre (thème, épreuve) ne comptent pas, mais etatBilans sert à qui les filtre.
+  assert.deepEqual(etatBilans([enCours], MAINTENANT), { etat: 'continuer', lecon: 'b1' });
+});
+
+test('Bilan : le premier score hors Pré-test date le quiz', () => {
+  const l = bilanDe('b1', { rates: [1], scores: [{ date: new Date(2026, 10, 20, 9).toISOString(), pretest: true, score: 0 }, quizLe(28, 10), quizLe(29, 9)], objectifs: [] });
+  assert.equal(etatBoutonBilan([l], 'Sciences', MAINTENANT).etat, 'refaire');
+});
+
+test('Créer un Bilan : refusé en cours (409) ou avant le lendemain du quiz', () => {
+  const fini = (jour) => bilanDe('b1', { rates: [], scores: [quizLe(jour, 10)] });
+  assert.deepEqual(peutCreerBilan([], MAINTENANT), { ok: true });
+  assert.deepEqual(peutCreerBilan([bilanDe('b1')], MAINTENANT), { refus: 'en-cours' });
+  assert.deepEqual(peutCreerBilan([fini(29)], MAINTENANT), { refus: 'trop-tot' });
+  assert.deepEqual(peutCreerBilan([fini(28)], MAINTENANT), { ok: true });
 });

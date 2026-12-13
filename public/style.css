@@ -523,6 +523,9 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .question-signalee, .question-suspecte { margin-bottom:.8rem; }
 .actions-parent { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-top:.3rem; }
 .actions-parent button { min-height:2.75rem; }
+.programme-parent .programme-proposition { margin:.2rem 0 .8rem; }
+.programme-parent .programme-theme h5 + .actions-parent { margin:.5rem 0 .4rem; }
+.actions-parent .erreur { flex-basis:100%; }
 /* Cibles tactiles de la Vue parent (#167) : liens de Leçon, listes et champs à au moins 2.75rem, sans changer la grille. */
 .vue-parent a { display:inline-flex; align-items:center; min-height:2.75rem; }
 .vue-parent :is(select, input, summary) { min-height:2.75rem; }

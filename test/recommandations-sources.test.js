@@ -155,6 +155,35 @@ test('attendu en cours dans un Bilan (#351) : épingle et notion vue mènent à 
   assert.deepEqual([r.cible, r.action], ['lecon:bil', 'continuer']);
 });
 
+test('Bilan proposé par le parent (#354) : « Choisi pour toi », rang 3, cible qui porte le périmètre, sans Leçon', () => {
+  const d = '2026-12-14T10:00:00.000Z';
+  const [m] = reco({ propositionsBilan: { Sciences: { perimetre: 'matiere', date: d } } });
+  assert.deepEqual([m.cible, m.rang, m.action, m.lecon, m.libelle, m.raison, m.source], ['bilan:Sciences|matiere', 3, 'bilan', null, 'Faire le point en Sciences', 'Choisi pour toi', 'bilan-parent']);
+  assert.deepEqual(m.creation, { bilan: 'Sciences' });
+  const [t] = reco({ propositionsBilan: { Sciences: { perimetre: 'theme', theme: 'Les mélanges', date: d } } });
+  assert.deepEqual([t.cible, t.libelle], ['bilan:Sciences|theme|Les mélanges', 'Faire le point : Les mélanges']);
+  assert.deepEqual(t.creation, { bilan: 'Sciences', theme: 'Les mélanges' });
+  assert.ok(!/bilan|test|évaluation|examen/i.test(JSON.stringify(vueEleve([m, t]).map((r) => [r.libelle, r.raison]))));
+  assert.deepEqual(reco({}), []);
+});
+
+test('Bilan proposé : masqué tant qu’un Bilan du même périmètre est en cours ; le même jour d’un quiz, il reste proposé', () => {
+  const p = { propositionsBilan: { Sciences: { perimetre: 'matiere', date: il(0) } } };
+  const bilan = (rates) => lecon('b', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [], ...(rates && { rates }) }, objectifs: objectifs(true), versAcquis: null });
+  assert.ok(!ids(reco({ ...p, lecons: [lecon('b', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [] }, versAcquis: null })] })).includes('bilan:Sciences|matiere'), 'en cours : on le continue');
+  assert.deepEqual(ids(reco({ ...p, lecons: [bilan([])] })), ['bilan:Sciences|matiere'], 'fini aujourd’hui : démarrable quand même');
+});
+
+test('Bilan proposé : faite au premier quiz du Bilan créé depuis', () => {
+  const entree = { cible: 'bilan:Sciences|theme|Les mélanges', lecon: null, source: 'bilan-parent' };
+  const bilan = (scores) => lecon('b', 'Sciences', { bilan: { categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges', attendus: [] }, scores });
+  const depuis = il(1);
+  assert.equal(estFaite(entree, depuis, [bilan([])]), false);
+  assert.equal(estFaite(entree, depuis, [bilan([{ date: il(2), score: 90 }])]), false, 'un quiz d’avant la recommandation');
+  assert.equal(estFaite(entree, depuis, [bilan([{ date: il(0), score: 50 }])]), true);
+  assert.equal(estFaite({ ...entree, cible: 'bilan:Sciences|matiere' }, depuis, [bilan([{ date: il(0), score: 50 }])]), false, 'autre périmètre');
+});
+
 // ── Rang 4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('rang 4 : une Leçon scolaire sans signal de classe depuis 4 semaines', () => {
   const rang = (extra, points = []) => reco({ lecons: [scolaire('a', 'Français', { creee: MAINTENANT - 29 * JOUR, ...extra })], points })[0].rang;

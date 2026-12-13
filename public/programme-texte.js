@@ -44,10 +44,19 @@ export const TEXTES_PROGRAMME = {
   bilanMatiere: 'Matière',
   bilanEpreuve: 'Épreuve externe',
   bilanEnCours: 'en cours',
+  // Bilan proposé par le parent (#354) : le mot « Bilan » est permis côté parent.
+  proposerBilan: 'Proposer un Bilan',
+  proposerBilanMatiere: 'Proposer un Bilan de la matière',
+  retirerProposition: 'Retirer la proposition',
+  propositionMatiere: 'Bilan proposé : toute la matière',
+  propositionTheme: 'Bilan proposé : ce thème',
 };
 
 // Nom accessible du bouton d'épingle : sans emoji, avec l'attendu qu'il touche (plusieurs boutons pareils par matière).
 export const libelleEpingle = ({ texte, epingle }) => `${epingle ? 'Retirer l’épingle' : 'Épingler'} : ${texte}`;
+
+// Nom accessible des boutons de proposition (#354) : plusieurs boutons pareils par matière, chacun dit son périmètre.
+export const libelleProposition = (propose, portee) => `${propose ? 'Retirer la proposition' : 'Proposer un Bilan'} : ${portee}`;
 
 // Libellé du bouton de la matière d'après l'état du point (`point.etat`) ; null (pas de bouton) le jour même du quiz.
 export const libellePoint = (etat) => ({ faire: TEXTES_PROGRAMME.fairePoint, continuer: TEXTES_PROGRAMME.continuerPoint, refaire: TEXTES_PROGRAMME.refairePoint })[etat] ?? null;

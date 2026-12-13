@@ -2269,8 +2269,8 @@ async function ouvrirRecommandation(profil, { action, creation }) {
   if (action === 'attendu') return ouvrirAttendu(profil, { id: creation.attendu, texte: creation.texte, categorie: creation.categorie });
   const cadrage = action === 'notion' ? await cadrer('libre', creation.sujet) : null;
   if (action === 'notion' && !cadrage) return;
-  const corps = action === 'notion' ? { sujet: creation.sujet, cadrage } : creation.epreuve ? { bilan: creation.bilan, epreuve: creation.epreuve } : { bilan: creation.bilan };
-  const sujet = action === 'notion' ? creation.sujet : texteBilan(creation.bilan).titre;
+  const corps = action === 'notion' ? { sujet: creation.sujet, cadrage } : creation.epreuve ? { bilan: creation.bilan, epreuve: creation.epreuve } : { bilan: creation.bilan, ...(creation.theme && { theme: creation.theme }) };
+  const sujet = action === 'notion' ? creation.sujet : creation.theme ? `Point en ${creation.bilan} : ${creation.theme}` : texteBilan(creation.bilan).titre;
   return ouvrirCreation(profil, { corps, sujet, categorie: creation.categorie ?? creation.bilan, libelleRetour: 'Retour à l’accueil' });
 }
 

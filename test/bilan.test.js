@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
-import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeLaMatiere, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, bilansDeTheme, attendusDuTheme, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
+import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeLaMatiere, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, bilansDeTheme, attendusDuTheme, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan, proposerBilan, retirerProposition, propositionCorrespondante, consommerProposition, cibleDeProposition } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
 const listes = {
@@ -270,4 +270,26 @@ test('Bilans de thème : par thème, indépendants du Bilan de matière, et ils 
   assert.equal(etatBoutonBilan(lecons, 'Sciences', jour, { theme: 'Chimie' }).etat, 'faire');
   assert.equal(etatBoutonBilan(lecons, 'Sciences', jour).etat, 'continuer', 'le Bilan de matière garde son état');
   assert.deepEqual(bilansAProposer(['Sciences'], lecons.filter((l) => l.id !== 'm')), ['Sciences']);
+});
+
+// Proposition de Bilan du parent (#354) : une par matière, dans le Profil.
+test('proposition de Bilan : une par matière, la nouvelle remplace la précédente, le retrait et la consommation', () => {
+  const t = Date.parse('2026-12-14T10:00:00Z');
+  const a = proposerBilan({}, { categorie: 'Sciences', perimetre: 'matiere', maintenant: t });
+  assert.deepEqual(a, { Sciences: { perimetre: 'matiere', date: '2026-12-14T10:00:00.000Z' } });
+  const b = proposerBilan(a, { categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges', maintenant: t });
+  assert.deepEqual(b.Sciences, { perimetre: 'theme', theme: 'Les mélanges', date: '2026-12-14T10:00:00.000Z' });
+  assert.deepEqual(Object.keys(proposerBilan(b, { categorie: 'Français', perimetre: 'matiere', maintenant: t })), ['Sciences', 'Français']);
+  assert.deepEqual(retirerProposition(b, 'Sciences'), {});
+  assert.deepEqual(a, { Sciences: { perimetre: 'matiere', date: '2026-12-14T10:00:00.000Z' } }, 'sans toucher à l’entrée');
+  assert.ok(propositionCorrespondante(b, { categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges' }));
+  assert.equal(propositionCorrespondante(b, { categorie: 'Sciences', perimetre: 'matiere' }), null);
+  assert.equal(propositionCorrespondante(b, { categorie: 'Sciences', perimetre: 'theme', theme: 'Autre' }), null);
+  assert.deepEqual(consommerProposition(b, { categorie: 'Sciences', perimetre: 'matiere' }), b, 'un autre périmètre ne la consomme pas');
+  assert.deepEqual(consommerProposition(b, { categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges' }), {});
+});
+
+test('cible d’une proposition : distincte de la cible d’accueil « bilan:<matière> », qui porte le périmètre', () => {
+  assert.equal(cibleDeProposition({ categorie: 'Sciences', perimetre: 'matiere' }), 'bilan:Sciences|matiere');
+  assert.equal(cibleDeProposition({ categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges' }), 'bilan:Sciences|theme|Les mélanges');
 });

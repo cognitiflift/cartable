@@ -6,7 +6,7 @@
 // d'import circulaire).
 
 import { nomDuJour } from './jours.js';
-import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libellePoint, libelleThemePoint, texteBilanParent, texteResume, texteVuLe } from './programme-texte.js';
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libelleProposition, libellePoint, libelleThemePoint, texteBilanParent, texteResume, texteVuLe } from './programme-texte.js';
 
 export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
 
@@ -115,9 +115,24 @@ export function programmeParent(contexte, outils) {
       bouton.disabled = true;
       try {
         const maj = await api(`eleves/${contexte.slug}/parent/epingles`, { method: 'PUT', body: { categorie: matiere.categorie, id: attendu.id, epingle: !attendu.epingle } });
-        remplacer({ ...maj, soutenir: matiere.soutenir, bilans: matiere.bilans });
+        remplacer({ ...maj, soutenir: matiere.soutenir, bilans: matiere.bilans, proposition: matiere.proposition });
       } catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
     } }, attendu.epingle ? TEXTES_PROGRAMME.retirerEpingle : TEXTES_PROGRAMME.epingler);
+    return h('span', { className: 'actions-parent' }, bouton, erreur);
+  };
+
+  // Proposer un Bilan de la matière (`theme` absent) ou d'un thème (#354), ou retirer la proposition de cette portée : une seule
+  // par matière, la nouvelle remplace l'ancienne. Le serveur répond par la matière à jour, qui remplace son dépliant.
+  const actionsProposition = (matiere, remplacer, theme) => {
+    const propose = matiere.proposition?.perimetre === (theme ? 'theme' : 'matiere') && (!theme || matiere.proposition.theme === theme);
+    const erreur = h('span', { className: 'erreur', role: 'alert' });
+    const bouton = h('button', { className: 'secondaire', type: 'button', ariaLabel: libelleProposition(propose, theme ?? matiere.categorie), onclick: async () => {
+      bouton.disabled = true;
+      try {
+        const maj = await api(`eleves/${contexte.slug}/parent/bilans-proposes`, { method: 'PUT', body: { categorie: matiere.categorie, perimetre: theme ? 'theme' : 'matiere', ...(theme && { theme }), propose: !propose } });
+        remplacer({ ...maj, soutenir: matiere.soutenir, bilans: matiere.bilans });
+      } catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
+    } }, propose ? TEXTES_PROGRAMME.retirerProposition : theme ? TEXTES_PROGRAMME.proposerBilan : TEXTES_PROGRAMME.proposerBilanMatiere);
     return h('span', { className: 'actions-parent' }, bouton, erreur);
   };
 
@@ -134,8 +149,9 @@ export function programmeParent(contexte, outils) {
       ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) ouvertes.add(matiere.categorie); else ouvertes.delete(matiere.categorie); } },
     h('summary', {}, h('strong', {}, matiere.categorie), matiere.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
       h('span', { className: 'doux programme-resume' }, texteResume(matiere.resume))),
+    h('div', { className: 'programme-proposition' }, actionsProposition(matiere, remplacer)),
     bilansDeMatiere(matiere.bilans),
-    matiere.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme),
+    matiere.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme), actionsProposition(matiere, remplacer, t.theme),
       h('ul', { className: 'programme-attendus' }, t.attendus.map((attendu) =>
         // Un attendu Retenu perd son épingle et ne s'épingle plus (le serveur le refuse) : pas de bouton.
         h('li', {}, rangeeAttendu(attendu, outils, { suite: attendu.etat !== 'retenu' && actionsEpingle(attendu, matiere, remplacer) })))))));

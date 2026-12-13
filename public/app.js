@@ -35,7 +35,7 @@ import { suiviTempsActif } from '/temps-actif-ecran.js';
 import { ecranPoint, encartPoint, TITRE_SERIE_POINT, TEXTE_RETOUR_POINT, TEXTE_FIN_SERIE_POINT, texteCreneau, creneauxLus, dansLOrdre } from '/point-semaine-ecran.js';
 import { emploiDuTempsParent } from '/emploi-du-temps-ecran.js';
 import { ecranProgramme, lienProgramme, programmeParent } from '/programme-ecran.js';
-import { TEXTES_PROGRAMME } from '/programme-texte.js';
+import { TEXTES_PROGRAMME, sujetPoint } from '/programme-texte.js';
 import { ecranReglages } from '/reglages-ecran.js';
 import { TEXTES_REGLAGES } from '/reglages-texte.js';
 import { VERS_ACQUIS, REJOUER } from '/vers-acquis-texte.js';
@@ -2261,7 +2261,7 @@ async function ouvrirAttendu(profil, a) {
 // « Faire le point » sur une matière depuis le Programme (#352) : le Bilan de matière, le même que celui de l'accueil,
 // sans question de Cadrage ; le serveur refuse (409) un Bilan en cours ou avant le lendemain de son quiz. Avec `theme` (#353),
 // le Bilan de ce thème seulement.
-const ouvrirPoint = (profil, categorie, theme = null) => ouvrirCreation(profil, { corps: { bilan: categorie, ...(theme && { theme }) }, sujet: theme ? `Point en ${categorie} : ${theme}` : `Point en ${categorie}`, categorie, libelleRetour: 'Retour au programme' });
+const ouvrirPoint = (profil, categorie, theme = null) => ouvrirCreation(profil, { corps: { bilan: categorie, ...(theme && { theme }) }, sujet: sujetPoint(categorie, theme), categorie, libelleRetour: 'Retour au programme' });
 
 // Une recommandation de l'accueil qui ouvre une Leçon (#340) : le Bilan d'une matière ou d'une Épreuve externe (sans Cadrage),
 // une Leçon d'attendu ou une Nouvelle leçon sur une notion (avec « Tu en sais déjà… »).
@@ -2270,7 +2270,7 @@ async function ouvrirRecommandation(profil, { action, creation }) {
   const cadrage = action === 'notion' ? await cadrer('libre', creation.sujet) : null;
   if (action === 'notion' && !cadrage) return;
   const corps = action === 'notion' ? { sujet: creation.sujet, cadrage } : creation.epreuve ? { bilan: creation.bilan, epreuve: creation.epreuve } : { bilan: creation.bilan, ...(creation.theme && { theme: creation.theme }) };
-  const sujet = action === 'notion' ? creation.sujet : creation.theme ? `Point en ${creation.bilan} : ${creation.theme}` : texteBilan(creation.bilan).titre;
+  const sujet = action === 'notion' ? creation.sujet : sujetPoint(creation.bilan, creation.theme);
   return ouvrirCreation(profil, { corps, sujet, categorie: creation.categorie ?? creation.bilan, libelleRetour: 'Retour à l’accueil' });
 }
 

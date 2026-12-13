@@ -5,8 +5,7 @@
 // `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu, ouvrirPoint } de public/app.js (pas
 // d'import circulaire).
 
-import { nomDuJour } from './jours.js';
-import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libelleProposition, libellePoint, libelleThemePoint, texteBilanParent, texteResume, texteVuLe } from './programme-texte.js';
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libelleProposition, libellePoint, libelleThemePoint, texteBilanParent, texteJour, texteResume, texteVuLe } from './programme-texte.js';
 
 export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
 
@@ -137,10 +136,10 @@ export function programmeParent(contexte, outils) {
   };
 
   // Les Bilans de la matière (#355), du plus récent au plus ancien : date, périmètre, résultat en mots. Rien sans Bilan.
-  const bilansDeMatiere = (bilans = []) => bilans.length > 0 && h('section', { className: 'programme-bilans' }, h('h5', {}, TEXTES_PROGRAMME.titreBilans),
+  const sectionBilans = (bilans = []) => bilans.length > 0 && h('section', { className: 'programme-bilans' }, h('h5', {}, TEXTES_PROGRAMME.titreBilans),
     h('ul', {}, bilans.map((b) => {
       const { portee, resultat } = texteBilanParent(b);
-      return h('li', {}, b.date && h('span', { className: 'doux' }, `${nomDuJour(b.date)} ${b.date.slice(8, 10)}/${b.date.slice(5, 7)}`), h('strong', {}, portee), h('span', { className: b.fait ? '' : 'doux' }, resultat));
+      return h('li', {}, b.date && h('span', { className: 'doux' }, texteJour(b.date)), h('strong', {}, portee), h('span', { className: b.fait ? '' : 'doux' }, resultat));
     })));
 
   const depliantMatiere = (matiere) => {
@@ -150,7 +149,7 @@ export function programmeParent(contexte, outils) {
     h('summary', {}, h('strong', {}, matiere.categorie), matiere.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
       h('span', { className: 'doux programme-resume' }, texteResume(matiere.resume))),
     h('div', { className: 'programme-proposition' }, actionsProposition(matiere, remplacer)),
-    bilansDeMatiere(matiere.bilans),
+    sectionBilans(matiere.bilans),
     matiere.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme), actionsProposition(matiere, remplacer, t.theme),
       h('ul', { className: 'programme-attendus' }, t.attendus.map((attendu) =>
         // Un attendu Retenu perd son épingle et ne s'épingle plus (le serveur le refuse) : pas de bouton.

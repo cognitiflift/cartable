@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
-import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
+import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeLaMatiere, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
 const listes = {
@@ -143,4 +143,21 @@ test('Bilan en repli : les compétences du bulletin sont numérotées a<n>, plus
   const rates = attendusRates(attendus.length, [{ id: 'a1-1', juste: true }, { id: 'a1-2', juste: false }, { id: 'a2-1', juste: true }]);
   assert.deepEqual(rates, [1]);
   assert.match(consigneSuiteBilan({ bilan: { attendus, rates }, objectifs: [] }), /"objectifs": \["Restituer des savoirs \(les éléments de la carte\)"\]/);
+});
+
+test('Bilans d’une matière : tous les périmètres, du plus récent au plus ancien, avec « à travailler sur » ou « en cours »', () => {
+  const bilan = (extra) => ({ categorie: 'Sciences', attendus: [{}, {}, {}], ...extra });
+  const lecons = [
+    { id: 'a', creee: '2026-11-02T10:00:00.000Z', bilan: bilan({ rates: [1, 3] }) },
+    { id: 'b', creee: '2026-11-20T10:00:00.000Z', bilan: bilan({ perimetre: 'theme', theme: 'Le vivant' }) },
+    { id: 'c', creee: '2026-11-10T10:00:00.000Z', bilan: bilan({ perimetre: 'epreuve', epreuve: 'ceb-2027', rates: [] }) },
+    { id: 'd', creee: '2026-11-15T10:00:00.000Z', bilan: bilan({ categorie: 'Français', rates: [1] }) },
+    { id: 'e', creee: '2026-11-25T10:00:00.000Z', sujet: 'Pas un Bilan' },
+  ];
+  const liste = bilansDeLaMatiere(lecons, 'Sciences');
+  assert.deepEqual(liste.map((b) => b.lecon), ['b', 'c', 'a']);
+  assert.deepEqual(liste[0], { lecon: 'b', date: '2026-11-20', perimetre: 'theme', theme: 'Le vivant', fait: false, aTravailler: 0, sur: 3 });
+  assert.deepEqual([liste[1].perimetre, liste[1].fait, liste[1].aTravailler], ['epreuve', true, 0]);
+  assert.deepEqual([liste[2].perimetre, liste[2].fait, liste[2].aTravailler, liste[2].sur], ['matiere', true, 2, 3]);
+  assert.deepEqual(bilansDeLaMatiere(lecons, 'Histoire'), []);
 });

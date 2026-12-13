@@ -1018,6 +1018,12 @@ a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix
 .programme-parent-matiere summary strong { overflow-wrap:anywhere; }
 .programme-parent-matiere[open] { padding-bottom:.8rem; }
 .programme-parent .programme-theme h5 { margin:0; }
+/* Bilans d'une matière dans la Vue parent (#355) : une ligne par Bilan, date, périmètre, résultat en mots. */
+.programme-bilans { margin-top:.4rem; }
+.programme-bilans h5 { margin:0; }
+.programme-bilans ul { list-style:none; margin:.3rem 0 0; padding:0; }
+.programme-bilans li { display:flex; flex-wrap:wrap; align-items:baseline; gap:.1rem .6rem; padding:.4rem 0; border-top:1px solid var(--bord); overflow-wrap:anywhere; }
+.programme-bilans li:first-child { border-top:0; }
 .programme-parent .programme-attendu-texte .actions-parent button { min-height:2.75rem; }
 .programme-parent .programme-attendu { padding:.5rem .6rem; gap:.4rem .6rem; }
 

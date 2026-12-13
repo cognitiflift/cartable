@@ -49,7 +49,7 @@ import { nouvellesSuggestions, suggestionsAvecIssue, questionsDeLaSuggestion, cl
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
-import { attendusDuBilan, bilansAProposer, estBilanDeMatiere, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
+import { attendusDuBilan, bilansAProposer, bilansDeLaMatiere, estBilanDeMatiere, lireAttendus, consignesBilan, attendusRates } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { creerAttribution } from './lib/attribution.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -683,7 +683,7 @@ async function programmeDe(slug, categorie, maintenant) {
 // Rubrique Programme de la Vue parent (#284) : le Programme de chaque matière qui a une liste, en une lecture.
 async function programmeParent(slug, maintenant) {
   const p = await lireProgramme(slug, maintenant);
-  return { matieres: matieresDuProgramme(p).map((m) => ({ ...p.matiere(m.categorie), soutenir: m.soutenir })) };
+  return { matieres: matieresDuProgramme(p).map((m) => ({ ...p.matiere(m.categorie), soutenir: m.soutenir, bilans: bilansDeLaMatiere(p.lecons, m.categorie) })) };
 }
 
 // Épingle du parent posée ou retirée (#284) : l'attendu doit être de cette Catégorie et du niveau de l'Élève ; une

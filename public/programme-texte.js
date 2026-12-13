@@ -13,6 +13,14 @@ export const texteResume = ({ total = 0, atteints = 0, retenus = 0 } = {}) =>
 // « vu le lundi 23/11 » pour le jour AAAA-MM-JJ d'un attendu « Vu en classe » (#283).
 export const texteVuLe = (jour) => `vu le ${nomDuJour(jour)} ${jour.slice(8, 10)}/${jour.slice(5, 7)}`;
 
+// Une ligne de la liste des Bilans d'une matière dans la Vue parent (#355) : son périmètre (« Matière », le nom du thème,
+// « Épreuve externe ») et son résultat en mots, « 3 attendus à travailler sur 12 » ou « en cours » tant que le quiz n'est
+// pas fait. Ni pourcentage ni comparaison entre deux Bilans.
+export const texteBilanParent = ({ perimetre, theme, fait, aTravailler = 0, sur = 0 } = {}) => ({
+  portee: perimetre === 'theme' ? (theme || TEXTES_PROGRAMME.bilanMatiere) : perimetre === 'epreuve' ? TEXTES_PROGRAMME.bilanEpreuve : TEXTES_PROGRAMME.bilanMatiere,
+  resultat: fait ? `${pluriel(aTravailler, 'attendu')} à travailler sur ${sur}` : TEXTES_PROGRAMME.bilanEnCours,
+});
+
 export const TEXTES_PROGRAMME = {
   bouton: '🗺️ Mon programme',
   titre: 'Mon programme',
@@ -27,6 +35,11 @@ export const TEXTES_PROGRAMME = {
   retirerEpingle: 'Retirer l’épingle',
   introParent: 'Épingle jusqu’à trois attendus par matière : ils apparaissent en tête de son Programme, sous « Choisi pour toi ». Un attendu Retenu perd son épingle.',
   videParent: 'Pas encore de programme pour son niveau.',
+  // Liste des Bilans d'une matière dans la Vue parent (#355).
+  titreBilans: 'Bilans',
+  bilanMatiere: 'Matière',
+  bilanEpreuve: 'Épreuve externe',
+  bilanEnCours: 'en cours',
 };
 
 // Nom accessible du bouton d'épingle : sans emoji, avec l'attendu qu'il touche (plusieurs boutons pareils par matière).

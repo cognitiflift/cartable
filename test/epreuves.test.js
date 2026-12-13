@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, lireEpreuves, reussiteEnClair, preparationEpreuves } from '../lib/epreuves.js';
+import { lireAttendus, attendusDuBilan } from '../lib/bilan.js';
 
 const ceb = {
   id: 'ceb-2027', nom: 'CEB', niveau: 'Primaire 6', jours: ['2027-06-21', '2027-06-22', '2027-06-24', '2027-06-25'],
@@ -49,6 +50,17 @@ test('le fichier du dépôt : CEB 2027, quatre disciplines, jours et source', as
   assert.equal(e.disciplines.length, 4);
   assert.deepEqual(e.reussite, { parDiscipline: 50, moyenne: 60 });
   assert.match(e.source.url, /^https?:/);
+});
+
+// Le Bilan d'une discipline cherche ses attendus sous la Catégorie de la discipline : sans liste à ce nom, il retombe
+// sur le bulletin seul (`repli`). « Histoire » au lieu de « FHGES » privait ainsi le Bilan CEB d'histoire-géo d'attendus.
+test('les fichiers du dépôt : chaque discipline d’épreuve a une liste d’attendus pour son niveau', async () => {
+  const listes = await lireAttendus(path.resolve('attendus'));
+  for (const e of await lireEpreuves(path.resolve('epreuves'))) {
+    for (const d of e.disciplines) {
+      assert.equal(attendusDuBilan(listes, e.niveau, d.categorie).repli, false, `${e.id}, ${d.nom} : aucune liste d'attendus « ${d.categorie} » en ${e.niveau}`);
+    }
+  }
 });
 
 test('préparation par discipline pour la Vue parent : date, Maîtrise et Questions dues de sa Leçon Bilan', () => {

@@ -8,7 +8,7 @@
     { "nom": "Français", "categorie": "Français", "jour": null },
     { "nom": "Mathématiques", "categorie": "Mathématiques", "jour": null },
     { "nom": "Sciences", "categorie": "Sciences", "jour": null },
-    { "nom": "Formation historique et géographique", "categorie": "Histoire", "jour": null }
+    { "nom": "Formation historique et géographique", "categorie": "FHGES", "jour": null }
   ],
   "reussite": { "parDiscipline": 50, "moyenne": 60 },
   "resultats": "2027-06-28",
@@ -17,6 +17,6 @@
     "url": "https://gallilex.cfwb.be/sites/default/files/circulaires/2026-08/53288_0000.pdf",
     "page": "http://www.enseignement.be/ceb",
     "consulte": "2026-11-28",
-    "note": "Jours (matinées) et règle de réussite lus sur les deux sources ; date des résultats lue dans la circulaire. La répartition des disciplines par jour n'y figure pas (annoncée dans la circulaire des modalités organisationnelles, début 2027) : `jour` reste null, le contrôle de chaque discipline est le premier jour. La formation historique et géographique est rangée dans la Catégorie Histoire."
+    "note": "Jours (matinées) et règle de réussite lus sur les deux sources ; date des résultats lue dans la circulaire. La répartition des disciplines par jour n'y figure pas (annoncée dans la circulaire des modalités organisationnelles, début 2027) : `jour` reste null, le contrôle de chaque discipline est le premier jour. La formation historique et géographique est rangée dans la Catégorie FHGES, celle de sa liste d'attendus."
   }
 }

@@ -252,8 +252,8 @@ test('Bilan sans rates (quiz pas encore revenu) : les ratés se lisent dans le s
 });
 
 test('ouvrir un attendu : le Bilan non atteint le plus récent ; sinon la Leçon d’attendu ; sinon rien', () => {
-  const ancien = bilan('ancien', { derniereActivite: '2026-11-01T10:00:00.000Z', objectifs: [objectif(T1)] });
-  const recent = bilan('recent', { objectifs: [objectif(T1)] });
+  const ancien = bilan('ancien', { creee: '2026-11-01T10:00:00.000Z', derniereActivite: '2026-11-01T10:00:00.000Z', objectifs: [objectif(T1)] });
+  const recent = bilan('recent', { creee: '2026-11-20T10:00:00.000Z', objectifs: [objectif(T1)] });
   const atteint = bilan('atteint', { derniereActivite: '2026-11-28T10:00:00.000Z', objectifs: [objectif(T1, { atteint: true })] });
   const archive = bilan('archive', { derniereActivite: '2026-11-29T10:00:00.000Z', archivee: '2026-11-30T10:00:00.000Z', objectifs: [objectif(T1)] });
   const dAttendu = lecon('att', 's-01', [objectif(T1)], { attendu: { id: 's-01', texte: T1 } });
@@ -268,4 +268,20 @@ test('programme d’une matière : l’état partagé nourrit le résumé, et la
   const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons: [b] });
   assert.deepEqual(p.resume, { total: 4, atteints: 1, retenus: 0 });
   assert.equal(p.themes[0].attendus[0].lecon, null, 'atteint dans le Bilan : plus d’Objectif à poursuivre, pas de Leçon d’attendu');
+});
+
+test('Bilan de matière sans raté : un attendu réussi au quiz reste à confirmer même quand la suite l’écrit en Objectif pas commencé', () => {
+  const l = bilan('b', { objectifs: [objectif(T1), objectif(T2)], scores: quiz(['a1', true], ['a2', true]), bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: T1 }, { id: 's-02', texte: T2 }], rates: [] } });
+  assert.deepEqual(etatsDeLecon(l).map((e) => [e.id, e.etat, e.objectifDeLecon]), [['s-01', 'a-confirmer', true], ['s-02', 'a-confirmer', true]]);
+  const raté = bilan('r', { objectifs: [objectif(T1), objectif(T2)], scores: quiz(['a1', false], ['a2', true]) });
+  assert.deepEqual(etatsDeLecon(raté).map((e) => e.etat), ['pas-commence', 'a-confirmer'], 'un raté reste pas commencé');
+  const atteint = bilan('a', { objectifs: [objectif(T1, { atteint: true })], scores: quiz(['a1', true]) });
+  assert.equal(etatsDeLecon(atteint)[0].etat, 'atteint', 'le meilleur état gagne');
+  assert.equal(leconAOuvrir([l], 's-01').id, 'b', 'la règle d’ouverture ne change pas');
+});
+
+test('ouvrir un attendu : « le plus récent » se lit à la création de la Leçon, pas à sa dernière activité', () => {
+  const vieux = bilan('vieux', { creee: '2026-11-01T10:00:00.000Z', derniereActivite: '2026-11-30T10:00:00.000Z', objectifs: [objectif(T1)] });
+  const neuf = bilan('neuf', { creee: '2026-11-20T10:00:00.000Z', derniereActivite: '2026-11-21T10:00:00.000Z', objectifs: [objectif(T1)] });
+  assert.equal(leconAOuvrir([vieux, neuf], 's-01').id, 'neuf');
 });

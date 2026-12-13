@@ -49,7 +49,7 @@ import { nouvellesSuggestions, suggestionsAvecIssue, questionsDeLaSuggestion, cl
 import { ROLE_SOUTENIR, ROLE_VEILLE } from './lib/banque.js';
 import { semaineDe, validerReperage, reponsesProposees, rattacher, matiereDe, confirmerPoint, pointAProposer, pointsDe, consignesReperage, consigneDepartPoint, avecNotionsDeClasse, notionsDeClasseAEnvoyer, notionsDeClasseEnvoyees, consigneNotionsDeClasse, attenduDeLaNotion, consigneQuestionsPoint, marquerPreparation, ETAT_PREPARATION, diagnosticsDuPoint, absencesDesPoints, doutesOuverts, texteCreneau } from './lib/point-semaine.js';
 import { alertesVeille, matieresRetention, RECO_QUOTA_HEURES } from './lib/veille.js';
-import { attendusDuBilan, bilansAProposer, bilansDeLaMatiere, estBilanDeMatiere, perimetreDuBilan, bilansDeMatiere, bilansDeTheme, attendusDuTheme, peutCreerBilan, etatBoutonBilan, lireAttendus, consignesBilan, attendusRates, proposerBilan, retirerProposition, propositionCorrespondante, consommerProposition } from './lib/bilan.js';
+import { attendusDuBilan, bilansAProposer, historiqueBilans, perimetreDuBilan, bilansDeMatiere, bilansDuPerimetre, attendusDuTheme, peutCreerBilan, etatBoutonBilan, lireAttendus, consignesBilan, attendusRates, proposerBilan, retirerProposition, propositionCorrespondante, consommerProposition } from './lib/bilan.js';
 import { matieresDuProgramme, programmeDeMatiere, consignesAttendu, attenduDeLId, attenduDeLaLecon, leconAOuvrir, leconDAttendu, attendusDuReperage, attendusDeMatiere, basculerEpingle, epinglesSansRetenus } from './lib/programme.js';
 import { creerAttribution } from './lib/attribution.js';
 import { epreuvesAVenir, controleDiscipline, bilansEpreuveAProposer, preparationEpreuves, lireEpreuves } from './lib/epreuves.js';
@@ -656,7 +656,7 @@ async function bilansDe(slug) {
   const matieres = fichier?.matieresASoutenir ?? [];
   const aProposer = bilansAProposer(matieres, lecons);
   return matieres.map((categorie) => {
-    const lecon = lecons.find((l) => estBilanDeMatiere(l) && l.bilan.categorie === categorie);
+    const [lecon] = bilansDeMatiere(lecons, categorie);
     return { categorie, repli: attendusDuBilan(listes, profil.niveau, categorie).repli, proposer: aProposer.includes(categorie), ...(lecon && { lecon: lecon.id, fait: Array.isArray(lecon.bilan.rates) }) };
   });
 }
@@ -688,7 +688,7 @@ async function programmeDe(slug, categorie, maintenant) {
 // Rubrique Programme de la Vue parent (#284) : le Programme de chaque matière qui a une liste, en une lecture.
 async function programmeParent(slug, maintenant) {
   const p = await lireProgramme(slug, maintenant);
-  return { matieres: matieresDuProgramme(p).map((m) => ({ ...p.matiere(m.categorie), soutenir: m.soutenir, bilans: bilansDeLaMatiere(p.lecons, m.categorie), proposition: p.propositionsBilan[m.categorie] ?? null })) };
+  return { matieres: matieresDuProgramme(p).map((m) => ({ ...p.matiere(m.categorie), soutenir: m.soutenir, bilans: historiqueBilans(p.lecons, m.categorie), proposition: p.propositionsBilan[m.categorie] ?? null })) };
 }
 
 // Épingle du parent posée ou retirée (#284) : l'attendu doit être de cette Catégorie et du niveau de l'Élève ; une
@@ -704,6 +704,9 @@ async function basculerEpingleDe(slug, { categorie, id, epingle }, maintenant) {
   return programmeDeMatiere({ ...p, categorie, epingles, maintenant });
 }
 
+// Le thème est dans la liste d'attendus de la matière au niveau de l'Élève (Bilan de thème, #353, et sa proposition, #354).
+const themeConnu = (listes, niveau, categorie, theme) => typeof theme === 'string' && attendusDuTheme(listes, niveau, categorie, theme).length > 0;
+
 // Bilan proposé par le parent (#354), ou retiré : { categorie, perimetre, theme?, propose } → la matière à jour. Une seule
 // proposition par matière (la nouvelle remplace l'ancienne), qui ne crée aucune Leçon et ne coûte aucun tour. Même validité
 // que la création du Bilan : une matière avec liste d'attendus au niveau, un thème de cette liste.
@@ -714,7 +717,7 @@ async function proposerBilanDe(slug, { categorie, perimetre, theme, propose }, m
   if (propose) {
     if (perimetre !== 'matiere' && perimetre !== 'theme') throw new HttpError(400, 'Périmètre invalide');
     if (!p.listes?.[p.niveau]?.[categorie]) throw new HttpError(400, "Cette matière n'a pas de liste d'attendus pour son niveau");
-    if (perimetre === 'theme' && (typeof theme !== 'string' || !attendusDuTheme(p.listes, p.niveau, categorie, theme).length)) throw new HttpError(400, "Ce thème n'est pas dans son programme");
+    if (perimetre === 'theme' && !themeConnu(p.listes, p.niveau, categorie, theme)) throw new HttpError(400, "Ce thème n'est pas dans son programme");
     propositionsBilan = proposerBilan(propositionsBilan, { categorie, perimetre, theme, maintenant });
   } else propositionsBilan = retirerProposition(propositionsBilan, categorie);
   ({ propositionsBilan } = await store.modifierProfil(slug, { propositionsBilan }));
@@ -732,13 +735,13 @@ async function nouveauBilan(slug, categorie, maintenant, { theme = null } = {}) 
   const cle = `${slug}/bilan:${categorie}${theme === null ? '' : `|${theme}`}`;
   const [profil, fichier, lecons, listes] = await Promise.all([store.lireEleve(slug), store.modifierBulletins(slug, (f) => [f, f]), store.leconsLues(slug), ATTENDUS]);
   if (perimetre === 'theme') {
-    if (!attendusDuTheme(listes, profil.niveau, categorie, theme).length) throw new HttpError(400, "Ce thème n'est pas dans ton programme");
+    if (!themeConnu(listes, profil.niveau, categorie, theme)) throw new HttpError(400, "Ce thème n'est pas dans ton programme");
   } else if (!listes?.[profil.niveau]?.[categorie] && !(fichier?.matieresASoutenir ?? []).includes(categorie)) throw new HttpError(400, "Cette matière n'a pas de liste d'attendus pour ton niveau");
   // Vérifié après les lectures et sans `await` jusqu'au `set` : une demande arrivée pendant ces lectures voit la création.
   if (bilansEnCreation.has(cle)) return { statut: 200, lecon: await bilansEnCreation.get(cle) };
   // Une proposition du parent (#354) passe outre « refaire dès le lendemain », pas l'unicité d'un Bilan en cours.
   const proposition = propositionCorrespondante(profil.propositionsBilan, { categorie, perimetre, theme });
-  const refus = peutCreerBilan(perimetre === 'theme' ? bilansDeTheme(lecons, categorie, theme) : bilansDeMatiere(lecons, categorie), maintenant).refus;
+  const refus = peutCreerBilan(bilansDuPerimetre(lecons, { categorie, perimetre, theme }), maintenant).refus;
   if (refus === 'en-cours') throw new HttpError(409, 'Ton point est déjà en cours : continue-le.');
   if (refus && !proposition) throw new HttpError(409, 'Tu pourras refaire le point demain.');
   const creation = (async () => {

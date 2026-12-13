@@ -89,7 +89,7 @@ test('Faire le point : matière non soutenue, « faire » puis « continuer », 
   assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Sciences' })).status, 409);
 
   // Plus d'Objectif à atteindre le même jour : plus en cours, mais pas avant demain.
-  await fs.writeFile(fichier, JSON.stringify({ titre: 'Bilan', categorie: 'Sciences', objectifs: [] }));
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', { score: 100, page: '0002-suite.html', objectifs: [1], questions: [] })).status, 201);
   assert.deepEqual(await point(slug), { etat: 'rien', lecon: null });
   const trop = await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Sciences' });
   assert.equal(trop.status, 409);

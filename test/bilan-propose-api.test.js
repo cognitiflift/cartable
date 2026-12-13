@@ -65,6 +65,12 @@ const proposer = (slug, corps, maintenant) => appel(`/api/eleves/${slug}/parent/
 const recos = async (slug, maintenant = JOUR) => (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, maintenant)).data.recommandations;
 const parentSciences = async (slug) => (await appel(`/api/eleves/${slug}/parent/programme`)).data.matieres.find((m) => m.categorie === 'Sciences');
 
+// La suite du Bilan est passée : le prof a écrit un Objectif, atteint par un quiz de page réussi le même jour.
+const suiteEcrite = async (slug, id, maintenant = JOUR) => {
+  await fs.writeFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'lesson.json'), JSON.stringify({ titre: 'Bilan', categorie: 'Sciences', objectifs: ['Distinguer un mélange'] }));
+  await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', { score: 100, page: '0002-suite.html', objectifs: [1], questions: [] }, maintenant);
+};
+
 test('proposer un Bilan : aucune Leçon, aucun tour, une recommandation de rang 3 « Choisi pour toi », pas une épingle', async () => {
   const slug = await eleve('Propose-Base');
   await fs.rm(path.join(dossier, 'dernier-prompt'), { force: true });
@@ -124,6 +130,7 @@ test('la proposition passe outre « Refaire dès le lendemain », pas un Bilan e
   const biologie = (await attendusSciences()).filter((a) => a.theme === 'Biologie');
   const id = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Sciences', theme: 'Biologie' })).data.id;
   await faireLeQuiz(slug, id, biologie.length, [], JOUR);
+  await suiteEcrite(slug, id);
   const corps = { bilan: 'Sciences', theme: 'Biologie' };
   assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', corps)).status, 409, 'sans proposition : demain');
   await proposer(slug, { categorie: 'Sciences', perimetre: 'theme', theme: 'Biologie' });

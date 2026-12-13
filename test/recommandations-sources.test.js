@@ -2,7 +2,7 @@
 // rang 4 et bonus. Calcul pur, comme test/recommandations.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recommandations, vueEleve, estFaite } from '../lib/recommandations.js';
+import { recommandations, vueEleve, estFaite, ciblesEnBesoin } from '../lib/recommandations.js';
 import { RECO_VU_FORT_JOURS, RECO_VU_MAX_JOURS, RECO_VIEILLISSEMENT_JOURS } from '../lib/veille.js';
 
 const heure = (jour, h = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, h).getTime(); };
@@ -150,7 +150,8 @@ test('attendu épinglé sans Leçon : « Choisi pour toi », Leçon d’attendu,
 test('attendu en cours dans un Bilan (#351) : épingle et notion vue mènent à ce Bilan, « Continuer »', () => {
   const attendus = { Sciences: [{ id: 's-01', texte: 'Distinguer mélange et corps pur' }] };
   const b = lecon('bil', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: 'Distinguer mélange et corps pur' }], rates: [1] }, objectifs: [{ texte: 'Distinguer mélange et corps pur', atteint: false, retenu: false }], versAcquis: null });
-  assert.equal(reco({ epingles: { Sciences: ['s-01'] }, attendus, lecons: [b] }).some((r) => r.cible === 'attendu:s-01'), false);
+  const [e] = reco({ epingles: { Sciences: ['s-01'] }, attendus, lecons: [b] });
+  assert.deepEqual([e.cible, e.action, e.lecon, e.source], ['attendu:s-01', 'continuer', 'bil', 'epingle'], 'l’épingle reste, résolue vers le Bilan');
   const [r] = reco({ lecons: [b], points: [point(2, { categorie: 'Sciences', notion: 'les mélanges', attendu: 's-01' })], attendus });
   assert.deepEqual([r.cible, r.action], ['lecon:bil', 'continuer']);
 });
@@ -182,6 +183,13 @@ test('Bilan proposé : faite au premier quiz du Bilan créé depuis', () => {
   assert.equal(estFaite(entree, depuis, [bilan([{ date: il(2), score: 90 }])]), false, 'un quiz d’avant la recommandation');
   assert.equal(estFaite(entree, depuis, [bilan([{ date: il(0), score: 50 }])]), true);
   assert.equal(estFaite({ ...entree, cible: 'bilan:Sciences|matiere' }, depuis, [bilan([{ date: il(0), score: 50 }])]), false, 'autre périmètre');
+});
+
+test('Bilan proposé pour une Matière à soutenir sans Bilan : « Ton point de départ » seul, pas de doublon', () => {
+  const p = { propositionsBilan: { Sciences: { perimetre: 'matiere', date: il(0) } } };
+  assert.deepEqual(reco({ ...p, soutenir: ['Sciences'] }).map((r) => [r.cible, r.libelle]), [['bilan:Sciences', 'Ton point de départ en Sciences']]);
+  const theme = { propositionsBilan: { Sciences: { perimetre: 'theme', theme: 'Vivant', date: il(0) } } };
+  assert.ok(ciblesEnBesoin({ ...theme, soutenir: ['Sciences'], maintenant: MAINTENANT }).has('bilan:Sciences|theme|Vivant'), 'un thème reste proposé');
 });
 
 // ── Rang 4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

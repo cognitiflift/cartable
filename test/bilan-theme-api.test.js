@@ -60,6 +60,12 @@ const faireLeQuiz = async (slug, id, nombre, rates = [], maintenant = JOUR) => {
   return (await appel(`/api/eleves/${slug}/lecons/${id}/retours`, 'POST', corps, maintenant)).data;
 };
 
+// La suite du Bilan est passée : le prof a écrit un Objectif, atteint par un quiz de page réussi le même jour.
+const suiteEcrite = async (slug, id, maintenant = JOUR) => {
+  await fs.writeFile(path.join(dossier, 'eleves', slug, 'lecons', id, 'lesson.json'), JSON.stringify({ titre: 'Bilan', categorie: 'Sciences', objectifs: ['Distinguer un mélange'] }));
+  await appel(`/api/eleves/${slug}/lecons/${id}/scores`, 'POST', { score: 100, page: '0002-suite.html', objectifs: [1], questions: [] }, maintenant);
+};
+
 test('Bilan de thème : seulement les attendus du thème, sans prérequis ni bulletin, 3 questions par attendu ; indépendant du Bilan de matière', async () => {
   const slug = await eleve('Theme-Api');
   const biologie = (await attendusSciences()).filter((a) => a.theme === 'Biologie');
@@ -131,7 +137,9 @@ test('Bilan de thème : « Refaire le point » le lendemain du quiz, par thème'
   const biologie = (await attendusSciences()).filter((a) => a.theme === 'Biologie');
   const id = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Sciences', theme: 'Biologie' })).data.id;
   await faireLeQuiz(slug, id, biologie.length, [], JOUR);
-  // Sans raté et sans Objectifs écrits : pas en cours ; même jour : pas de bouton, le lendemain : refaire.
+  // Sans raté, tant que la suite n'a pas écrit les Objectifs : encore en cours. Une fois écrits et atteints, même jour : pas de bouton, le lendemain : refaire.
+  assert.equal((await themeDe(slug, 'Biologie')).point.etat, 'continuer');
+  await suiteEcrite(slug, id);
   assert.equal((await themeDe(slug, 'Biologie')).point.etat, 'rien');
   assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Sciences', theme: 'Biologie' })).status, 409);
   assert.equal((await themeDe(slug, 'Biologie', LENDEMAIN)).point.etat, 'refaire');

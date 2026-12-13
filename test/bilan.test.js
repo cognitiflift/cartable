@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
-import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeLaMatiere, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, bilansDeTheme, attendusDuTheme, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan, proposerBilan, retirerProposition, propositionCorrespondante, consommerProposition, cibleDeProposition } from '../lib/bilan.js';
+import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, historiqueBilans, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, bilansDeTheme, attendusDuTheme, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan, proposerBilan, retirerProposition, propositionCorrespondante, consommerProposition, cibleDeProposition } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
 const listes = {
@@ -154,12 +154,12 @@ test('Bilans d’une matière : tous les périmètres, du plus récent au plus a
     { id: 'd', creee: '2026-11-15T10:00:00.000Z', bilan: bilan({ categorie: 'Français', rates: [1] }) },
     { id: 'e', creee: '2026-11-25T10:00:00.000Z', sujet: 'Pas un Bilan' },
   ];
-  const liste = bilansDeLaMatiere(lecons, 'Sciences');
+  const liste = historiqueBilans(lecons, 'Sciences');
   assert.deepEqual(liste.map((b) => b.lecon), ['b', 'c', 'a']);
   assert.deepEqual(liste[0], { lecon: 'b', date: '2026-11-20', perimetre: 'theme', theme: 'Le vivant', fait: false, aTravailler: 0, sur: 3 });
   assert.deepEqual([liste[1].perimetre, liste[1].fait, liste[1].aTravailler], ['epreuve', true, 0]);
   assert.deepEqual([liste[2].perimetre, liste[2].fait, liste[2].aTravailler, liste[2].sur], ['matiere', true, 2, 3]);
-  assert.deepEqual(bilansDeLaMatiere(lecons, 'Histoire'), []);
+  assert.deepEqual(historiqueBilans(lecons, 'Histoire'), []);
 });
 
 // « Faire le point » (#352) : état du bouton d'une matière, d'après ses Bilans de matière non archivés.
@@ -186,7 +186,8 @@ test('Bilan en cours : quiz pas fait, ou un Objectif pas atteint', () => {
   assert.equal(bilanEnCours(bilanDe('b', { rates: [1], objectifs: [{ texte: 'x', atteint: false }] })), true);
   assert.equal(bilanEnCours(bilanDe('c', { rates: [1], objectifs: [{ texte: 'x', atteint: true }, { texte: 'y', atteint: false }] })), true);
   assert.equal(bilanEnCours(bilanDe('d', { rates: [1], objectifs: [{ texte: 'x', atteint: true }] })), false);
-  assert.equal(bilanEnCours(bilanDe('e', { rates: [] })), false, 'aucun attendu raté, aucun Objectif');
+  assert.equal(bilanEnCours(bilanDe('e', { rates: [] })), true, 'quiz fait mais Objectifs pas encore écrits : la suite n’est pas passée');
+  assert.equal(bilanEnCours(bilanDe('f', { rates: [], objectifs: [{ texte: 'x', atteint: true }] })), false, 'aucun raté, Objectifs écrits et atteints');
 });
 
 test('Bouton : faire sans Bilan, continuer tant que le dernier est en cours, rien le jour du quiz, refaire dès le lendemain', () => {
@@ -209,12 +210,12 @@ test('Bouton : faire sans Bilan, continuer tant que le dernier est en cours, rie
 });
 
 test('Bilan : le premier score hors Pré-test date le quiz', () => {
-  const l = bilanDe('b1', { rates: [1], scores: [{ date: new Date(2026, 10, 20, 9).toISOString(), pretest: true, score: 0 }, quizLe(28, 10), quizLe(29, 9)], objectifs: [] });
+  const l = bilanDe('b1', { rates: [1], scores: [{ date: new Date(2026, 10, 20, 9).toISOString(), pretest: true, score: 0 }, quizLe(28, 10), quizLe(29, 9)], objectifs: [{ texte: 'x', atteint: true }] });
   assert.equal(etatBoutonBilan([l], 'Sciences', MAINTENANT).etat, 'refaire');
 });
 
 test('Créer un Bilan : refusé en cours (409) ou avant le lendemain du quiz', () => {
-  const fini = (jour) => bilanDe('b1', { rates: [], scores: [quizLe(jour, 10)] });
+  const fini = (jour) => bilanDe('b1', { rates: [], scores: [quizLe(jour, 10)], objectifs: [{ texte: 'x', atteint: true }] });
   assert.deepEqual(peutCreerBilan([], MAINTENANT), { ok: true });
   assert.deepEqual(peutCreerBilan([bilanDe('b1')], MAINTENANT), { refus: 'en-cours' });
   assert.deepEqual(peutCreerBilan([fini(29)], MAINTENANT), { refus: 'trop-tot' });
@@ -261,7 +262,7 @@ test('suite du Bilan de thème sans raté : les attendus du thème deviennent le
 });
 
 test('Bilans de thème : par thème, indépendants du Bilan de matière, et ils ne retirent pas « Ton point de départ »', () => {
-  const t = (id, theme, extra = {}) => ({ id, creee: '2026-11-23T10:00:00.000Z', derniereActivite: '2026-11-23T10:00:00.000Z', bilan: { categorie: 'Sciences', perimetre: 'theme', theme, rates: [] }, objectifs: [], ...extra });
+  const t = (id, theme, extra = {}) => ({ id, creee: '2026-11-23T10:00:00.000Z', derniereActivite: '2026-11-23T10:00:00.000Z', bilan: { categorie: 'Sciences', perimetre: 'theme', theme, rates: [] }, objectifs: [{ atteint: true }], ...extra });
   const lecons = [t('a', 'Biologie'), t('b', 'Chimie', { archivee: '2026-11-30' }), { id: 'm', creee: '2026-11-23T10:00:00.000Z', bilan: { categorie: 'Sciences', perimetre: 'matiere' }, objectifs: [{ atteint: false }] }];
   assert.deepEqual(bilansDeTheme(lecons, 'Sciences', 'Biologie').map((l) => l.id), ['a']);
   assert.deepEqual(bilansDeTheme(lecons, 'Sciences', 'Chimie'), []);
@@ -292,4 +293,13 @@ test('proposition de Bilan : une par matière, la nouvelle remplace la précéde
 test('cible d’une proposition : distincte de la cible d’accueil « bilan:<matière> », qui porte le périmètre', () => {
   assert.equal(cibleDeProposition({ categorie: 'Sciences', perimetre: 'matiere' }), 'bilan:Sciences|matiere');
   assert.equal(cibleDeProposition({ categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges' }), 'bilan:Sciences|theme|Les mélanges');
+});
+
+test('Le plus récent Bilan : une seule définition, la date de création, quel que soit le décalage horaire écrit', () => {
+  const tot = bilanDe('tot', { creee: '2026-11-26T01:00:00.000Z' });
+  const tard = bilanDe('tard', { creee: '2026-11-25T23:00:00.000-05:00' }); // 26 novembre 04:00 UTC : plus tard, même si le texte est « avant »
+  assert.deepEqual(bilansDeMatiere([tot, tard], 'Sciences').map((l) => l.id), ['tard', 'tot']);
+  const theme = (id, creee) => ({ ...bilanDe(id, { creee, bilan: { perimetre: 'theme', theme: 'Vivant' } }) });
+  assert.deepEqual(bilansDeTheme([theme('tot', tot.creee), theme('tard', tard.creee)], 'Sciences', 'Vivant').map((l) => l.id), ['tard', 'tot']);
+  assert.deepEqual(historiqueBilans([tot, tard], 'Sciences').map((b) => b.lecon), ['tard', 'tot']);
 });

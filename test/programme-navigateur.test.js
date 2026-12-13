@@ -54,7 +54,8 @@ before(async () => {
     await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: l.sujet, categorie, objectifs: [] }));
     const etat = JSON.parse(await fs.readFile(path.join(dir, 'etat.json'), 'utf8'));
     if (rates) etat.bilan.rates = rates;
-    if (hier) etat.scores = [{ score: 50, objectifs: [], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }];
+    if (hier) etat.scores = [{ score: 50, objectifs: [], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }, { score: 100, objectifs: [1], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }];
+    if (hier) await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: l.sujet, categorie, objectifs: ['Objectif atteint'] }));
     await fs.writeFile(path.join(dir, 'etat.json'), JSON.stringify(etat));
     return l.id;
   };
@@ -69,7 +70,11 @@ before(async () => {
     const dir = path.join(eleves, slugPoint, 'lecons', l.id);
     await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: l.sujet, categorie: 'Sciences', objectifs: [] }));
     const etat = JSON.parse(await fs.readFile(path.join(dir, 'etat.json'), 'utf8'));
-    if (hier) { etat.bilan.rates = []; etat.scores = [{ score: 50, objectifs: [], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }]; }
+    if (hier) {
+      etat.bilan.rates = [];
+      etat.scores = [{ score: 50, objectifs: [], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }, { score: 100, objectifs: [1], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }];
+      await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: l.sujet, categorie: 'Sciences', objectifs: ['Objectif atteint'] }));
+    }
     await fs.writeFile(path.join(dir, 'etat.json'), JSON.stringify(etat));
     return l.id;
   };

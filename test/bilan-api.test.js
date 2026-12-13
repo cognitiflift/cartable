@@ -151,3 +151,17 @@ test('Périmètre (#350) : Bilan de matière et Bilan d’épreuve distincts ; u
   const [lu] = (await appel(`/api/eleves/${ancien}/bilans`)).data;
   assert.deepEqual([lu.proposer, lu.lecon], [false, id]);
 });
+
+test('API Bilans de l’accueil : le Bilan de matière montré est le plus récent', async () => {
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Recent-Api', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Mathématiques', soutenir: true });
+  const ancien = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).data.id;
+  const dossiers = path.join(dossier, 'eleves', slug, 'lecons');
+  // Un second Bilan de matière, créé après le premier mais rangé plus loin dans le dossier : l'accueil doit montrer le plus récent.
+  await fs.cp(path.join(dossiers, ancien), path.join(dossiers, 'zz-recent'), { recursive: true });
+  const fichier = path.join(dossiers, 'zz-recent', 'etat.json');
+  const etat = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  await fs.writeFile(fichier, JSON.stringify({ ...etat, id: 'zz-recent', creee: Date.now() + 60_000 }));
+  const [b] = (await appel(`/api/eleves/${slug}/bilans`)).data;
+  assert.equal(b.lecon, 'zz-recent');
+});

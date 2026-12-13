@@ -2259,8 +2259,9 @@ async function ouvrirAttendu(profil, a) {
 }
 
 // « Faire le point » sur une matière depuis le Programme (#352) : le Bilan de matière, le même que celui de l'accueil,
-// sans question de Cadrage ; le serveur refuse (409) un Bilan en cours ou avant le lendemain de son quiz.
-const ouvrirPoint = (profil, categorie) => ouvrirCreation(profil, { corps: { bilan: categorie }, sujet: `Point en ${categorie}`, categorie, libelleRetour: 'Retour au programme' });
+// sans question de Cadrage ; le serveur refuse (409) un Bilan en cours ou avant le lendemain de son quiz. Avec `theme` (#353),
+// le Bilan de ce thème seulement.
+const ouvrirPoint = (profil, categorie, theme = null) => ouvrirCreation(profil, { corps: { bilan: categorie, ...(theme && { theme }) }, sujet: theme ? `Point en ${categorie} : ${theme}` : `Point en ${categorie}`, categorie, libelleRetour: 'Retour au programme' });
 
 // Une recommandation de l'accueil qui ouvre une Leçon (#340) : le Bilan d'une matière ou d'une Épreuve externe (sans Cadrage),
 // une Leçon d'attendu ou une Nouvelle leçon sur une notion (avec « Tu en sais déjà… »).
@@ -2885,7 +2886,7 @@ async function afficherEcran() {
   if (page === 'badges') return await ecranBadges(profil);
   if (page === 'point' && id === 'serie') return await ecranSeriePoint(profil);
   if (page === 'point') return await ecranPoint(profil, { h, api, montrer, styleLigne, ligneLecon });
-  if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu: (a) => ouvrirAttendu(profil, a), ouvrirPoint: (categorie) => ouvrirPoint(profil, categorie) });
+  if (page === 'programme') return await ecranProgramme(profil, id && decodeURIComponent(id), { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu: (a) => ouvrirAttendu(profil, a), ouvrirPoint: (categorie, theme) => ouvrirPoint(profil, categorie, theme) });
   return await ecranAccueil(profil);
 }
 

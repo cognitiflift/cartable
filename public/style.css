@@ -1009,6 +1009,8 @@ a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix
 .programme-point { min-height:2.75rem; margin-top:.8rem; }
 .programme-theme { margin-top:1.4rem; }
 .programme-theme h3 { margin:0; }
+.programme-theme-entete { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; }
+.programme-theme-entete .programme-point { margin-top:0; }
 .programme-attendu { align-items:flex-start; }
 .programme-attendu .station { margin-top:.1rem; }
 .programme-attendu-texte { display:flex; flex-direction:column; min-width:0; white-space:normal; overflow-wrap:anywhere; }

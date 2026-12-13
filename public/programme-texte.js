@@ -51,3 +51,6 @@ export const libelleEpingle = ({ texte, epingle }) => `${epingle ? 'Retirer l’
 
 // Libellé du bouton de la matière d'après l'état du point (`point.etat`) ; null (pas de bouton) le jour même du quiz.
 export const libellePoint = (etat) => ({ faire: TEXTES_PROGRAMME.fairePoint, continuer: TEXTES_PROGRAMME.continuerPoint, refaire: TEXTES_PROGRAMME.refairePoint })[etat] ?? null;
+
+// Nom accessible du bouton d'un thème (#353) : plusieurs boutons pareils par matière, chacun dit son thème.
+export const libelleThemePoint = (etat, theme) => `${libellePoint(etat)} : ${theme}`;

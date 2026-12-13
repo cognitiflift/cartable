@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { GRILLE_TRONC_COMMUN } from '../lib/store.js';
-import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeLaMatiere, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
+import { niveauxDuBilan, attendusDuBilan, attendusRates, objectifsDuBilan, bilansAProposer, perimetreDuBilan, estBilanDeMatiere, bilansDeLaMatiere, bilansDeMatiere, bilanEnCours, etatBilans, etatBoutonBilan, bilansDeTheme, attendusDuTheme, peutCreerBilan, lireAttendus, consignesBilan, consigneSuiteBilan } from '../lib/bilan.js';
 
 const src = { id: 'ref', titre: 'Référentiel', url: 'https://example.org/ref.pdf' };
 const listes = {
@@ -219,4 +219,55 @@ test('Créer un Bilan : refusé en cours (409) ou avant le lendemain du quiz', (
   assert.deepEqual(peutCreerBilan([bilanDe('b1')], MAINTENANT), { refus: 'en-cours' });
   assert.deepEqual(peutCreerBilan([fini(29)], MAINTENANT), { refus: 'trop-tot' });
   assert.deepEqual(peutCreerBilan([fini(28)], MAINTENANT), { ok: true });
+});
+
+// Bilan de thème (#353)
+const listeTheme = { 'Secondaire 1': { Sciences: { sources: [src], attendus: [
+  { id: 's1-sc-01', theme: 'Biologie', texte: 'Décrire la cellule', source: { id: 'ref', page: 1 } },
+  { id: 's1-sc-02', theme: 'Chimie', texte: 'Distinguer mélange et corps pur', source: { id: 'ref', page: 2 } },
+  { id: 's1-sc-03', theme: 'Biologie', texte: 'Classer les êtres vivants', source: { id: 'ref', page: 3 } },
+] } }, 'Primaire 6': { Sciences: { sources: [src], attendus: [{ id: 'p6-sc-01', theme: 'Biologie', texte: 'Nommer les organes', source: { id: 'ref', page: 4 } }] } } };
+
+test('attendus d’un thème : ceux du thème au niveau de l’Élève, dans l’ordre, sans prérequis ; thème inconnu : vide', () => {
+  const attendus = attendusDuTheme(listeTheme, 'Secondaire 1', 'Sciences', 'Biologie');
+  assert.deepEqual(attendus.map((a) => [a.id, a.texte, a.niveau, a.prerequis]), [
+    ['s1-sc-01', 'Décrire la cellule', 'Secondaire 1', false],
+    ['s1-sc-03', 'Classer les êtres vivants', 'Secondaire 1', false],
+  ]);
+  assert.equal(attendus[0].source.titre, 'Référentiel');
+  assert.deepEqual(attendusDuTheme(listeTheme, 'Secondaire 1', 'Sciences', 'Géologie'), []);
+  assert.deepEqual(attendusDuTheme(listeTheme, 'Secondaire 1', 'Français', 'Biologie'), []);
+});
+
+test('consigne du Bilan de thème : seulement le thème, sans prérequis ni bulletin, 3 questions par attendu sous 6 attendus', () => {
+  const attendus = attendusDuTheme(listeTheme, 'Secondaire 1', 'Sciences', 'Biologie');
+  const c = consignesBilan({ categorie: 'Sciences', niveau: 'Secondaire 1', attendus, repli: false, matiere: null, perimetre: 'theme', theme: 'Biologie' });
+  assert.match(c, /^\[Bilan de Sciences : Biologie \(Secondaire 1\)/);
+  assert.match(c, /1\. Décrire la cellule\n2\. Classer les êtres vivants/);
+  assert.doesNotMatch(c, /prérequis|bulletin|Nommer les organes|mélange/);
+  assert.match(c, /"a1-1", "a1-2", "a1-3"/);
+  const longue = Array.from({ length: 6 }, (_, i) => ({ texte: `Attendu ${i + 1}`, niveau: 'Secondaire 1', prerequis: false }));
+  assert.match(consignesBilan({ categorie: 'Sciences', niveau: 'Secondaire 1', attendus: longue, repli: false, matiere: null, perimetre: 'theme', theme: 'Biologie' }), /"a1", "a2"/);
+});
+
+test('suite du Bilan de thème sans raté : les attendus du thème deviennent les Objectifs, à confirmer, puis une consolidation', () => {
+  const attendus = attendusDuTheme(listeTheme, 'Secondaire 1', 'Sciences', 'Biologie');
+  const c = consigneSuiteBilan({ bilan: { perimetre: 'theme', theme: 'Biologie', attendus, rates: [] }, objectifs: [] });
+  assert.ok(c.includes(JSON.stringify(['Décrire la cellule', 'Classer les êtres vivants'])));
+  assert.match(c, /à confirmer/);
+  assert.match(c, /consolidation/);
+  assert.doesNotMatch(c, /va un cran plus loin/);
+  assert.match(consigneSuiteBilan({ bilan: { perimetre: 'theme', attendus, rates: [2] }, objectifs: [] }), /"objectifs": \["Classer les êtres vivants"\]/);
+});
+
+test('Bilans de thème : par thème, indépendants du Bilan de matière, et ils ne retirent pas « Ton point de départ »', () => {
+  const t = (id, theme, extra = {}) => ({ id, creee: '2026-11-23T10:00:00.000Z', derniereActivite: '2026-11-23T10:00:00.000Z', bilan: { categorie: 'Sciences', perimetre: 'theme', theme, rates: [] }, objectifs: [], ...extra });
+  const lecons = [t('a', 'Biologie'), t('b', 'Chimie', { archivee: '2026-11-30' }), { id: 'm', creee: '2026-11-23T10:00:00.000Z', bilan: { categorie: 'Sciences', perimetre: 'matiere' }, objectifs: [{ atteint: false }] }];
+  assert.deepEqual(bilansDeTheme(lecons, 'Sciences', 'Biologie').map((l) => l.id), ['a']);
+  assert.deepEqual(bilansDeTheme(lecons, 'Sciences', 'Chimie'), []);
+  const jour = Date.parse('2026-11-23T12:00:00.000Z');
+  assert.equal(etatBoutonBilan(lecons, 'Sciences', jour, { theme: 'Biologie' }).etat, 'rien');
+  assert.equal(etatBoutonBilan(lecons, 'Sciences', jour, { theme: 'Chimie' }).etat, 'faire');
+  assert.equal(etatBoutonBilan(lecons, 'Sciences', jour).etat, 'continuer', 'le Bilan de matière garde son état');
+  assert.deepEqual(bilansAProposer(['Sciences'], lecons.filter((l) => l.id !== 'm')), ['Sciences']);
 });

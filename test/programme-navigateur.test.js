@@ -12,7 +12,7 @@ import { raison as raisonNavigateur, ouvrirEnvironnement, jusqua, attendre } fro
 
 const raison = raisonNavigateur();
 
-let dossier, environnement, base, cdp, slug, slugSansListe, slugVu, slugPoint, idContinuer;
+let dossier, environnement, base, cdp, slug, slugSansListe, slugVu, slugPoint, idContinuer, idContinuerTheme;
 
 // Attendus de la vraie liste de Sciences de S1 (attendus/secondaire-1/sciences.json).
 const ECOSYSTEME = 'Décrire un écosystème : biotope, biocénose et relations entre vivants (prédation, parasitisme, coopération, compétition)';
@@ -58,6 +58,23 @@ before(async () => {
     await fs.writeFile(path.join(dir, 'etat.json'), JSON.stringify(etat));
     return l.id;
   };
+  // « Vu en classe » et « Choisi pour toi » en Sciences : aucun bouton « Faire le point » dans ces deux sections (#353).
+  await fs.writeFile(path.join(eleves, slugPoint, 'point.json'), JSON.stringify({ points: [{ semaine: '2026-W48', date: date.toISOString(), matieres: [
+    { categorie: 'Sciences', notion: 'Les mélanges et corps purs', questions: false, attendu: 's1-sciences-10', creneaux: [{ jour: 'lundi', periodes: [1] }] },
+  ] }] }));
+  await store.modifierProfil(slugPoint, { epingles: { Sciences: ['s1-sciences-03'] } });
+  // Un Bilan de thème en cours (Chimie) et un autre dont le quiz date d'hier (Biologie).
+  const bilanTheme = async (theme, { hier = false } = {}) => {
+    const l = await store.creerLecon(slugPoint, { sujet: `Bilan de Sciences : ${theme}`, mode: 'libre', bilan: { categorie: 'Sciences', niveau: 'Secondaire 1', attendus: [], repli: false, perimetre: 'theme', theme } });
+    const dir = path.join(eleves, slugPoint, 'lecons', l.id);
+    await fs.writeFile(path.join(dir, 'lesson.json'), JSON.stringify({ titre: l.sujet, categorie: 'Sciences', objectifs: [] }));
+    const etat = JSON.parse(await fs.readFile(path.join(dir, 'etat.json'), 'utf8'));
+    if (hier) { etat.bilan.rates = []; etat.scores = [{ score: 50, objectifs: [], date: new Date(Date.now() - 2 * JOUR_MS).toISOString() }]; }
+    await fs.writeFile(path.join(dir, 'etat.json'), JSON.stringify(etat));
+    return l.id;
+  };
+  idContinuerTheme = await bilanTheme('Chimie');
+  await bilanTheme('Biologie', { hier: true });
   idContinuer = await bilan('Mathématiques');
   await bilan('Français', { rates: [], hier: true });
   environnement = await ouvrirEnvironnement({ dossier });
@@ -175,5 +192,28 @@ test('Programme : « Faire le point » sous la matière, trois libellés selon l
   await libelle('Mathématiques');
   await cdp.evaluer(`document.querySelector('.programme-point').click(); true`);
   await jusqua(() => cdp.evaluer(`location.hash === '#/lecon/${idContinuer}'`), 'point en cours ouvert');
+  assert.deepEqual(cdp.erreursPage, []);
+});
+
+test('Programme : « Faire le point » à côté de chaque thème, absent sous « Vu en classe » et « Choisi pour toi »', { skip: raison, timeout: 60_000 }, async () => {
+  await ouvrirAccueil(slugPoint);
+  await cdp.evaluer(`location.hash = '#/programme/Sciences'; true`);
+  await jusqua(() => cdp.evaluer(`document.querySelector('.programme h2')?.textContent === 'Sciences' && !!document.querySelector('.programme-attendu')`), 'vue Sciences');
+  const themes = await cdp.evaluer(`[...document.querySelectorAll('.programme-theme-entete')].map((e) => {
+    const b = e.querySelector('button.programme-point'); const r = b.getBoundingClientRect(); const t = e.querySelector('h3').getBoundingClientRect();
+    return { titre: e.querySelector('h3').textContent, texte: b.textContent, nom: b.getAttribute('aria-label'), haut: r.height >= 44, dansLeCadre: r.right <= innerWidth && t.right <= innerWidth };
+  })`);
+  assert.deepEqual(themes.map((t) => [t.titre, t.texte]), [['Démarche scientifique', 'Faire le point'], ['Biologie', 'Refaire le point'], ['Chimie', 'Continuer'], ['Physique', 'Faire le point']]);
+  assert.equal(themes.find((t) => t.titre === 'Chimie').nom, 'Continuer : Chimie');
+  assert.ok(themes.every((t) => t.haut && t.dansLeCadre), 'touchables et sans débordement');
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('.programme-vu, .programme-choisis').length`), 2, 'les deux sections sont là');
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('.programme-vu button.programme-point, .programme-choisis button.programme-point, .programme-vu h3 ~ button, .programme-choisis h3 ~ button').length`), 0, 'pas de bouton sous « Vu en classe » ni « Choisi pour toi »');
+  assert.equal(await cdp.evaluer(`document.querySelectorAll('button.programme-point').length`), 5, 'un pour la matière, un par thème');
+  assert.equal(await cdp.evaluer(`document.documentElement.scrollWidth <= innerWidth`), true, 'pas de défilement horizontal');
+  assert.doesNotMatch(await cdp.evaluer(`document.getElementById('app').textContent`), /bilan|test|évaluation|examen/i);
+
+  // « Continuer » sur un thème ouvre son point en cours.
+  await cdp.evaluer(`[...document.querySelectorAll('.programme-theme-entete button')].find((b) => b.textContent === 'Continuer').click(); true`);
+  await jusqua(() => cdp.evaluer(`location.hash === '#/lecon/${idContinuerTheme}'`), 'point du thème ouvert');
   assert.deepEqual(cdp.erreursPage, []);
 });

@@ -6,7 +6,7 @@
 // d'import circulaire).
 
 import { nomDuJour } from './jours.js';
-import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libellePoint, texteBilanParent, texteResume, texteVuLe } from './programme-texte.js';
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libellePoint, libelleThemePoint, texteBilanParent, texteResume, texteVuLe } from './programme-texte.js';
 
 export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
 
@@ -61,19 +61,20 @@ const toucherAttendu = (ouvrirAttendu) => async (attendu) => {
 };
 
 // Sections « Vu en classe » (#283) et « Choisi pour toi » (#284) : rendues seulement si elles ont des attendus.
-const sectionAttendus = (titre, attendus, outils, classe = '') => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
-  outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((attendu) => outils.h('li', {}, rangeeEleve(attendu, outils)))));
+// `bouton` (#353) : « Faire le point » d'un thème, à côté de son titre ; ni « Vu en classe » ni « Choisi pour toi » n'en ont.
+const sectionAttendus = (titre, attendus, outils, classe = '', bouton = null) => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
+  bouton ? outils.h('div', { className: 'programme-theme-entete' }, outils.h('h3', {}, titre), bouton) : outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((attendu) => outils.h('li', {}, rangeeEleve(attendu, outils)))));
 
-// Bouton « Faire le point » (#352) sous le résumé de la matière : 'faire', 'continuer' (ouvre le point en cours) ou
+// Bouton « Faire le point » (#352) sous le résumé de la matière, ou (#353) à côté du titre d'un thème : 'faire', 'continuer' (ouvre le point en cours) ou
 // 'refaire' (une nouvelle Leçon, l'ancienne reste) ; aucun le jour même du quiz. Désactivé pendant l'appel.
-const boutonPoint = ({ point, categorie }, { h, ouvrirPoint }) => {
+const boutonPoint = ({ point, categorie, theme = null }, { h, ouvrirPoint }) => {
   const libelle = libellePoint(point?.etat);
   if (!libelle) return null;
-  const bouton = h('button', { type: 'button', className: 'secondaire programme-point', onclick: async () => {
+  const bouton = h('button', { type: 'button', className: 'secondaire programme-point', ...(theme && { ariaLabel: libelleThemePoint(point.etat, theme) }), onclick: async () => {
     if (point.etat === 'continuer' && point.lecon) { location.hash = `#/lecon/${point.lecon}`; return; }
     bouton.disabled = true;
     try {
-      await ouvrirPoint(categorie);
+      await ouvrirPoint(categorie, theme);
     } finally {
       bouton.disabled = false;
     }
@@ -94,7 +95,7 @@ async function vueMatiere(profil, categorie, outilsApp) {
       boutonPoint(p, outils),
       sectionAttendus(TEXTES_PROGRAMME.vuEnClasse, p.vuEnClasse, outils, 'programme-vu'),
       sectionAttendus(TEXTES_PROGRAMME.choisis, p.choisis, outils, 'programme-choisis'),
-      p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils))));
+      p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils, '', boutonPoint({ point: t.point, categorie, theme: t.theme }, outils)))));
   scrollTo(0, 0);
 }
 

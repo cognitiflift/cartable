@@ -2,7 +2,7 @@
 // rang 4 et bonus. Calcul pur, comme test/recommandations.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recommandations, vueEleve, estFaite } from '../lib/recommandations.js';
+import { recommandations, vueEleve, estFaite, ciblesEnBesoin } from '../lib/recommandations.js';
 import { RECO_VU_FORT_JOURS, RECO_VU_MAX_JOURS, RECO_VIEILLISSEMENT_JOURS } from '../lib/veille.js';
 
 const heure = (jour, h = 12) => { const [an, mois, j] = jour.split('-').map(Number); return new Date(an, mois - 1, j, h).getTime(); };
@@ -27,6 +27,11 @@ test('Bilan : une Matière à soutenir sans Bilan, « Ton point de départ », r
   assert.deepEqual(r.creation, { bilan: 'Mathématiques' });
   assert.equal(r.raison, null);
   assert.ok(!JSON.stringify(vueEleve([r])).toLowerCase().includes('soutien'), 'ni raison ni libellé ne parlent de soutien');
+});
+
+test('Bilan : un Bilan d’épreuve seul ne retire pas « Ton point de départ »', () => {
+  const epreuve = lecon('e', 'Mathématiques', { bilan: { categorie: 'Mathématiques', epreuve: 'ceb-2027', perimetre: 'epreuve' } });
+  assert.ok(ids(reco({ soutenir: ['Mathématiques'], lecons: [epreuve] })).includes('bilan:Mathématiques'));
 });
 
 test('Bilan : déjà ouvert, plus de point de départ ; ses attendus ratés non atteints sont à continuer (rang 3)', () => {
@@ -140,6 +145,51 @@ test('attendu épinglé sans Leçon : « Choisi pour toi », Leçon d’attendu,
   assert.deepEqual(r.creation, { attendu: 's-01', texte: 'Distinguer mélange et corps pur', categorie: 'Sciences' });
   assert.deepEqual(reco({ epingles: { Sciences: ['s-01'] }, attendus, lecons: [lecon('a', 'Sciences', { attendu: { id: 's-01', categorie: 'Sciences' }, objectifs: objectifs(true), versAcquis: null })] }), []);
   assert.deepEqual(reco({ epingles: { Sciences: ['inconnu'] }, attendus }), [], 'attendu hors liste');
+});
+
+test('attendu en cours dans un Bilan (#351) : épingle et notion vue mènent à ce Bilan, « Continuer »', () => {
+  const attendus = { Sciences: [{ id: 's-01', texte: 'Distinguer mélange et corps pur' }] };
+  const b = lecon('bil', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: 'Distinguer mélange et corps pur' }], rates: [1] }, objectifs: [{ texte: 'Distinguer mélange et corps pur', atteint: false, retenu: false }], versAcquis: null });
+  const [e] = reco({ epingles: { Sciences: ['s-01'] }, attendus, lecons: [b] });
+  assert.deepEqual([e.cible, e.action, e.lecon, e.source], ['attendu:s-01', 'continuer', 'bil', 'epingle'], 'l’épingle reste, résolue vers le Bilan');
+  const [r] = reco({ lecons: [b], points: [point(2, { categorie: 'Sciences', notion: 'les mélanges', attendu: 's-01' })], attendus });
+  assert.deepEqual([r.cible, r.action], ['lecon:bil', 'continuer']);
+});
+
+test('Bilan proposé par le parent (#354) : « Choisi pour toi », rang 3, cible qui porte le périmètre, sans Leçon', () => {
+  const d = '2026-12-14T10:00:00.000Z';
+  const [m] = reco({ propositionsBilan: { Sciences: { perimetre: 'matiere', date: d } } });
+  assert.deepEqual([m.cible, m.rang, m.action, m.lecon, m.libelle, m.raison, m.source], ['bilan:Sciences|matiere', 3, 'bilan', null, 'Faire le point en Sciences', 'Choisi pour toi', 'bilan-parent']);
+  assert.deepEqual(m.creation, { bilan: 'Sciences' });
+  const [t] = reco({ propositionsBilan: { Sciences: { perimetre: 'theme', theme: 'Les mélanges', date: d } } });
+  assert.deepEqual([t.cible, t.libelle], ['bilan:Sciences|theme|Les mélanges', 'Faire le point : Les mélanges']);
+  assert.deepEqual(t.creation, { bilan: 'Sciences', theme: 'Les mélanges' });
+  assert.ok(!/bilan|test|évaluation|examen/i.test(JSON.stringify(vueEleve([m, t]).map((r) => [r.libelle, r.raison]))));
+  assert.deepEqual(reco({}), []);
+});
+
+test('Bilan proposé : masqué tant qu’un Bilan du même périmètre est en cours ; le même jour d’un quiz, il reste proposé', () => {
+  const p = { propositionsBilan: { Sciences: { perimetre: 'matiere', date: il(0) } } };
+  const bilan = (rates) => lecon('b', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [], ...(rates && { rates }) }, objectifs: objectifs(true), versAcquis: null });
+  assert.ok(!ids(reco({ ...p, lecons: [lecon('b', 'Sciences', { bilan: { categorie: 'Sciences', attendus: [] }, versAcquis: null })] })).includes('bilan:Sciences|matiere'), 'en cours : on le continue');
+  assert.deepEqual(ids(reco({ ...p, lecons: [bilan([])] })), ['bilan:Sciences|matiere'], 'fini aujourd’hui : démarrable quand même');
+});
+
+test('Bilan proposé : faite au premier quiz du Bilan créé depuis', () => {
+  const entree = { cible: 'bilan:Sciences|theme|Les mélanges', lecon: null, source: 'bilan-parent' };
+  const bilan = (scores) => lecon('b', 'Sciences', { bilan: { categorie: 'Sciences', perimetre: 'theme', theme: 'Les mélanges', attendus: [] }, scores });
+  const depuis = il(1);
+  assert.equal(estFaite(entree, depuis, [bilan([])]), false);
+  assert.equal(estFaite(entree, depuis, [bilan([{ date: il(2), score: 90 }])]), false, 'un quiz d’avant la recommandation');
+  assert.equal(estFaite(entree, depuis, [bilan([{ date: il(0), score: 50 }])]), true);
+  assert.equal(estFaite({ ...entree, cible: 'bilan:Sciences|matiere' }, depuis, [bilan([{ date: il(0), score: 50 }])]), false, 'autre périmètre');
+});
+
+test('Bilan proposé pour une Matière à soutenir sans Bilan : « Ton point de départ » seul, pas de doublon', () => {
+  const p = { propositionsBilan: { Sciences: { perimetre: 'matiere', date: il(0) } } };
+  assert.deepEqual(reco({ ...p, soutenir: ['Sciences'] }).map((r) => [r.cible, r.libelle]), [['bilan:Sciences', 'Ton point de départ en Sciences']]);
+  const theme = { propositionsBilan: { Sciences: { perimetre: 'theme', theme: 'Vivant', date: il(0) } } };
+  assert.ok(ciblesEnBesoin({ ...theme, soutenir: ['Sciences'], maintenant: MAINTENANT }).has('bilan:Sciences|theme|Vivant'), 'un thème reste proposé');
 });
 
 // ── Rang 4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

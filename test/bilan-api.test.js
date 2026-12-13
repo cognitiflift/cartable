@@ -70,7 +70,7 @@ test('Bilan : créé par l’API, quiz des attendus, attendus ratés devenus Obj
   const [premier] = lecon.bilan.attendus;
   assert.ok(premier?.texte, 'attendus lus dans attendus/');
   assert.match(await fs.readFile(path.join(dossier, 'dernier-prompt'), 'utf8'), /Mission à écrire dans MISSION\.md : « combler les attendus ratés »/);
-  assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).status, 400, 'un seul Bilan par matière');
+  assert.equal((await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).status, 409, 'pas de 2e Bilan tant que le premier est en cours');
 
   // Quiz : a1 raté, a2 juste.
   const corps = { score: 50, page: '0001-bilan.html', objectifs: [], questions: [
@@ -117,4 +117,51 @@ test('Prérequis acquis (#279) : le Bilan suivant n’interroge plus la 6e prima
   assert.ok(primaire.every((a) => !prompt.includes(a.texte)), 'le quiz ne pose aucun attendu de 6e primaire');
 
   assert.ok((await lireEtat(avant)).bilan.attendus.some((a) => a.niveau === 'Primaire 6'), 'le Bilan déjà créé garde ses attendus');
+});
+
+test('Périmètre (#350) : Bilan de matière et Bilan d’épreuve distincts ; un ancien Bilan sans périmètre se lit sans réécriture', async () => {
+  const MAI = '2027-05-20T10:00:00.000Z';
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Perimetre-Api', age: 11, niveau: 'Primaire 6' }, MAI)).data.slug;
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Mathématiques', soutenir: true }, MAI);
+
+  const epreuve = await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques', epreuve: 'ceb-2027' }, MAI);
+  assert.equal(epreuve.status, 201);
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${epreuve.data.id}`, 'GET', undefined, MAI)).data.bilan.perimetre, 'epreuve');
+
+  // Seul un Bilan d'épreuve : « Ton point de départ » reste proposé et recommandé, et l'API ne le prend pas pour le Bilan de la matière.
+  const [b] = (await appel(`/api/eleves/${slug}/bilans`, 'GET', undefined, MAI)).data;
+  assert.deepEqual([b.categorie, b.proposer, b.lecon ?? null], ['Mathématiques', true, null]);
+  const recos = (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, MAI)).data;
+  assert.ok(JSON.stringify(recos).includes('Ton point de départ en Mathématiques'), 'recommandation du point de départ');
+
+  const matiere = await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' }, MAI);
+  assert.equal(matiere.status, 201);
+  assert.equal((await appel(`/api/eleves/${slug}/lecons/${matiere.data.id}`, 'GET', undefined, MAI)).data.bilan.perimetre, 'matiere');
+  const [apres] = (await appel(`/api/eleves/${slug}/bilans`, 'GET', undefined, MAI)).data;
+  assert.deepEqual([apres.proposer, apres.lecon], [false, matiere.data.id]);
+
+  // Ancien Bilan sans périmètre (fichier d'avant #350) : lu comme Bilan de matière.
+  const ancien = (await appel('/api/eleves', 'POST', { pseudo: 'Ancien-Api', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  await appel(`/api/eleves/${ancien}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Mathématiques', soutenir: true });
+  const id = (await appel(`/api/eleves/${ancien}/lecons`, 'POST', { bilan: 'Mathématiques' })).data.id;
+  const fichier = path.join(dossier, 'eleves', ancien, 'lecons', id, 'etat.json');
+  const etat = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  delete etat.bilan.perimetre;
+  await fs.writeFile(fichier, JSON.stringify(etat));
+  const [lu] = (await appel(`/api/eleves/${ancien}/bilans`)).data;
+  assert.deepEqual([lu.proposer, lu.lecon], [false, id]);
+});
+
+test('API Bilans de l’accueil : le Bilan de matière montré est le plus récent', async () => {
+  const slug = (await appel('/api/eleves', 'POST', { pseudo: 'Recent-Api', age: 12, niveau: 'Secondaire 1' })).data.slug;
+  await appel(`/api/eleves/${slug}/parent/matieres-a-soutenir`, 'PUT', { categorie: 'Mathématiques', soutenir: true });
+  const ancien = (await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' })).data.id;
+  const dossiers = path.join(dossier, 'eleves', slug, 'lecons');
+  // Un second Bilan de matière, créé après le premier mais rangé plus loin dans le dossier : l'accueil doit montrer le plus récent.
+  await fs.cp(path.join(dossiers, ancien), path.join(dossiers, 'zz-recent'), { recursive: true });
+  const fichier = path.join(dossiers, 'zz-recent', 'etat.json');
+  const etat = JSON.parse(await fs.readFile(fichier, 'utf8'));
+  await fs.writeFile(fichier, JSON.stringify({ ...etat, id: 'zz-recent', creee: Date.now() + 60_000 }));
+  const [b] = (await appel(`/api/eleves/${slug}/bilans`)).data;
+  assert.equal(b.lecon, 'zz-recent');
 });

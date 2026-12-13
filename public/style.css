@@ -523,6 +523,9 @@ details.pour-les-curieux summary:hover { color:var(--texte); }
 .question-signalee, .question-suspecte { margin-bottom:.8rem; }
 .actions-parent { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-top:.3rem; }
 .actions-parent button { min-height:2.75rem; }
+.programme-parent .programme-proposition { margin:.2rem 0 .8rem; }
+.programme-parent .programme-theme h5 + .actions-parent { margin:.5rem 0 .4rem; }
+.actions-parent .erreur { flex-basis:100%; }
 /* Cibles tactiles de la Vue parent (#167) : liens de Leçon, listes et champs à au moins 2.75rem, sans changer la grille. */
 .vue-parent a { display:inline-flex; align-items:center; min-height:2.75rem; }
 .vue-parent :is(select, input, summary) { min-height:2.75rem; }
@@ -1006,8 +1009,11 @@ button.cg-fermer, button.cg-gyro, button.cg-fermer:hover, button.cg-gyro:hover {
 button.programme-attendu { width:100%; text-align:left; font-weight:400; }
 a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix(in srgb, var(--texte) 4%, var(--carte)); }
 .programme-resume { font-variant-numeric:tabular-nums; }
+.programme-point { min-height:2.75rem; margin-top:.8rem; }
 .programme-theme { margin-top:1.4rem; }
 .programme-theme h3 { margin:0; }
+.programme-theme-entete { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; }
+.programme-theme-entete .programme-point { margin-top:0; }
 .programme-attendu { align-items:flex-start; }
 .programme-attendu .station { margin-top:.1rem; }
 .programme-attendu-texte { display:flex; flex-direction:column; min-width:0; white-space:normal; overflow-wrap:anywhere; }
@@ -1018,6 +1024,12 @@ a.programme-matiere:hover, button.programme-attendu:hover { background:color-mix
 .programme-parent-matiere summary strong { overflow-wrap:anywhere; }
 .programme-parent-matiere[open] { padding-bottom:.8rem; }
 .programme-parent .programme-theme h5 { margin:0; }
+/* Bilans d'une matière dans la Vue parent (#355) : une ligne par Bilan, date, périmètre, résultat en mots. */
+.programme-bilans { margin-top:.4rem; }
+.programme-bilans h5 { margin:0; }
+.programme-bilans ul { list-style:none; margin:.3rem 0 0; padding:0; }
+.programme-bilans li { display:flex; flex-wrap:wrap; align-items:baseline; gap:.1rem .6rem; padding:.4rem 0; border-top:1px solid var(--bord); overflow-wrap:anywhere; }
+.programme-bilans li:first-child { border-top:0; }
 .programme-parent .programme-attendu-texte .actions-parent button { min-height:2.75rem; }
 .programme-parent .programme-attendu { padding:.5rem .6rem; gap:.4rem .6rem; }
 

@@ -2,10 +2,10 @@
 // d'abord, chacune avec son résumé), puis, pour une matière, tous ses attendus par thème dans l'ordre du référentiel.
 // Chaque attendu est une rangée pleine largeur : sa station (dessinée par `station`, sans nouveau dessin), son texte
 // entier, son état en mots. Ni note, ni pourcentage, ni comparaison.
-// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu } de public/app.js (pas
+// `outils` : { h, api, montrer, styleLigne, station, insecables, retourAccueil, ouvrirAttendu, ouvrirPoint } de public/app.js (pas
 // d'import circulaire).
 
-import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, texteResume, texteVuLe } from './programme-texte.js';
+import { LIBELLES_ETAT_ATTENDU, TEXTES_PROGRAMME, libelleEpingle, libelleProposition, libellePoint, libelleThemePoint, texteBilanParent, texteJour, texteResume, texteVuLe } from './programme-texte.js';
 
 export const lienProgramme = (categorie) => `#/programme${categorie ? `/${encodeURIComponent(categorie)}` : ''}`;
 
@@ -60,8 +60,26 @@ const toucherAttendu = (ouvrirAttendu) => async (attendu) => {
 };
 
 // Sections « Vu en classe » (#283) et « Choisi pour toi » (#284) : rendues seulement si elles ont des attendus.
-const sectionAttendus = (titre, attendus, outils, classe = '') => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
-  outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((attendu) => outils.h('li', {}, rangeeEleve(attendu, outils)))));
+// `bouton` (#353) : « Faire le point » d'un thème, à côté de son titre ; ni « Vu en classe » ni « Choisi pour toi » n'en ont.
+const sectionAttendus = (titre, attendus, outils, classe = '', bouton = null) => attendus?.length > 0 && outils.h('section', { className: `programme-theme ${classe}`.trim() },
+  bouton ? outils.h('div', { className: 'programme-theme-entete' }, outils.h('h3', {}, titre), bouton) : outils.h('h3', {}, titre), outils.h('ul', { className: 'programme-attendus' }, attendus.map((attendu) => outils.h('li', {}, rangeeEleve(attendu, outils)))));
+
+// Bouton « Faire le point » (#352) sous le résumé de la matière, ou (#353) à côté du titre d'un thème : 'faire', 'continuer' (ouvre le point en cours) ou
+// 'refaire' (une nouvelle Leçon, l'ancienne reste) ; aucun le jour même du quiz. Désactivé pendant l'appel.
+const boutonPoint = ({ point, categorie, theme = null }, { h, ouvrirPoint }) => {
+  const libelle = libellePoint(point?.etat);
+  if (!libelle) return null;
+  const bouton = h('button', { type: 'button', className: 'secondaire programme-point', ...(theme && { ariaLabel: libelleThemePoint(point.etat, theme) }), onclick: async () => {
+    if (point.etat === 'continuer' && point.lecon) { location.hash = `#/lecon/${point.lecon}`; return; }
+    bouton.disabled = true;
+    try {
+      await ouvrirPoint(categorie, theme);
+    } finally {
+      bouton.disabled = false;
+    }
+  } }, libelle);
+  return bouton;
+};
 
 async function vueMatiere(profil, categorie, outilsApp) {
   const toucher = toucherAttendu(outilsApp.ouvrirAttendu);
@@ -73,9 +91,10 @@ async function vueMatiere(profil, categorie, outilsApp) {
     h('div', { className: 'programme', style: styleLigne(p.categorie) },
       h('h2', {}, p.categorie),
       h('p', { className: 'doux programme-resume' }, texteResume(p.resume)),
+      boutonPoint(p, outils),
       sectionAttendus(TEXTES_PROGRAMME.vuEnClasse, p.vuEnClasse, outils, 'programme-vu'),
       sectionAttendus(TEXTES_PROGRAMME.choisis, p.choisis, outils, 'programme-choisis'),
-      p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils))));
+      p.themes.map((t) => sectionAttendus(t.theme, t.attendus, outils, '', boutonPoint({ point: t.point, categorie, theme: t.theme }, outils)))));
   scrollTo(0, 0);
 }
 
@@ -95,11 +114,33 @@ export function programmeParent(contexte, outils) {
       bouton.disabled = true;
       try {
         const maj = await api(`eleves/${contexte.slug}/parent/epingles`, { method: 'PUT', body: { categorie: matiere.categorie, id: attendu.id, epingle: !attendu.epingle } });
-        remplacer({ ...maj, soutenir: matiere.soutenir });
+        remplacer({ ...maj, soutenir: matiere.soutenir, bilans: matiere.bilans, proposition: matiere.proposition });
       } catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
     } }, attendu.epingle ? TEXTES_PROGRAMME.retirerEpingle : TEXTES_PROGRAMME.epingler);
     return h('span', { className: 'actions-parent' }, bouton, erreur);
   };
+
+  // Proposer un Bilan de la matière (`theme` absent) ou d'un thème (#354), ou retirer la proposition de cette portée : une seule
+  // par matière, la nouvelle remplace l'ancienne. Le serveur répond par la matière à jour, qui remplace son dépliant.
+  const actionsProposition = (matiere, remplacer, theme) => {
+    const propose = matiere.proposition?.perimetre === (theme ? 'theme' : 'matiere') && (!theme || matiere.proposition.theme === theme);
+    const erreur = h('span', { className: 'erreur', role: 'alert' });
+    const bouton = h('button', { className: 'secondaire', type: 'button', ariaLabel: libelleProposition(propose, theme ?? matiere.categorie), onclick: async () => {
+      bouton.disabled = true;
+      try {
+        const maj = await api(`eleves/${contexte.slug}/parent/bilans-proposes`, { method: 'PUT', body: { categorie: matiere.categorie, perimetre: theme ? 'theme' : 'matiere', ...(theme && { theme }), propose: !propose } });
+        remplacer({ ...maj, soutenir: matiere.soutenir, bilans: matiere.bilans });
+      } catch (e) { erreur.textContent = e.message; bouton.disabled = false; }
+    } }, propose ? TEXTES_PROGRAMME.retirerProposition : theme ? TEXTES_PROGRAMME.proposerBilan : TEXTES_PROGRAMME.proposerBilanMatiere);
+    return h('span', { className: 'actions-parent' }, bouton, erreur);
+  };
+
+  // Les Bilans de la matière (#355), du plus récent au plus ancien : date, périmètre, résultat en mots. Rien sans Bilan.
+  const sectionBilans = (bilans = []) => bilans.length > 0 && h('section', { className: 'programme-bilans' }, h('h5', {}, TEXTES_PROGRAMME.titreBilans),
+    h('ul', {}, bilans.map((b) => {
+      const { portee, resultat } = texteBilanParent(b);
+      return h('li', {}, b.date && h('span', { className: 'doux' }, texteJour(b.date)), h('strong', {}, portee), h('span', { className: b.fait ? '' : 'doux' }, resultat));
+    })));
 
   const depliantMatiere = (matiere) => {
     const remplacer = (maj) => details.replaceWith(depliantMatiere(maj));
@@ -107,7 +148,9 @@ export function programmeParent(contexte, outils) {
       ontoggle: (e) => { if (!e.target.isConnected) return; if (e.target.open) ouvertes.add(matiere.categorie); else ouvertes.delete(matiere.categorie); } },
     h('summary', {}, h('strong', {}, matiere.categorie), matiere.soutenir && h('span', { className: 'cartouche-type' }, TEXTES_PROGRAMME.soutenir),
       h('span', { className: 'doux programme-resume' }, texteResume(matiere.resume))),
-    matiere.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme),
+    h('div', { className: 'programme-proposition' }, actionsProposition(matiere, remplacer)),
+    sectionBilans(matiere.bilans),
+    matiere.themes.map((t) => h('section', { className: 'programme-theme' }, h('h5', {}, t.theme), actionsProposition(matiere, remplacer, t.theme),
       h('ul', { className: 'programme-attendus' }, t.attendus.map((attendu) =>
         // Un attendu Retenu perd son épingle et ne s'épingle plus (le serveur le refuse) : pas de bouton.
         h('li', {}, rangeeAttendu(attendu, outils, { suite: attendu.etat !== 'retenu' && actionsEpingle(attendu, matiere, remplacer) })))))));

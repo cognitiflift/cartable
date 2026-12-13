@@ -2,7 +2,7 @@
 // Listes et Leçons fictives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, epinglesSansRetenus, EPINGLES_MAX, vuEnClasse, JOURS_VU_EN_CLASSE } from '../lib/programme.js';
+import { etatsDeLecon, etatPartage, leconAOuvrir, meilleurEtat, ORDRE_ETATS, etatAttendu, leconDAttendu, programmeDeMatiere, resumeMatiere, matieresDuProgramme, attenduDeLId, consignesAttendu, attendusDuReperage, epinglesActives, basculerEpingle, epinglesSansRetenus, EPINGLES_MAX, vuEnClasse, JOURS_VU_EN_CLASSE } from '../lib/programme.js';
 
 const objectif = (texte, o = {}) => ({ texte, atteint: false, retenu: false, aConfirmer: false, ...o });
 const lecon = (id, attenduId, objectifs, o = {}) => ({
@@ -204,4 +204,84 @@ test('programme d’une matière : « Vu en classe » avec état, Leçon et jour
   const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons, points, maintenant });
   assert.deepEqual(p.vuEnClasse.map((x) => [x.id, x.etat, x.lecon, x.jour, x.texte]), [['s-04', 'atteint', 'l4', '2026-11-23', 'Distinguer un mélange d’un corps pur']]);
   assert.ok(p.themes.find((t) => t.theme === 'Chimie').attendus.some((x) => x.id === 's-04'));
+});
+
+// ── État partagé d'un attendu (#351) ───────────────────────────────────────────────────────
+const T1 = 'Formuler une hypothèse';
+const T2 = 'Décrire un écosystème';
+const bilan = (id, o = {}) => ({
+  id, archivee: null, derniereActivite: '2026-11-20T10:00:00.000Z', objectifs: [], scores: [],
+  bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: T1 }, { id: 's-02', texte: T2 }, { texte: 'Compétence du bulletin' }], rates: [1] }, ...o,
+});
+const quiz = (...qs) => [{ questions: qs.map(([id, juste]) => ({ id, juste })) }];
+
+test('ordre des états : retenu > atteint > à confirmer > pas commencé', () => {
+  assert.deepEqual(ORDRE_ETATS, ['retenu', 'atteint', 'a-confirmer', 'pas-commence']);
+  assert.equal(meilleurEtat('pas-commence', 'a-confirmer'), 'a-confirmer');
+  assert.equal(meilleurEtat('a-confirmer', 'retenu', 'atteint'), 'retenu');
+  assert.equal(meilleurEtat(), 'pas-commence');
+});
+
+test('Bilan : un attendu raté devient atteint avec son Objectif ; les compétences sans id sont ignorées', () => {
+  const l = bilan('b', { objectifs: [objectif(T1, { atteint: true })] });
+  assert.deepEqual(etatsDeLecon(l).map((e) => [e.id, e.etat]), [['s-01', 'atteint'], ['s-02', 'pas-commence']]);
+});
+
+test('Bilan : un attendu interrogé au quiz et non raté vaut à confirmer, pas un attendu non interrogé', () => {
+  const l = bilan('b', { objectifs: [objectif(T1)], scores: quiz(['a1', false], ['a2-1', true]) });
+  assert.deepEqual(etatsDeLecon(l).map((e) => [e.id, e.etat]), [['s-01', 'pas-commence'], ['s-02', 'a-confirmer']]);
+  const sansQuiz = bilan('b2', { objectifs: [objectif(T1)] });
+  assert.equal(etatsDeLecon(sansQuiz)[1].etat, 'pas-commence');
+});
+
+test('état partagé : le meilleur des Leçons non archivées, Leçon d’attendu et Bilan, Bilan d’épreuve compris', () => {
+  const attendue = lecon('l', 's-01', [objectif(T1, { aConfirmer: true })], { attendu: { id: 's-01', texte: T1 } });
+  const b = bilan('b', { objectifs: [objectif(T1, { atteint: true })] });
+  assert.equal(etatPartage([attendue, b], 's-01').etat, 'atteint');
+  assert.equal(etatPartage([attendue], 's-01').etat, 'a-confirmer');
+  const archive = { ...b, archivee: '2026-11-25T10:00:00.000Z' };
+  assert.equal(etatPartage([attendue, archive], 's-01').etat, 'a-confirmer');
+  const epreuve = bilan('e', { bilan: { categorie: 'Sciences', epreuve: 'ceb', attendus: [{ id: 's-01', texte: T1 }], rates: [1] }, objectifs: [objectif(T1, { atteint: true, retenu: true })] });
+  assert.equal(etatPartage([attendue, epreuve], 's-01').etat, 'retenu');
+  assert.deepEqual(etatPartage([], 's-01'), { etat: 'pas-commence', objectif: {} });
+});
+
+test('Bilan sans rates (quiz pas encore revenu) : les ratés se lisent dans le score', () => {
+  const l = bilan('b', { bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: T1 }, { id: 's-02', texte: T2 }] }, scores: quiz(['a1', false], ['a2', true]) });
+  assert.deepEqual(etatsDeLecon(l).map((e) => e.etat), ['pas-commence', 'a-confirmer']);
+});
+
+test('ouvrir un attendu : le Bilan non atteint le plus récent ; sinon la Leçon d’attendu ; sinon rien', () => {
+  const ancien = bilan('ancien', { creee: '2026-11-01T10:00:00.000Z', derniereActivite: '2026-11-01T10:00:00.000Z', objectifs: [objectif(T1)] });
+  const recent = bilan('recent', { creee: '2026-11-20T10:00:00.000Z', objectifs: [objectif(T1)] });
+  const atteint = bilan('atteint', { derniereActivite: '2026-11-28T10:00:00.000Z', objectifs: [objectif(T1, { atteint: true })] });
+  const archive = bilan('archive', { derniereActivite: '2026-11-29T10:00:00.000Z', archivee: '2026-11-30T10:00:00.000Z', objectifs: [objectif(T1)] });
+  const dAttendu = lecon('att', 's-01', [objectif(T1)], { attendu: { id: 's-01', texte: T1 } });
+  assert.equal(leconAOuvrir([ancien, recent, atteint, archive, dAttendu], 's-01').id, 'recent');
+  assert.equal(leconAOuvrir([atteint, dAttendu], 's-01').id, 'att');
+  const reussiAuQuiz = bilan('q', { objectifs: [objectif(T1)], scores: quiz(['a1', false], ['a2', true]) });
+    assert.equal(leconAOuvrir([reussiAuQuiz], 's-02'), null);
+});
+
+test('programme d’une matière : l’état partagé nourrit le résumé, et la rangée ouvre le Bilan', () => {
+  const b = bilan('b', { objectifs: [objectif('Formuler une hypothèse', { atteint: true })], bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: 'Formuler une hypothèse' }], rates: [1] } });
+  const p = programmeDeMatiere({ listes, niveau: 'Secondaire 1', categorie: 'Sciences', lecons: [b] });
+  assert.deepEqual(p.resume, { total: 4, atteints: 1, retenus: 0 });
+  assert.equal(p.themes[0].attendus[0].lecon, null, 'atteint dans le Bilan : plus d’Objectif à poursuivre, pas de Leçon d’attendu');
+});
+
+test('Bilan de matière sans raté : un attendu réussi au quiz reste à confirmer même quand la suite l’écrit en Objectif pas commencé', () => {
+  const l = bilan('b', { objectifs: [objectif(T1), objectif(T2)], scores: quiz(['a1', true], ['a2', true]), bilan: { categorie: 'Sciences', attendus: [{ id: 's-01', texte: T1 }, { id: 's-02', texte: T2 }], rates: [] } });
+  assert.deepEqual(etatsDeLecon(l).map((e) => [e.id, e.etat, e.objectifDeLecon]), [['s-01', 'a-confirmer', true], ['s-02', 'a-confirmer', true]]);
+  const raté = bilan('r', { objectifs: [objectif(T1), objectif(T2)], scores: quiz(['a1', false], ['a2', true]) });
+  assert.deepEqual(etatsDeLecon(raté).map((e) => e.etat), ['pas-commence', 'a-confirmer'], 'un raté reste pas commencé');
+  const atteint = bilan('a', { objectifs: [objectif(T1, { atteint: true })], scores: quiz(['a1', true]) });
+  assert.equal(etatsDeLecon(atteint)[0].etat, 'atteint', 'le meilleur état gagne');
+  assert.equal(leconAOuvrir([l], 's-01').id, 'b', 'la règle d’ouverture ne change pas');
+});
+
+test('ouvrir un attendu : « le plus récent » se lit à la création de la Leçon, pas à sa dernière activité', () => {
+  const vieux = bilan('vieux', { creee: '2026-11-01T10:00:00.000Z', derniereActivite: '2026-11-30T10:00:00.000Z', objectifs: [objectif(T1)] });
+  const neuf = bilan('neuf', { creee: '2026-11-20T10:00:00.000Z', derniereActivite: '2026-11-21T10:00:00.000Z', objectifs: [objectif(T1)] });
+  assert.equal(leconAOuvrir([vieux, neuf], 's-01').id, 'neuf');
 });

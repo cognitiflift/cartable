@@ -98,6 +98,15 @@ test('Leçon scolaire avec un Objectif non atteint : Continuer, rang 3 ; mémoir
   assert.deepEqual(liste.map((r) => [r.rang, r.action, r.libelle]), [[3, 'continuer', 'Mathématiques : Titre attendue'], [3, 'continuer', 'Français : Titre texte']]);
 });
 
+test('Bilan ouvert dont le quiz n’est pas fait : pas encore d’Objectifs, mais Continuer, rang 3', () => {
+  const bilan = (id, categorie, extra = {}) => quiz(id, categorie, { titre: `Bilan ${categorie}`, objectifs: [], versAcquis: null, bilan: { categorie, attendus: [{ id: 'a1', texte: 'A1' }], ...extra } });
+  const liste = recommandations({ lecons: [
+    bilan('sci', 'Sciences'),
+    bilan('fait', 'Histoire', { rates: [1] }), // quiz fait, Objectifs pas encore écrits : rien à continuer pour l'instant
+  ], maintenant: MAINTENANT });
+  assert.deepEqual(liste.map((r) => [r.cible, r.rang, r.action, r.libelle]), [['lecon:sci', 3, 'continuer', 'Sciences : Bilan Sciences']]);
+});
+
 test('convergence : contrôle et Lacune sur la même Leçon font une seule recommandation, avec toutes ses raisons', () => {
   const s = { cle: 'k', semaine: '2026-W50', categorie: 'Sciences', notion: 'n', lecon: 'sci', date: new Date(MAINTENANT).toISOString() };
   const liste = recommandations({ lecons: [lecon('sci', 'Sciences', { dateControle: '2026-12-20', objectifs: objectifs(false, false, false, false, false, false, false, false) })], suggestions: [s], maintenant: MAINTENANT });

@@ -128,11 +128,12 @@ test('Périmètre (#350) : Bilan de matière et Bilan d’épreuve distincts ; u
   assert.equal(epreuve.status, 201);
   assert.equal((await appel(`/api/eleves/${slug}/lecons/${epreuve.data.id}`, 'GET', undefined, MAI)).data.bilan.perimetre, 'epreuve');
 
-  // Seul un Bilan d'épreuve : « Ton point de départ » reste proposé et recommandé, et l'API ne le prend pas pour le Bilan de la matière.
+  // Seul un Bilan d'épreuve : « Ton point de départ » reste proposé, et l'API ne le prend pas pour le Bilan de la matière. La place
+  // des Mathématiques dans les recommandations va au Bilan d'épreuve ouvert, dont le quiz reste à faire (une par matière).
   const [b] = (await appel(`/api/eleves/${slug}/bilans`, 'GET', undefined, MAI)).data;
   assert.deepEqual([b.categorie, b.proposer, b.lecon ?? null], ['Mathématiques', true, null]);
-  const recos = (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, MAI)).data;
-  assert.ok(JSON.stringify(recos).includes('Ton point de départ en Mathématiques'), 'recommandation du point de départ');
+  const { recommandations: recos } = (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, MAI)).data;
+  assert.deepEqual(recos.map((r) => [r.cible, r.action]), [[`lecon:${epreuve.data.id}`, 'continuer']], 'le Bilan d’épreuve ouvert, à continuer');
 
   const matiere = await appel(`/api/eleves/${slug}/lecons`, 'POST', { bilan: 'Mathématiques' }, MAI);
   assert.equal(matiere.status, 201);

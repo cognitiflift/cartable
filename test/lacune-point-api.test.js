@@ -108,7 +108,7 @@ test('Recommandations du prof : la Lacune est recommandée sans sa raison ; une 
   const { slug, ids } = await pointAvecLacune('Lac-Reco', [['Français', 'Le COD']], [1]);
   // Le Point de la semaine a aussi vu la notion en classe (raison dite) ; la Lacune, elle, n'est jamais dite. Les Bilans des Matières à soutenir (#340) sont à part.
   const lire = async () => ({ recommandations: (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.filter((r) => r.cible.startsWith('lecon:')) });
-  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: 'Vu en classe lundi', nouveau: false, faite: false }]);
+  assert.deepEqual((await lire()).recommandations, [{ cible: `lecon:${ids['Français']}`, lecon: ids['Français'], action: 'continuer', libelle: 'Le COD : on le revoit ensemble ?', raison: 'Vu en classe', nouveau: false, faite: false }]);
   const bilan = (await appel(`/api/eleves/${slug}/recommandations`, 'GET', undefined, J2)).data.recommandations.find((r) => r.cible === 'bilan:Mathématiques');
   assert.deepEqual([bilan.action, bilan.creation, bilan.raison, bilan.libelle], ['bilan', { bilan: 'Mathématiques' }, null, 'Ton point de départ en Mathématiques'], 'Matière à soutenir sans Bilan : jamais dit « soutien »');
   await appel(`/api/eleves/${slug}/lecons/${ids['Français']}/scores`, 'POST', { score: 80, page: '0001-page.html' }, J2);
@@ -126,7 +126,7 @@ test('Vue parent (#342) : recommandations du jour avec toutes leurs raisons, « 
   const ecarter = (ecartee) => appel(`/api/eleves/${slug}/parent/recommandations`, 'PUT', { cible, libelle: 'Le COD', ecartee }, J2);
   assert.equal((await lire()).length, 1);
   const vue = (await parent(slug, J2)).recommandations;
-  assert.deepEqual(vue.aujourdhui.filter((r) => r.cible === cible).map((r) => [r.cible, r.raisons.toSorted()]), [[cible, ['Lacune : Le COD, relevée le 23/11 (1 sur 3)', 'Vu en classe lundi']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
+  assert.deepEqual(vue.aujourdhui.filter((r) => r.cible === cible).map((r) => [r.cible, r.raisons.toSorted()]), [[cible, ['Lacune : Le COD, relevée le 23/11 (1 sur 3)', 'Vu en classe']]], 'la raison de Lacune est dite au parent, pas à l’Élève');
   assert.deepEqual(vue.historique.filter((h) => h.cible === cible).map((h) => [h.cible, h.issue]), [[cible, null]]);
   const r = await ecarter(true);
   assert.equal(r.status, 200);

@@ -83,7 +83,8 @@ const profAuTravail = (options) => {
   return boite.firstChild;
 };
 const garder = (enfants) => enfants.flat(Infinity).filter((e) => e != null && e !== false);
-const montrer = (...enfants) => app.replaceChildren(...garder(enfants));
+let dessins = 0; // nombre d'appels à montrer : l'indicateur d'attente ne recouvre pas un écran déjà dessiné
+const montrer = (...enfants) => { dessins++; app.replaceChildren(...garder(enfants)); };
 const pseudoCourant = () => localStorage.getItem('pseudo');
 
 // En-tête : le total d'Étoiles de l'Élève, qui ouvre Mes badges, puis son Profil. Le total vient de GET …/badges, lu une
@@ -219,16 +220,16 @@ async function ecranProfil(profil) {
   montrer(...formulaireProfil({ profil, titre: 'Mon profil', envoyer: async (champs) => {
     await api(`eleves/${profil.slug}`, { method: 'PUT', body: champs });
     location.hash = '#/';
-  } }), reglageCarillon(profil), cout);
-  const couts = await api(`eleves/${profil.slug}/couts`).catch(() => null);
-  if (couts) {
+  } }), reglageCarillon(profil), cout,
+  // Vue parent (#77) : accessible d'ici seulement, jamais depuis l'accueil de l'Élève.
+  h('p', {}, h('button', { className: 'secondaire', onclick: () => (location.hash = '#/parent') }, '👪 Vue parent')));
+  // Le Quota se lit après coup, sans faire attendre l'écran : sa lecture parcourt tous les tours et peut traîner.
+  api(`eleves/${profil.slug}/couts`).then((couts) => {
     const { coutUsd, tours, entree, sortie, cacheLu, cacheEcrit } = couts.total;
     const tokens = (entree + sortie + cacheLu + cacheEcrit).toLocaleString('fr-BE', { notation: 'compact', maximumFractionDigits: 1 });
     const equivalent = coutUsd.toLocaleString('fr-BE', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
     cout.textContent = `Quota utilisé (indicatif) : ${tokens} tokens en ${tours} appel${tours > 1 ? 's' : ''} au prof, l'équivalent de ${equivalent} au tarif de l'API. Ce n'est pas une dépense : l'abonnement se mesure en quota partagé.`;
-  }
-  // Vue parent (#77) : accessible d'ici seulement, jamais depuis l'accueil de l'Élève.
-  app.append(h('p', {}, h('button', { className: 'secondaire', onclick: () => (location.hash = '#/parent') }, '👪 Vue parent')));
+  }).catch(() => {});
 }
 
 // Chaque palier de Maîtrise (spec #84) : sa couleur et le mot affiché, le même pour l'Élève (carte d'accueil, en-tête de
@@ -2838,9 +2839,11 @@ async function route() {
   document.title = 'Cartable'; // un écran qui a son propre titre le pose lui-même
   const moi = ++chargements;
   app.ariaBusy = 'true';
+  const dessinsAvant = dessins;
   try {
     await avecAttente(() => afficherEcran(), {
-      afficher: () => { if (moi === chargements) indicateurAttente(); },
+      // Un écran déjà dessiné qui attend encore une lecture secondaire garde sa place (Mon profil effacé, sinon).
+      afficher: () => { if (moi === chargements && dessins === dessinsAvant) indicateurAttente(); },
       masquer: () => { if (moi === chargements) retirerAttente(); },
     });
   } catch (e) {

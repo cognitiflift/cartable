@@ -35,7 +35,7 @@ test('marge : à 1 jour rang 1, à 2 jours rang 2', () => {
 test('contrôle au-delà de 10 jours ou passé : plus une recommandation de contrôle', () => {
   const l = (d) => quiz('a', 'Mathématiques', { dateControle: d, point: { categorie: 'Mathématiques' } });
   assert.equal(recommandations({ lecons: [l('2026-12-24')], maintenant: MAINTENANT })[0].libelle, 'Prépare ton contrôle de Mathématiques');
-  for (const d of ['2026-12-25', '2026-12-13']) assert.equal(recommandations({ lecons: [l(d)], maintenant: MAINTENANT })[0].libelle, 'Continue Titre a', d);
+  for (const d of ['2026-12-25', '2026-12-13']) assert.equal(recommandations({ lecons: [l(d)], maintenant: MAINTENANT })[0].libelle, 'Mathématiques : Titre a', d);
 });
 
 test('rappel prévu sous 80 % au contrôle : une séance de plus', () => {
@@ -95,7 +95,7 @@ test('Leçon scolaire avec un Objectif non atteint : Continuer, rang 3 ; mémoir
     quiz('sansObjectifs', 'Musique', { point: { categorie: 'Musique' }, objectifs: [] }),
   ], maintenant: MAINTENANT });
   assert.deepEqual(ids(liste), ['lecon:attendue', 'lecon:texte']);
-  assert.deepEqual(liste.map((r) => [r.rang, r.action, r.libelle]), [[3, 'continuer', 'Continue Titre attendue'], [3, 'continuer', 'Continue Titre texte']]);
+  assert.deepEqual(liste.map((r) => [r.rang, r.action, r.libelle]), [[3, 'continuer', 'Mathématiques : Titre attendue'], [3, 'continuer', 'Français : Titre texte']]);
 });
 
 test('convergence : contrôle et Lacune sur la même Leçon font une seule recommandation, avec toutes ses raisons', () => {
@@ -176,7 +176,7 @@ test('la date posée, le besoin est fait : Interro datée = un contrôle comme l
 test(`sans date au bout de ${INTERRO_SANS_DATE_JOURS} jours : une Leçon scolaire ordinaire (rang 3, Continuer)`, () => {
   const vieille = new Date(heure('2026-11-30')).toISOString();
   const [r] = recommandations({ lecons: [interro('v', { creee: vieille })], maintenant: MAINTENANT });
-  assert.deepEqual([r.rang, r.action, r.libelle], [3, 'continuer', 'Continue Les volcans']);
+  assert.deepEqual([r.rang, r.action, r.libelle], [3, 'continuer', 'Sciences : Les volcans']);
   const jeune = new Date(heure('2026-12-01')).toISOString(); // 13 jours : encore une Interro décrite
   assert.equal(recommandations({ lecons: [interro('v', { creee: jeune })], maintenant: MAINTENANT })[0].action, 'date');
 });

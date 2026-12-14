@@ -37,7 +37,7 @@ test('Bilan : un Bilan d’épreuve seul ne retire pas « Ton point de départ �
 test('Bilan : déjà ouvert, plus de point de départ ; ses attendus ratés non atteints sont à continuer (rang 3)', () => {
   const bilan = lecon('b', 'Mathématiques', { bilan: { categorie: 'Mathématiques', rates: [1] }, objectifs: objectifs(false, true) });
   const [r, ...autres] = reco({ soutenir: ['Mathématiques'], lecons: [bilan] });
-  assert.deepEqual([r.cible, r.rang, r.action, r.libelle, autres.length], ['lecon:b', 3, 'continuer', 'Continue Titre b', 0]);
+  assert.deepEqual([r.cible, r.rang, r.action, r.libelle, autres.length], ['lecon:b', 3, 'continuer', 'Mathématiques : Titre b', 0]);
   assert.deepEqual(reco({ soutenir: ['Mathématiques'], lecons: [{ ...bilan, objectifs: objectifs(true) }] }), [], 'tous les attendus atteints');
 });
 
@@ -89,12 +89,12 @@ test('Épreuve externe et soutien sur la même matière : une seule recommandati
 });
 
 // ── Notion vue au Point ────────────────────────────────────────────────────────────────────────────────────────────────
-test('notion vue au Point avec une Leçon : Continuer, rang 2 jusqu’à 7 jours, « Vu en classe <jour> »', () => {
+test('notion vue au Point avec une Leçon : Continuer, rang 2 jusqu’à 7 jours, « Vu en classe », sans le jour', () => {
   const l = scolaire('sci', 'Sciences');
   const [r] = reco({ lecons: [l], points: [point(6, { categorie: 'Sciences', notion: 'les mélanges', lecon: 'sci' })] });
-  assert.deepEqual([r.cible, r.rang, r.action, r.raison], ['lecon:sci', 2, 'continuer', 'Vu en classe mardi']);
+  assert.deepEqual([r.cible, r.rang, r.action, r.raison], ['lecon:sci', 2, 'continuer', 'Vu en classe']);
   const [hier] = reco({ lecons: [l], points: [point(1, { categorie: 'Sciences', notion: 'les mélanges', lecon: 'sci' })] });
-  assert.equal(hier.raison, 'Vu en classe hier');
+  assert.equal(hier.raison, 'Vu en classe');
   assert.deepEqual(hier.raisons.map((x) => x.source).sort(), ['point', 'scolaire'], 'convergence avec la Leçon scolaire');
 });
 
@@ -112,7 +112,7 @@ test('notion vue rattachée à une Leçon du chapitre (rattacher) : la cible est
 
 test('notion vue sans Leçon : Leçon d’attendu si elle a un attendu, sinon Nouvelle leçon sur la notion', () => {
   const [a] = reco({ points: [point(2, { categorie: 'Mathématiques', notion: 'les fractions', attendu: 'm-01' })], attendus: { Mathématiques: [{ id: 'm-01', texte: 'Comparer des fractions' }] } });
-  assert.deepEqual([a.cible, a.action, a.rang, a.libelle, a.raison], ['attendu:m-01', 'attendu', 2, 'Les fractions : on s’y met ?', 'Vu en classe samedi']);
+  assert.deepEqual([a.cible, a.action, a.rang, a.libelle, a.raison], ['attendu:m-01', 'attendu', 2, 'Les fractions : on s’y met ?', 'Vu en classe']);
   assert.deepEqual(a.creation, { attendu: 'm-01', texte: 'les fractions', categorie: 'Mathématiques' });
   const [n] = reco({ points: [point(2, { categorie: 'Histoire', notion: 'les Romains' })] });
   assert.deepEqual([n.cible, n.action, n.lecon], ['notion:Histoire|les Romains', 'notion', null]);
@@ -133,7 +133,7 @@ test('notion vue sur une Leçon terminée : Continuer quand même (la notion par
 test('Chapitre en difficulté : Continuer, rang 3, raison jamais dite', () => {
   const l = lecon('ch', 'Mathématiques'); // Leçon libre : seule l'alerte la recommande
   const [r] = reco({ lecons: [l], chapitres: [{ cle: 'chapitre:ch', categorie: 'Mathématiques', lecon: 'ch', titre: 'Titre ch', raison: 'Titre ch : 1/6 sur 3 semaines' }] });
-  assert.deepEqual([r.cible, r.rang, r.action, r.libelle, r.raison], ['lecon:ch', 3, 'continuer', 'Continue Titre ch', null]);
+  assert.deepEqual([r.cible, r.rang, r.action, r.libelle, r.raison], ['lecon:ch', 3, 'continuer', 'Mathématiques : Titre ch', null]);
   assert.ok(!JSON.stringify(vueEleve([r])).includes('semaines'));
   assert.deepEqual(reco({ lecons: [{ ...l, objectifs: objectifs(true), versAcquis: null }], chapitres: [{ lecon: 'ch' }] }), [], 'rien à faire');
 });
